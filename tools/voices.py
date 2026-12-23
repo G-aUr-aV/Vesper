@@ -18,6 +18,13 @@ OUTPUT = Path("public/art")
 PHONES = {
     ".": 4,
     "!": 5,
+    "?": 6,
+    "A": 24,
+    "m": 55,
+    "ð": 81,
+    "ɡ": 92,
+    "ŋ": 112,
+    "ʊ": 135,
     " ": 16,
     "I": 25,
     "O": 31,
@@ -57,6 +64,10 @@ CAST = {
     "announcer": ("am_fenrir", "am_michael", 0.55),
     "kaia": ("af_bella", "af_heart", 0.70),
     "elara": ("bf_emma", "bf_isabella", 0.79),
+    "rumi": ("af_sky", "af_nova", 0.70),
+    "zuri": ("af_kore", "af_aoede", 0.76),
+    "veyra": ("bf_lily", "bf_alice", 0.68),
+    "tara": ("af_sarah", "af_river", 0.71),
 }
 
 # File, phonetic line, cadence, pitch multiplier
@@ -74,11 +85,32 @@ LINES = [
     ("kaia-ult", "skˈɑɹɹlət ɹˈʌʃ!", 1.012, 1.034),
     ("kaia-attack", "hjˈɑ!", 1.14, 1.100),
     ("kaia-hurt", "ˈʌh!", 1.15, 1.014),
-    ("elara-intro", "fˈInd jɔː bˈæləns.", 1.135, 0.980),
+    # Leave room for the second fighter's line when Elara opens on the left.
+    ("elara-intro", "fˈInd jɔː bˈæləns.", 1.36, 0.980),
     ("elara-win", "æt ˈiːz.", 0.995, 0.970),
     ("elara-ult", "lˈuːnɚɹ ɪklˈɪps!", 1.061, 1.028),
     ("elara-attack", "hˈɛ!", 1.14, 1.030),
     ("elara-hurt", "ˈɑ!", 1.15, 1.024),
+    ("rumi-intro", "hˈɪɹ ðæt bˈit?", 1.139, 1.064),
+    ("rumi-win", "ɹˈɪŋ ðə bˈɛl!", 1.065, 1.058),
+    ("rumi-ult", "ʃˈʊɡɚɹ kɹˈæʃ!", 1.005, 1.072),
+    ("rumi-attack", "hˈI!", 1.13, 1.120),
+    ("rumi-hurt", "ˈæh!", 1.16, 1.083),
+    ("zuri-intro", "fˈil ðə ɹˈɪðəm.", 1.135, 0.981),
+    ("zuri-win", "wˈʌn mɔɹ sˈɔŋ!", 1.125, 0.989),
+    ("zuri-ult", "sˈOlɚɹ spˈIɹəl!", 1.015, 1.008),
+    ("zuri-attack", "hˈʊ!", 1.075, 1.016),
+    ("zuri-hurt", "ˈʌ!", 1.19, 0.948),
+    ("veyra-intro", "ʃˈO mi.", 1.129, 0.961),
+    ("veyra-win", "Il ɹɪmˈɛmbə.", 1.074, 0.947),
+    ("veyra-ult", "blˈæk ˈIɹɪs!", 0.988, 0.975),
+    ("veyra-attack", "sˈɑ!", 1.1, 1.050),
+    ("veyra-hurt", "ˈɛh!", 1.125, 0.945),
+    ("tara-intro", "hˈOld jɔɹ ɡɹˈWnd.", 1.234, 0.964),
+    ("tara-win", "ðə ɡˈAt ɪz ˈOpən.", 1.128, 0.962),
+    ("tara-ult", "tˈɛmpəl kwˈAk!", 1.019, 0.988),
+    ("tara-attack", "hˈɑ!", 1.04, 0.951),
+    ("tara-hurt", "ˈʊh!", 1.12, 0.922),
 ]
 
 
@@ -214,6 +246,55 @@ def contacts():
     emit("surge", np.tanh(1.22 * y))
 
 
+def signatures():
+    """Short windup motifs in the palette of Midnight's F-sharp minor loop."""
+    rng = np.random.default_rng(1456)
+    t = axis(0.68)
+    # Redline, engine rasp and an ascending fifth.
+    speed = 149 * t + 513 * np.minimum(t, 0.31) ** 2
+    y = np.sin(TAU * speed) + 0.37 * np.sin(TAU * 2.005 * speed)
+    y = np.tanh(y * 2.15) * env(t, 0.026, 0.136)
+    y += noise(rng, t, 700, 4800) * 0.38 * env(t, 0.008, 0.094)
+    emit("kaia-art", y + 0.51 * ring(t - 0.124, 554, 0.32, 0.077))
+
+    # Moonfall, cold overlapping chimes with a long brushed attack.
+    y = noise(rng, t, 4800, 9700) * 0.29 * env(t, 0.034, 0.132)
+    for i, f in enumerate((1108.73, 1318.51, 1760, 2217.46)):
+        u = t - i * 0.053
+        y += ring(u, f, 0.12, 0.109, 0.012) + 0.16 * ring(u, f * 2.74, 0.81, 0.04)
+    emit("elara-art", y)
+
+    # Heartbreaker, a double pulse and a short upward boxing bell.
+    y = ring(t, 104, 3.7, 0.058) + 0.84 * ring(t - 0.1, 137, 4.2, 0.065)
+    for i, f in enumerate((659.26, 880, 1108.73)):
+        u = t - 0.031 * i - 0.083
+        y += 0.27 * ring(u, f, 0.18, 0.082) + 0.115 * ring(u, 2.12 * f, 0.36, 0.08)
+    emit("rumi-art", y)
+
+    # Sunwheel, struck wire and the metallic shake of a frame drum.
+    y = np.zeros_like(t)
+    for i, f in enumerate((185, 277.18, 369.99)):
+        u = t - i * 0.107
+        y += ring(u, f, 0.824, 0.088) + 0.52 * ring(u, f * 2.016, 0.28, 0.063)
+        y += 0.31 * noise(rng, t, 2800, 11000) * env(u, 0.002, 0.036)
+    emit("zuri-art", y)
+
+    # Glass reversal, inhale into a brittle mirrored cascade.
+    y = np.zeros_like(t)
+    for i, f in enumerate((1318.51, 1108.73, 739.99, 1108.73, 1318.51)):
+        u = t - 0.046 * i
+        y += ring(u, f, -0.76, 0.088) + 0.27 * ring(u, f * 3.03, 0.24, 0.081)
+    emit(
+        "veyra-art", y + 0.42 * noise(rng, t, 980, 6400) * env(0.186 - t, 0.003, 0.042)
+    )
+
+    # Citadel, a low struck drum under an inharmonic bronze peal.
+    y = 1.2 * ring(t, 92.5, 4.61, 0.151)
+    for ratio, gain in ((1, 0.67), (2.05, 0.42), (2.81, 0.19), (5.09, 0.14)):
+        y += gain * ring(t - 0.094, 277.18 * ratio, 0.14, 0.174)
+    emit("tara-art", y)
+
+
 def checked_model(path, expected):
     with path.open("rb") as handle:
         digest = sha256()
@@ -342,6 +423,7 @@ if __name__ == "__main__":
     )
     args = cli.parse_args()
     contacts()
+    signatures()
     if args.folder:
         for filename, character, dry, shift in takes(args.folder):
             emit(filename, master(filename, character, dry, shift))

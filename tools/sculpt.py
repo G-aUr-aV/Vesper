@@ -1,6 +1,7 @@
 """Head lofts and strand grooms in metres, in the same bind space as the body."""
 
 from mesh import *
+import challengers
 from scipy.interpolate import PchipInterpolator
 
 # Vertical coordinate (mm above the chin), half-width, facial plane,
@@ -43,7 +44,7 @@ def head(f):
     h, w = len(rows), len(angles)
     y, theta = np.meshgrid(rows, angles, indexing="ij")
     width, front, back, edge, ty = np.moveaxis(prof(y), 2, 0)
-    width *= 1.005 if k else 0.981
+    width *= challengers.jaw(f, y) if f.cast else 1.005 if k else 0.981
     u, z = np.sin(theta), np.cos(theta)
     x = u * width
 
@@ -87,6 +88,8 @@ def head(f):
         [445, 449, 452, 454, 453] if k else [446, 445, 450, 448, 448],
     )
     uv = np.stack([cx + ux, np.clip(ty, 115, 875)], axis=-1) / 887
+    if f.cast:
+        uv = challengers.project(f, y, theta, x)
     # Inking the outer face in the mesh (rather than a screen-space outline)
     # keeps the eyes clear and doesn't require a second rendering pass.
     side = smooth(0.98, 1.44, np.abs(theta))
@@ -99,7 +102,7 @@ def head(f):
         - forehead[..., None] * [0.03, 0.17, 0.18]
     )
     f.push(p, ringfaces(h, w), tone, "Head", 4, uv=uv, tex=0)
-    skin = "ffb58e" if k else "ffd4c9"
+    skin = f.skin if f.cast else "ffb58e" if k else "ffd4c9"
     # Ear rims and a mounted earring on each side.
     for d in [-1, 1]:
         f.orb([d * 0.073, 1.544, -0.003], [0.012, 0.029, 0.014], skin, "Head", 1, 12)
@@ -112,7 +115,7 @@ def head(f):
         f.tube(
             pts,
             0.003,
-            "e09471" if k else "f9bea7",
+            f.skin if f.cast else "e09471" if k else "f9bea7",
             "Head",
             1,
             6,
@@ -120,7 +123,9 @@ def head(f):
             samples=10,
         )
         f.orb([d * 0.08, 1.521, 0.003], 0.005, f.color, "Head", 2)
-        if k:
+        if f.cast:
+            challengers.earring(f, d)
+        elif k:
             for j in range(2):
                 f.tube(
                     [
@@ -157,7 +162,7 @@ def groom(f):
     # painted UV strip. The repeated surfaces around the crown follow the
     # same spine; just the tapered outside locks need secondary animation.
     k = f.k
-    dark = "291528" if k else "848bbf"
+    dark = f.roots if f.cast else "291528" if k else "848bbf"
 
     def lock(
         rows, swatch=0, normal=(0, 0, 1), joint="Head", depth=0.39, steps=13, light=1.0
@@ -212,6 +217,9 @@ def groom(f):
                 ]
             )
     f.push(shell, ringfaces(14, count), dark, "Head", 9, invert=True)
+
+    if f.cast:
+        return challengers.groom(f, lock, bound)
 
     if k:
         # Side-swept braided columns return to a fan at the high tie.

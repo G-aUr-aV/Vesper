@@ -40,6 +40,8 @@ export async function playWorker(url) {
         await click(page, 'map-neon')
         await page.locator('#overlay').waitFor({ state: 'hidden' })
       }
+      await click(page, i ? 'tara' : 'veyra')
+      await page.locator('#stage[aria-busy]').waitFor({ state: 'hidden' })
       await click(page, 'online')
       await wait(page, '.rankCard')
       await page.screenshot({ path: '.temp/worker-lobby' + i + '.jpg', quality: 93 })
@@ -52,6 +54,10 @@ export async function playWorker(url) {
     await b.locator('#roomInput').fill(code)
     await b.locator('[data-do="join"]:visible').tap()
     await Promise.all(pages.map((p) => wait(p, '#match.online #sessionInfo')))
+    for (const page of pages) {
+      assert.equal(await page.textContent('#fighter0'), 'Veyra')
+      assert.equal(await page.textContent('#fighter1'), 'Tara')
+    }
     await a.keyboard.down('d')
     let swings = 0
     const end = Date.now() + 125000

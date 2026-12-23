@@ -39,9 +39,20 @@ test('an absent opponent stalls safely at the window and resumes without repeate
 })
 test('direct and relayed matches converge after jitter, duplicates, delay and packet loss', () => {
   for (const relay of [false, true])
-    for (const hero of ['kaia', 'elara']) {
-      const a = new Rollback(hero, 0, relay),
-        b = new Rollback(hero, 1, relay)
+    for (const [hero, rival] of [
+      ['kaia', 'elara'],
+      ['elara', 'kaia'],
+      ['rumi', 'zuri'],
+      ['zuri', 'tara'],
+      ['tara', 'veyra'],
+      ['veyra', 'veyra'],
+    ]) {
+      const a = new Rollback(hero, 0, relay, rival),
+        b = new Rollback(hero, 1, relay, rival)
+      assert.deepEqual(
+        a.game.players.map((p) => p.id),
+        [hero, rival],
+      )
       const queues = [[], []],
         events = [[], []]
       let seed = 35218
@@ -84,11 +95,11 @@ test('direct and relayed matches converge after jitter, duplicates, delay and pa
       assert.equal(a.head, b.head)
       assert.deepEqual(a.game.log, b.game.log)
       assert.deepEqual(events[0], events[1])
-      const v = verifyTape(hero, a.inputs, b.inputs)
+      const v = verifyTape(hero, a.inputs, b.inputs, rival)
       assert.equal(v.winner, a.game.result)
-      const ref = onlineFight(hero)
+      const ref = onlineFight(hero, rival)
       for (let i = 0; i < a.head; i++) netStep(ref, a.local[i], b.local[i])
       assert.deepEqual(ref.players, a.game.players)
-      assert.equal(verifyTape(hero, a.inputs.slice(0, -1), b.inputs), null)
+      assert.equal(verifyTape(hero, a.inputs.slice(0, -1), b.inputs, rival), null)
     }
 })

@@ -2,15 +2,18 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { rig, sole, reach, point } from '../tools/rig.mjs'
 import { standing } from '../src/render/pose.ts'
-import { moves, inFlight } from '../src/sim/moves.ts'
+import { techniques, drills } from '../src/training.ts'
+import { identities, moves, inFlight } from '../src/sim/moves.ts'
 
-for (const id of ['kaia', 'elara']) {
+for (const id of identities) {
+  const repertoire = techniques(id)
+  const attacks = Object.fromEntries(repertoire.map((s) => [s, moves[s]]))
   test(
     id + ' keeps the support foot planted for grounded attacks and reaches the target at contact',
     () => {
       const a = rig(id)
       const b = a.actor.bones
-      for (const [action, m] of Object.entries({ ...moves, ready: { end: 120 }, walk: { end: 180 } })) {
+      for (const [action, m] of Object.entries({ ...attacks, ready: { end: 120 }, walk: { end: 180 } })) {
         for (let t = 0; t < m.end; t += 0.5) {
           const state = {
             ...standing(t / 60),
@@ -21,10 +24,21 @@ for (const id of ['kaia', 'elara']) {
           a.apply(state, 1 / 120, true)
           const y = Math.min(sole(b.LFoot), sole(b.RFoot))
           assert.ok(y >= -0.007, action + ' intersects floor at ' + t + ' (' + y + 'm)')
-          if (action !== 'wheel' && !inFlight(action))
+          if (!['wheel', 'sunwheel', 'parafuso'].includes(action) && !inFlight(action))
             assert.ok(y < 0.017, action + ' floats at ' + t + ' (' + y + 'm)')
           if (t === m.start) {
-            assert.ok(reach(b) > m.range - 0.26, action + ' disconnected from strike range')
+            const contact =
+              action === 'cabecada'
+                ? point(b.Head, 0, 0.12, 0.08).z
+                : action === 'elbow' || action === 'sunder'
+                  ? point(b.RLowerArm).z
+                  : reach(b)
+            assert.ok(contact > m.range - 0.26, action + ' disconnected from strike range')
+            if (action === 'sunwheel') {
+              assert.ok(point(b.Head).y < 0.58 && y > 0.95)
+              for (const pos of [point(b.LHand, 0.128), point(b.RHand, -0.128)])
+                assert.ok(pos.y >= -0.01 && pos.y < 0.058, 'hands should carry the inverted kick ' + pos.y)
+            }
             if (action === 'wheel') assert.ok(y > 0.22)
             if (inFlight(action)) assert.ok(y > 0.1)
           }
@@ -36,7 +50,7 @@ for (const id of ['kaia', 'elara']) {
     const a = rig(id)
     const b = a.actor.bones
     let clock = 0
-    for (const action of ['ready', 'guard', ...Object.keys(moves), 'hurt', 'fall', 'win']) {
+    for (const action of ['ready', 'guard', ...repertoire, 'hurt', 'fall', 'win']) {
       const count = moves[action]?.end ?? 50
       for (let i = 0; i < count * 2; i++) {
         a.actor.figure.rotation.set(0, 0, 0)
@@ -50,7 +64,7 @@ for (const id of ['kaia', 'elara']) {
   })
 }
 test('during a forward or backward stride, the planted sole drifts less than 7 mm', () => {
-  for (const id of ['kaia', 'elara'])
+  for (const id of identities)
     for (const forward of [1.94, -1.59, 2.97, 2.68, -2.17, 3.89]) {
       const a = rig(id),
         b = a.actor.bones
@@ -83,21 +97,29 @@ test('changing guard height uses a blended crouch and the axe kick avoids the kn
   }
 })
 
-test('the exhibition blends attack transitions and pre-impact frames at both 60 and 120 Hz', async () => {
+test('the benchmark, rival fights and drills blend transitions at both 60 and 120 Hz', async () => {
   const { sampleMotion } = await import('../tools/continuity.mjs')
   for (const hz of [60, 120]) {
-    const frames = [...sampleMotion(hz), ...sampleMotion(hz, true)]
-    assert.ok(frames.length > 19000)
-    for (const { speed, rate, id, now, action } of frames) {
-      if (!(rate < 66 && speed < 29))
-        assert.fail(`${id} ${action} at ${now} (${hz} Hz) jumped to ${speed} m/s, ${rate} rad/s`)
+    const check = (name, frames) => {
+      assert.ok(frames.length > 0)
+      for (const { speed, rate, id, now, action } of frames) {
+        if (!(rate < 66 && speed < 29))
+          assert.fail(
+            `${name} · ${id} ${action} at ${now} (${hz} Hz) jumped to ${speed} m/s, ${rate} rad/s`,
+          )
+      }
+    }
+    check('FPS test', sampleMotion(hz))
+    for (const id of identities) {
+      check(id, sampleMotion(hz, true, id))
+      for (const [name, route] of drills(id)) check(id + ' / ' + name, sampleMotion(hz, true, id, route))
     }
   }
 })
 
 test('both mirrored stances plant the ball of the foot on diagonals, advances and lateral steps', async () => {
   const { skate } = await import('../tools/footwork.mjs')
-  for (const hero of ['kaia', 'elara'])
+  for (const hero of identities)
     for (const side of [0, 1]) {
       for (const [x, z, magnitude] of [
         [1, 0, 1],

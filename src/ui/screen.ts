@@ -3,21 +3,30 @@ import { venues } from '../arenas'
 import type { Arena } from '../arenas'
 import { art } from '../assets'
 import type { Button, Identity } from '../sim/moves'
-import { roster, moves } from '../sim/moves'
+import { fighterFiles, cycleFighter } from './fighters'
+import { identities, counterpart, roster, moves } from '../sim/moves'
 import type { Difficulty, Mode, Bot } from '../sim/fight'
 import type { RunStats } from '../render/frames'
 import type { Quality } from '../render/quality'
 import { keys, keys2, pad } from '../controls'
 export const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-export const order: Identity[] = ['kaia', 'elara']
+export const order = identities
 export const rivals: Difficulty[] = ['rookie', 'rival', 'ace']
 export const bots: Bot[] = ['idle', 'guard', 'low', 'spar']
 export const botNames = { idle: 'Stand', guard: 'High guard', low: 'Low guard', spar: 'Spar' }
-export const names = { A: 'Jab', B: 'Cross', C: 'Low kick', D: 'Kick', X: 'Signature' }
-export const shorts = { A: 'Jab', B: 'Cross', C: 'Low', D: 'Kick', X: 'Arts' }
+const classic = { A: 'Jab', B: 'Cross', C: 'Low', D: 'Kick', X: 'Arts' }
+const shorts = {
+  kaia: classic,
+  elara: classic,
+  rumi: { ...classic, D: 'Heavy' },
+  zuri: { ...classic, A: 'Slap', B: 'Rush', D: 'Spin' },
+  veyra: { ...classic, A: 'Cut', B: 'Palm', D: 'Heel' },
+  tara: { ...classic, A: 'Paw', B: 'Elbow', D: 'Heel' },
+}
 export const qualityLabels = { auto: 'Auto', speed: 'Speed', balanced: 'Balanced', ultra: 'Ultra' }
 export type Settings = {
   hero: Identity
+  rival: Identity
   difficulty: Difficulty
   audio: boolean
   music: boolean
@@ -33,6 +42,7 @@ export const preference = 'vesper.1'
 export const loadSettings = (): Settings => {
   const pref: Settings = {
     hero: 'kaia',
+    rival: 'elara',
     difficulty: 'rival',
     audio: true,
     music: true,
@@ -50,6 +60,7 @@ export const loadSettings = (): Settings => {
       for (const k of ['audio', 'music', 'voices', 'motion', 'metrics'] as const)
         if (typeof s[k] === 'boolean') pref[k] = s[k]
       if (order.includes(s.hero)) pref.hero = s.hero
+      pref.rival = order.includes(s.rival) ? s.rival : counterpart(pref.hero)
       if (rivals.includes(s.difficulty)) pref.difficulty = s.difficulty
       if (['auto', 'on', 'off'].includes(s.input)) pref.input = s.input
       if (Object.hasOwn(qualityLabels, s.quality)) pref.quality = s.quality
@@ -68,7 +79,7 @@ export function saveSettings(s: Settings) {
 }
 const portrait = (id: Identity) => `<img src="${art(id + '.png')}" alt="" draggable="false">`
 const select = (id: Identity) =>
-  `<button data-do="${id}" class="fighter" aria-label="Choose ${roster[id].name}" aria-pressed="false"><span>${portrait(id)}</span></button>`
+  `<button data-do="${id}" class="fighter" style="--team:${fighterFiles[id].color}" title="${roster[id].name} · ${roster[id].school}" aria-label="Choose ${roster[id].name}" aria-pressed="false"><span>${portrait(id)}</span></button>`
 const life = (i: number) => `<div class="player p${i}" id="p${i}">
    <div class="mug" id="avatar${i}"></div>
    <div class="meters">
@@ -109,8 +120,9 @@ export function mount() {
       </div>
     </nav>
     <section class="heroPick" aria-label="Select fighter">
-      <button class="heroName" data-do="profile" title="View fighter" aria-label="View fighter"><span id="discipline"></span><b id="heroName" aria-live="polite"></b>${icon('info')}</button>
-      <div class="roster">${select('kaia')}${select('elara')}</div>
+      <div class="castHeader"><button class="heroName" data-do="profile" title="View fighter" aria-label="View fighter"><span id="discipline"></span><b id="heroName" aria-live="polite"></b>${icon('info')}</button>
+      <button class="rivalPick" data-do="rivals" aria-label="Choose opponent"><i>VS</i><span id="rivalFace"></span><b id="rivalName"></b>${icon('switch')}</button></div>
+      <div class="roster">${identities.map(select).join('')}</div>
     </section>
     <div class="manual"><button data-do="guide">${icon('guide')} How to play</button><button data-do="demo">${icon('play')} Watch demo</button></div>
   </section>
@@ -128,7 +140,7 @@ export function mount() {
     <div id="hints"></div>
     <section id="trainer" aria-label="Practice" hidden>
       <button data-do="route" class="lesson" title="Next combo"><b id="route"></b><div id="chain"></div>${icon('right')}</button>
-      <button class="dummy" data-do="bot" title="Change training partner"><span>Opponent</span><b id="bot"></b>${icon('switch')}</button>
+      <button class="dummy" id="partner" data-do="bot" title="Change training partner"><span id="partnerLabel">Opponent</span><b id="bot"></b>${icon('switch')}</button>
       ${square('reset', 'Reset positions', 'reload')}
     </section>
     <div class="demoBar"><button data-do="home">${icon('back')} Exit demo</button>
@@ -152,7 +164,23 @@ export function mount() {
   <div id="metrics" hidden></div>
   <div id="narrator" class="sr" aria-live="polite"></div>`
 }
-export function showHero(hero: Identity) {
+export function rivalScreen(selected: Identity, duel = false) {
+  return panel(
+    duel ? 'Player 2' : 'Opponent',
+    `<div class="rivalGrid">${identities.map((id) => `<button data-do="rival-${id}" style="--team:${fighterFiles[id].color}" aria-pressed="${id === selected}"><span>${portrait(id)}</span><b>${roster[id].name}</b><small>${fighterFiles[id].role}</small>${id === selected ? icon('check') : ''}</button>`).join('')}</div>
+    <p class="detail">Pick a rival for Fight, Practice and Local duel. Pick yourself for a mirror match.</p>`,
+    'rivalPanel',
+  )
+}
+export function showHero(hero: Identity, rival: Identity) {
+  el('rivalName').textContent = roster[rival].name
+  const face = el('rivalFace')
+  if (face.dataset.id !== rival) {
+    face.innerHTML = portrait(rival)
+    face.dataset.id = rival
+  }
+  face.parentElement!.setAttribute('aria-label', 'Choose opponent, current rival ' + roster[rival].name)
+  face.parentElement!.style.setProperty('--team', fighterFiles[rival].color)
   const data = roster[hero]
   el('stage').dataset.hero = hero
   el('heroName').textContent = data.name
@@ -161,11 +189,18 @@ export function showHero(hero: Identity) {
   for (const button of document.querySelectorAll<HTMLButtonElement>('.fighter'))
     button.setAttribute('aria-pressed', String(button.dataset.do === hero))
 }
-export function identity(hero: Identity, mode: Mode) {
-  const data = [hero, hero === 'kaia' ? 'elara' : 'kaia'] as const
+export function identity(hero: Identity, rival: Identity, mode: Mode, seat: number) {
+  const data = [hero, rival] as const
+  const buttons = shorts[data[seat]]
+  for (const button of ['A', 'B', 'C', 'D'] as const) {
+    const node = el('pad' + button)
+    node.querySelector('span')!.textContent = buttons[button]
+    node.setAttribute('aria-label', buttons[button])
+  }
   data.forEach((name, i) => {
     const fighter = roster[name]
     el('p' + i).dataset.id = name
+    el('p' + i).dataset.mirror = String(hero === rival)
     el('avatar' + i).innerHTML = portrait(name)
     el('fighter' + i).textContent = fighter.name
     el('side' + i).textContent = i ? (mode === 'duel' ? 'P2' : 'CPU') : 'P1'
@@ -177,11 +212,11 @@ export function identity(hero: Identity, mode: Mode) {
   el('history').hidden = el('stopWatch').hidden = true
   el('match').dataset.mode = mode
 }
-export function codes(which: 'keyboard' | 'pad' | 'touch' | 'second') {
-  return which === 'touch' ? shorts : which === 'pad' ? pad : which === 'second' ? keys2 : keys
+export function codes(which: 'keyboard' | 'pad' | 'touch' | 'second', hero: Identity) {
+  return which === 'touch' ? shorts[hero] : which === 'pad' ? pad : which === 'second' ? keys2 : keys
 }
-export const routeKeys = (route: string, which: keyof typeof controlLabels, active = 0) => {
-  const labels = codes(which)
+export const routeKeys = (route: string, which: keyof typeof controlLabels, hero: Identity, active = 0) => {
+  const labels = codes(which, hero)
   const jump = { keyboard: 'E', pad: '↑', second: '8', touch: '↑' }[which]
   return route
     .split('')
@@ -195,10 +230,10 @@ export const routeKeys = (route: string, which: keyof typeof controlLabels, acti
     .join('')
 }
 export const controlLabels = { keyboard: 'Keyboard', touch: 'Touch', pad: 'Controller', second: 'Player 2' }
-export function hints(padMode: boolean, duel: boolean) {
+export function hints(padMode: boolean, duel: boolean, hero: Identity) {
   const c = padMode ? pad : keys
   return `<span><kbd>${padMode ? 'L' : 'WASD'}</kbd> Move</span><span><kbd>${padMode ? 'RT' : 'Shift'}</kbd> Dash</span><span><kbd>${padMode ? '↑' : 'E'}</kbd> Jump</span>
- <span><kbd>${c.A}</kbd><kbd>${c.B}</kbd> Punch</span><span><kbd>${c.C}</kbd><kbd>${c.D}</kbd> Kick</span>
+ <span><kbd>${c.A}</kbd><kbd>${c.B}</kbd> ${hero === 'kaia' || hero === 'elara' || hero === 'rumi' ? 'Punch' : 'Strike'}</span><span><kbd>${c.C}</kbd><kbd>${c.D}</kbd> ${hero === 'rumi' ? 'Low / Heavy' : 'Kick'}</span>
  <span><kbd>${padMode ? 'LT' : 'Space'}</kbd> Guard</span><span><kbd class="x">${c.X}</kbd> Art</span>
  ${duel ? '<button data-do="guide">P2 controls</button>' : ''}`
 }
@@ -218,13 +253,14 @@ export function pauseScreen(lab: boolean) {
 }
 export function resultScreen(
   hero: Identity,
+  rival: Identity,
   winner: 0 | 1,
   score: number[],
   hits: number,
   mode: Mode,
   arena: string,
 ) {
-  const name = winner === 0 ? hero : hero === 'kaia' ? 'elara' : 'kaia'
+  const name = winner === 0 ? hero : rival
   return panel(
     roster[name].name + ' wins',
     `<div class="resultLine"><span>${mode === 'duel' ? 'Local duel' : winner ? 'Defeat' : 'Victory'}</span><b>${score[0]} – ${score[1]}</b></div>
@@ -249,7 +285,7 @@ export function settingScreen(s: Settings, status: string, inMatch: boolean) {
  ${row('music', 'Music', s.music)}
  ${row('voices', 'Voices', s.voices)}
  </div>
- <p class="stat" id="device">Aftershock 0.4 · ${status}</p>
+ <p class="stat" id="device">Aftershock 0.5 · ${status}</p>
  <p class="detail">${{ auto: 'Adjusts resolution and mesh detail for smooth play.', speed: 'Lightest load for older devices.', balanced: 'Detailed illustration at a steady resolution.', ultra: 'Sharpest image. Uses more GPU power.' }[s.quality]}</p>`,
     'settings',
   )
@@ -274,10 +310,15 @@ export function reportScreen(stats: RunStats | null, device: string, quality: Qu
   )
 }
 
-export function guideScreen(hero: Identity, device: keyof typeof controlLabels, duel: boolean) {
-  const player = device === 'second' ? (hero === 'kaia' ? 'elara' : 'kaia') : hero
+export function guideScreen(
+  hero: Identity,
+  rival: Identity,
+  device: keyof typeof controlLabels,
+  duel: boolean,
+) {
+  const player = device === 'second' ? rival : hero
   const meta = roster[player]
-  const labels = codes(device)
+  const labels = codes(device, player)
   const tabs = Object.entries(controlLabels)
     .filter(([id]) => id !== 'second' || duel)
     .map(([id, text]) => `<button data-do="key-${id}" aria-pressed="${id === device}">${text}</button>`)
@@ -288,7 +329,6 @@ export function guideScreen(hero: Identity, device: keyof typeof controlLabels, 
     pad: ['Stick ← →', '↓ / LB', 'RT', 'Stick ↑', 'LT', 'Down + LT', 'RB'],
     second: ['← / →', '↑ / ↓', '7', '8', '6', '↓ + 6', '3'],
   }[device]
-  const heading = player === 'kaia' ? 'Roundhouse' : 'Side kick'
   const actions = ['Move', 'Sidestep', 'Dash', 'Jump', 'High & mid guard', 'Low guard', meta.special]
   return panel(
     'How to play',
@@ -296,18 +336,18 @@ export function guideScreen(hero: Identity, device: keyof typeof controlLabels, 
  <div class="columns">
  <div><h3>Controls</h3>
  ${directions.map((a, i) => `<div class="guideRow">${actions[i]}<kbd class="${i === 6 ? 'x' : ''}">${a}</kbd></div>`).join('')}
- <div class="buttonsList">${(['A', 'B', 'C', 'D'] as Button[]).map((b, i) => `<div><kbd>${labels[b]}</kbd> ${i === 3 ? heading : names[b]}</div>`).join('')}</div>
+ <div class="buttonsList">${(['A', 'B', 'C', 'D'] as Button[]).map((b) => `<div><kbd>${labels[b]}</kbd> ${moves[meta.moves[b]].name}</div>`).join('')}</div>
  </div>
  <div><h3>${meta.name} · ${meta.school}</h3>
- ${meta.routes.map(([label, route]) => `<div class="guideRow"><span>${label}</span><div>${routeKeys(route, device)}</div></div>`).join('')}
+ ${meta.routes.map(([label, route]) => `<div class="guideRow"><span>${label}</span><div>${routeKeys(route, device, player)}</div></div>`).join('')}
  <div class="guideRow"><span>${moves[meta.launcher].name}</span><div>Forward + <kbd>${labels.B}</kbd></div></div>
  <div class="guideRow"><span>${moves[meta.airKick].name}</span><div><kbd>${directions[3]}</kbd> <kbd>${labels.D}</kbd></div></div>
- <div class="guideRow"><span>Air link</span><div>${routeKeys('^AD', device)}</div></div>
- <div class="guideRow"><span>Hook</span><div>Back + <kbd>${labels.A}</kbd></div></div>
- <div class="guideRow"><span>Reap / Teep</span><div>Back + <kbd>${labels.C}</kbd> / <kbd>${labels.D}</kbd></div></div>
- <div class="guideRow"><span>${player === 'kaia' ? 'Knee' : 'Axe kick'}</span><div>Forward + <kbd>${labels.D}</kbd></div></div>
- <p class="detail">Jump over a low kick. Punch or kick in the air. Launch with forward + cross, then jab to juggle. Chain hits to charge ${meta.special}.</p>
- <p class="detail">${device === 'second' ? 'Use the number row. A second player can also use a connected gamepad.' : device === 'touch' ? 'Push the stick up to jump, or diagonally up to leap left or right. Tap Kick in the air. Hold down and Guard to block a sweep.' : 'Double tap a direction to dash. Sidestep a straight punch, or duck under a high kick with low guard.'}</p>
+ <div class="guideRow"><span>Air link</span><div>${routeKeys('^AD', device, player)}</div></div>
+ <div class="guideRow"><span>${moves[meta.back.A].name}</span><div>Back + <kbd>${labels.A}</kbd></div></div>
+ <div class="guideRow"><span>${moves[meta.back.C].name} / ${moves[meta.back.D].name}</span><div>Back + <kbd>${labels.C}</kbd> / <kbd>${labels.D}</kbd></div></div>
+ <div class="guideRow"><span>${moves[meta.forward].name}</span><div>Forward + <kbd>${labels.D}</kbd></div></div>
+ <p class="detail">Launch with forward + ${labels.B}, then juggle with ${labels.A}. Chain hits to charge your art. ${meta.tip}</p>
+ <p class="detail">${device === 'second' ? 'Use the number row. A second player can also use a connected gamepad.' : device === 'touch' ? 'Push the stick up to jump, or diagonally up to leap left or right. Use an attack in the air. Hold down and Guard to block a sweep.' : 'Double tap a direction to dash. Sidestep a straight punch, or duck under a high kick with low guard.'}</p>
  </div></div>
  <h3>Advanced techniques</h3>
  ${[
@@ -321,8 +361,8 @@ export function guideScreen(hero: Identity, device: keyof typeof controlLabels, 
        `<div class="guideRow"><span>${n}</span><div>${directions[4]} + <kbd>${v}</kbd></div></div>`,
    )
    .join('')}
- ${device === 'touch' ? '<p class="detail">One thumb works too. Slide from Guard and release on Jab to throw or Cross to parry.</p>' : ''}
- <p class="detail">Hold Guard and press the second input. Jab within 12 frames to escape a throw. Parry just before impact and hold down for lows. A timed guard prevents chip damage. Rest your guard before the yellow line fills or it will break.</p>
+ ${device === 'touch' ? `<p class="detail">Slide from Guard and release on ${labels.A} to throw or ${labels.B} to parry.</p>` : ''}
+ <p class="detail">Hold Guard and press the second input. Press ${labels.A} within 12 frames to escape a throw. Parry just before impact and hold down for lows. A timed guard prevents chip damage. Rest your guard before the yellow line fills or it will break.</p>
  <p class="detail">Dash back to bait a miss. After a knockdown, hold Guard to stand early or tap Dash to roll. Low kicks catch rolls. At full meter, land a grounded Guard + Arts strike to trigger your ultimate.</p>`,
     'guide',
   )
@@ -330,15 +370,9 @@ export function guideScreen(hero: Identity, device: keyof typeof controlLabels, 
 
 export function profileScreen(hero: Identity) {
   const f = roster[hero]
-  const other = roster[hero === 'kaia' ? 'elara' : 'kaia']
-  const history =
-    hero === 'kaia'
-      ? 'For five years, Kaia and Elara sparred on this roof. Loser bought noodles. Kaia still keeps the receipt from their last fight tucked inside her glove.'
-      : 'Three years on the circuit. One silver medal. Back in town, Elara sends her old sparring partner a message. “Same roof. Midnight. I’m hungry.”'
-  const technique =
-    hero === 'kaia'
-      ? 'Close in behind a jab. Drive Redline through a low guard.'
-      : 'Hold your distance with side kicks. Catch a sidestep with Moonfall.'
+  const other = roster[cycleFighter(hero)]
+  const history = fighterFiles[hero].story
+  const technique = f.tip
   return `<div id="turntable" aria-hidden="true"></div>
   <div class="viewer">
     <div class="fighterFile">
@@ -348,7 +382,7 @@ export function profileScreen(hero: Identity) {
       <p class="technique">${technique}</p>
       <div class="bioActions">
         <button data-do="preview">${icon('play')}${f.special}</button>
-        <button data-do="lab">${icon('practice')}Practice</button>
+        <button data-do="lab" title="Train ${f.special}">${icon('practice')}Train art</button>
       </div>
       <div class="profileTools"><button data-do="wardrobe" class="swap">${icon('wardrobe')} Outfits</button><button data-do="swap" class="swap">${icon('switch')} View ${other.name}</button></div>
     </div>

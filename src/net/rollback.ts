@@ -1,5 +1,6 @@
 import { Fight } from '../sim/fight.ts'
 import type { Combatant, Cue, Input, Side } from '../sim/fight.ts'
+import { counterpart } from '../sim/moves.ts'
 import type { Button, Identity } from '../sim/moves.ts'
 
 const buttons = ' ABCDX'
@@ -43,8 +44,8 @@ export const validPacket = (p?: Packet): p is Packet =>
   p.inputs.length <= 96 &&
   p.start + p.inputs.length <= MAX_FRAMES &&
   p.inputs.every(validWord)
-export function onlineFight(hero: Identity) {
-  return new Fight({ mode: 'duel', difficulty: 'rival', hero, seed: 819, entrance: false })
+export function onlineFight(hero: Identity, rival: Identity = counterpart(hero)) {
+  return new Fight({ mode: 'duel', difficulty: 'rival', hero, rival, seed: 819, entrance: false })
 }
 const copyFighter = (p: Combatant) => ({
   ...p,
@@ -125,10 +126,15 @@ export function netStep(g: Fight, a: number, b: number) {
       p[key] = Math.round(p[key] * 1e7) / 1e7
 }
 export type Verdict = { winner: Side; frames: number; score: number[] }
-export function verifyTape(hero: Identity, one: number[], two: number[]): Verdict | null {
+export function verifyTape(
+  hero: Identity,
+  one: number[],
+  two: number[],
+  rival: Identity = counterpart(hero),
+): Verdict | null {
   if (!Array.isArray(one) || !Array.isArray(two) || Math.max(one.length, two.length) > MAX_FRAMES)
     return null
-  const fight = onlineFight(hero)
+  const fight = onlineFight(hero, rival)
   for (let i = 0; i < Math.min(one.length, two.length); i++) {
     if (!validWord(one[i]) || !validWord(two[i])) return null
     netStep(fight, one[i], two[i])
@@ -155,8 +161,8 @@ export class Rollback {
   private played = 0
   private dirty = MAX_FRAMES
   private events: Cue[] = []
-  constructor(hero: Identity, seat: Side, relay = false) {
-    this.game = onlineFight(hero)
+  constructor(hero: Identity, seat: Side, relay = false, rival: Identity = counterpart(hero)) {
+    this.game = onlineFight(hero, rival)
     this.side = seat
     this.delay = relay ? 5 : 2
     this.window = relay ? 22 : 12

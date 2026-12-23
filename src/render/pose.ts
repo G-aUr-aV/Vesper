@@ -2,31 +2,16 @@ import { Vector3 as V, Euler, Quaternion as Q, Matrix4 } from 'three/webgpu'
 import type { Bone } from 'three/webgpu'
 import type { Actor } from './model.ts'
 import { isAttack, moves, legs, inFlight } from '../sim/moves.ts'
-import type { State, Strike } from '../sim/moves.ts'
+import { add, move, ramp, bell, clamp } from './targets.ts'
+import { readyPose, poseStrike, flair, airStyle, spins, guardStyle } from './disciplines.ts'
+import type { State, Strike, Identity } from '../sim/moves.ts'
 
 const { sin, cos, PI, max, min, abs, sqrt } = Math
 const D = PI / 180
 const v = (x = 0, y = 0, z = 0) => new V(x, y, z)
 const front = v(0, 0, 1),
   back = v(0, 0, -1)
-const clamp = (x: number, a = 0, b = 1) => min(max(x, a), b)
-const ramp = (a: number, b: number, t: number) => {
-  const r = clamp((t - a) / (b - a))
-  return r * r * (3 - 2 * r)
-}
-const bell = (a: number, b: number, t: number) => sin(PI * clamp((t - a) / (b - a))) ** 2
 const xyz = (p: V) => new Q().setFromEuler(new Euler(p.x * D, p.y * D, p.z * D, 'YXZ'))
-
-function move(p: V, a: number, x: number, y: number, z: number) {
-  p.x += (x - p.x) * a
-  p.y += (y - p.y) * a
-  p.z += (z - p.z) * a
-}
-function add(p: V, a: number, x: number, y: number, z: number) {
-  p.x += x * a
-  p.y += y * a
-  p.z += z * a
-}
 // At contact the game holds the exact strike pose for hit stop. Sample the
 // windup up to that instant instead of repeating the opening frame then
 // skipping the last frame before a hit, especially noticeable at 120 Hz.
@@ -87,18 +72,19 @@ function shape() {
     kneeR: v(),
   }
 }
-type Shape = ReturnType<typeof shape>
+export type Shape = ReturnType<typeof shape>
 const channels = Object.keys(shape()) as (keyof Shape)[]
 function copyShape(out: Shape, p: Shape, t = 1) {
   for (const k of channels) out[k].lerp(p[k], t)
 }
-function stance(p: Shape, state: StagePose, kaia: boolean, strideMix: V, dt: number) {
+function stance(p: Shape, state: StagePose, id: Identity, strideMix: V, dt: number) {
+  const kaia = id === 'kaia'
   const t = state.clock,
     n = t * (kaia ? 10.9 : 8.33),
     s = sin(n),
     h = sin(n * 0.5),
     r = cos(n)
-  // The two fighters breathe, shift weight and reset their guard on different beats.
+  // Set common targets first. Each discipline sets the tempo and its guard.
   if (kaia) {
     p.hip.set(-0.012 + 0.019 * h, 0.837 + 0.024 * s, 0.006 + 0.024 * r)
     p.pel.set(-2, -25 + 3 * h, 2 * s)
@@ -132,6 +118,7 @@ function stance(p: Shape, state: StagePose, kaia: boolean, strideMix: V, dt: num
   const close = 1 - ramp(0.84, 1.32, state.gap ?? 2)
   add(p.armL, close, kaia ? 0.012 : -0.018, kaia ? 0.034 : 0.076, kaia ? -0.128 : -0.148)
   p.reach.set(0.023, 0.009, 0)
+  if (!kaia && id !== 'elara') readyPose(p, state, id, close)
   if (state.action === 'step') {
     strideMix.set(0, 0, 0)
     return quickStep(p, state, kaia)
@@ -254,8 +241,8 @@ function impact(p: Shape, state: StagePose) {
   }
 }
 
-function punch(p: Shape, key: Strike, t: number, gap = 2, defended = false) {
-  const m = moves[key]
+function punch(p: Shape, key: Strike, t: number, gap = 2, defended = false, timing: Strike = key) {
+  const m = moves[timing]
   const a = t / m.start,
     b = t - m.start
   const cross = key === 'cross',
@@ -322,8 +309,8 @@ function punch(p: Shape, key: Strike, t: number, gap = 2, defended = false) {
   if (cross || smash) move(p.armL, peak, 0.143, 1.285, 0.157)
 }
 
-function kick(p: Shape, key: Strike, t: number, gap = 2, defended = false) {
-  const m = moves[key],
+function kick(p: Shape, key: Strike, t: number, gap = 2, defended = false, timing: Strike = key) {
+  const m = moves[timing],
     u = t / m.start,
     b = t - m.start
   const wheel = key === 'wheel',
@@ -728,15 +715,6 @@ function basis(dir: V, pole: V) {
   if (z.lengthSq() < 0.001) z.set(1, 0, 0)
   return new Q().setFromRotationMatrix(new Matrix4().makeBasis(dir, new V().crossVectors(z, dir), z))
 }
-function aim(bone: Bone, point: V, pole: V, bind: Q) {
-  const dir = point.clone().sub(bone.getWorldPosition(new V())).normalize()
-  bone.quaternion.copy(
-    bone.parent!.getWorldQuaternion(new Q()).invert().multiply(basis(dir, pole)).multiply(bind),
-  )
-}
-function absolute(bone: Bone, rot: Q) {
-  bone.quaternion.copy(bone.parent!.getWorldQuaternion(new Q()).invert().multiply(rot))
-}
 class Chain {
   top: Bone
   mid: Bone
@@ -760,11 +738,11 @@ class Chain {
     this.baseA = basis(this.mid.position.clone().normalize(), pole).invert()
     this.baseB = basis(this.end.position.clone().normalize(), pole).invert()
   }
-  solve(goal: V, pole: V, dt: number, reset: boolean) {
-    const root = this.top.getWorldPosition(new V())
+  solve(goal: V, pole: V, dt: number, reset: boolean, origin: V, parent: Q) {
+    const root = this.top.position.clone().applyQuaternion(parent).add(origin)
     const dir = goal.clone().sub(root)
     const span = this.a + this.b
-    const soft = goal.y > 0.26 ? 0.045 : 0.005
+    const soft = goal.y > 0.26 ? 0.084 : 0.005
     const d = max(abs(this.a - this.b) + (this.leg ? 0.018 : 0.09), dir.length())
     // Soften the last few centimetres of extension. The raw cosine-law
     // solution otherwise straightens a knee abruptly as it reaches full length.
@@ -774,9 +752,9 @@ class Chain {
     // limb axis must not suddenly swap the elbow or knee to the other side.
     // Grounded feet remain locked. Limit the free swing in radians / second.
     const along = this.lastDir
-    if (!reset && (!this.leg || goal.y > 0.21)) {
+    if (!reset) {
       const arc = along.angleTo(dir),
-        allowed = dt * (this.leg ? 36 : 28)
+        allowed = dt * (this.leg ? 25 : 20)
       if (arc > allowed) {
         const rot = new Q().setFromUnitVectors(along, dir)
         dir
@@ -793,7 +771,7 @@ class Chain {
       else {
         axis.normalize()
         const turn = Math.atan2(dir.dot(plane.clone().cross(axis)), plane.dot(axis))
-        const bound = (this.leg ? 30 : 24) * dt
+        const bound = (this.leg ? 23 : 17) * dt
         axis.copy(plane).applyAxisAngle(dir, clamp(turn, -bound, bound))
       }
     } else if (axis.lengthSq() < 1e-6) {
@@ -804,10 +782,16 @@ class Chain {
     this.lastDir.copy(dir)
     const axial = (distance * distance + this.a * this.a - this.b * this.b) / (2 * distance)
     const offset = sqrt(max(0, this.a * this.a - axial * axial))
-    const joint = root.clone().addScaledVector(dir, axial).addScaledVector(axis, offset)
-    const end = root.addScaledVector(dir, distance)
-    aim(this.top, joint, axis, this.baseA)
-    aim(this.mid, end, axis, this.baseB)
+    // Both segment directions are already known in model space. Carry
+    // their rotations straight through the chain instead of walking the
+    // transform tree for each of the shoulder, elbow, knee and ankle.
+    const upper = dir.clone().multiplyScalar(axial).addScaledVector(axis, offset)
+    const lower = dir.multiplyScalar(distance).sub(upper)
+    const rootRotation = basis(upper.normalize(), axis).multiply(this.baseA)
+    const jointRotation = basis(lower.normalize(), axis).multiply(this.baseB)
+    this.top.quaternion.copy(parent).invert().multiply(rootRotation)
+    this.mid.quaternion.copy(rootRotation).invert().multiply(jointRotation)
+    return jointRotation
   }
 }
 export class Animator {
@@ -902,7 +886,9 @@ export class Animator {
                 ? 0.092
                 : 0.049
               : action === 'landing'
-                ? 0.074
+                ? inFlight(this.lastState as State)
+                  ? 0.108
+                  : 0.074
                 : action === 'ready'
                   ? 0.09
                   : action === 'guard'
@@ -928,20 +914,28 @@ export class Animator {
       this.lastState = stateKey
     }
     this.lastTick = tick
-    stance(raw, state, k, this.strideMix, this.first || instant ? 1 : dt)
-    if (action === 'jump' || inFlight(action)) airborne(raw, state, k)
-    else if (action === 'landing') touchedDown(raw, state)
+    stance(raw, state, actor.id, this.strideMix, this.first || instant ? 1 : dt)
+    if (action === 'jump' || inFlight(action)) {
+      airborne(raw, state, k)
+      airStyle(raw, state, actor.id)
+    } else if (action === 'landing') touchedDown(raw, state)
     else if (action === 'tumble') thrown(raw, state)
     else if (action === 'clinch' || action === 'caught' || action === 'throw') grapple(raw, state, k)
     else if (action === 'stagger' || action === 'parry' || action === 'roll' || action === 'down')
       defense(raw, state)
     else if (isAttack(action)) {
-      if ((legs as readonly string[]).includes(action)) kick(raw, action, tick, state.gap, state.defended)
-      else punch(raw, action, tick, state.gap, state.defended)
+      const base = poseStrike[action]?.base ?? action
+      if ((legs as readonly string[]).includes(base))
+        kick(raw, base, tick, state.gap, state.defended, action)
+      else punch(raw, base, tick, state.gap, state.defended, action)
+      poseStrike[action]?.pose(raw, state)
     } else if (action === 'show') showcase(raw, state, k)
     else if (action === 'guard') protect(raw, !!state.guardLow)
     else if (action === 'hurt' || action === 'block') impact(raw, state)
     else if (action === 'fall' || action === 'win' || action === 'intro') ending(raw, state, k)
+    if (action === 'win' || action === 'intro' || action === 'show' || action === 'throw')
+      flair(raw, state, actor.id)
+    if (action === 'guard' || action === 'block') guardStyle(raw, state, actor.id)
     copyShape(p, raw)
     if (this.first || instant) this.blend = 0
     if (this.blend > 0) {
@@ -968,33 +962,56 @@ export class Animator {
       }
       p.hip.y -= lower
     }
-    // Solve in the fighter's coordinate system. Restore the world root after both sides solve.
+    // Model-space IK is independent of the arena transform, including
+    // the negative scale of the right-hand fighter. Traverse the torso once.
     const { figure, bones: b } = actor
-    const position = figure.position.clone(),
-      yaw = figure.quaternion.clone(),
-      sc = figure.scale.clone()
-    figure.position.set(0, 0, 0)
-    figure.quaternion.identity()
-    figure.scale.setScalar(1)
+    const yaw = figure.quaternion,
+      sc = figure.scale
     b.Hips.position.copy(p.hip)
     b.Hips.quaternion.copy(xyz(p.pel))
-    const relative = xyz(p.pel).invert().multiply(xyz(p.chest))
+    const relative = b.Hips.quaternion.clone().invert().multiply(xyz(p.chest))
     b.Spine.quaternion.identity().slerp(relative, 0.26)
     b.Chest.quaternion.identity().slerp(relative, 0.38)
     b.UpperChest.quaternion.identity().slerp(relative, 0.36)
     b.Neck.quaternion.identity().slerp(xyz(p.chest).invert().multiply(xyz(p.head)), 0.36)
-    absolute(b.Head, xyz(p.head))
+    const chestRotation = b.Hips.quaternion.clone()
+    const chest = p.hip.clone()
+    const offset = new V()
+    for (const part of [b.Spine, b.Chest, b.UpperChest]) {
+      chest.add(offset.copy(part.position).applyQuaternion(chestRotation))
+      chestRotation.multiply(part.quaternion)
+    }
+    b.Head.quaternion.copy(chestRotation).multiply(b.Neck.quaternion).invert().multiply(xyz(p.head))
     for (const i of [0, 1]) {
       const a = this.arms[i],
         l = this.legs[i]
       const reach = i ? p.reach.y : p.reach.x
       a.top.position.copy(this.shoulder[i]).addScaledVector(front, reach)
-      a.solve(i ? p.armR : p.armL, i ? p.poleR : p.poleL, dt, instant || this.first)
+      // Shoulder sockets have fixed translations in the shared rig.
+      const shoulder = offset.copy(a.top.parent!.position).applyQuaternion(chestRotation).add(chest)
+      a.solve(
+        i ? p.armR : p.armL,
+        i ? p.poleR : p.poleL,
+        dt,
+        instant || this.first,
+        shoulder,
+        chestRotation,
+      )
       a.mid.quaternion.multiply(
         new Q().setFromAxisAngle(a.end.position.clone().normalize(), i ? -p.roll.y : p.roll.x),
       )
-      l.solve(i ? p.legR : p.legL, i ? p.kneeR : p.kneeL, dt, instant || this.first)
-      absolute(l.end, xyz(i ? p.ankleR : p.ankleL))
+      const shin = l.solve(
+        i ? p.legR : p.legL,
+        i ? p.kneeR : p.kneeL,
+        dt,
+        instant || this.first,
+        p.hip,
+        b.Hips.quaternion,
+      )
+      l.end.quaternion
+        .copy(shin)
+        .invert()
+        .multiply(xyz(i ? p.ankleR : p.ankleL))
     }
     const y = p.hip.y + (state.height ?? 0) * 0.81
     if (this.first || instant) {
@@ -1034,16 +1051,14 @@ export class Animator {
         d * 0.11,
       )
     }
-    figure.position.copy(position)
     // If a sidestep beat a locked punch, let the feet turn back into guard
     // over several pictures. Strike and hit timing stay on the fight clock.
     if (this.first || instant) this.facing.copy(yaw)
     else this.facing.rotateTowards(yaw, dt * (isAttack(action) ? 18 : 11))
     figure.quaternion.copy(this.facing)
-    figure.scale.copy(sc)
     // Root-space spin keeps the hip, head, legs and accessories coherent.
-    const turn = action === 'wheel' ? 2 * PI * ramp(2.2, moves.wheel.start - 0.25, tick) : 0
-    if (action === 'wheel' || instant || this.first) this.spin = turn
+    const turn = spins(action, tick)
+    if (turn != null || instant || this.first) this.spin = turn ?? 0
     else this.spin = Math.atan2(sin(this.spin), cos(this.spin)) * Math.exp(-26 * dt)
     figure.rotateY(this.spin * sc.x)
     if (action === 'roll' && tick >= 3 && tick <= 19) {

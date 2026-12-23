@@ -99,6 +99,7 @@ include('docs', /\.(md|jpg)$/)
 include('public', /\.(webp|glb|png|txt|mp3)$/)
 for (const file of [
   '.studio/duo.png',
+  '.studio/challengers.png',
   '.studio/shrine.png',
   '.studio/neon.png',
   '.studio/summit.png',
@@ -115,9 +116,9 @@ if (fs.existsSync(scratch)) throw new Error('Incomplete ZIP from an earlier run:
 execFileSync('zip', ['-q', '-X', '-6', scratch, ...files])
 execFileSync('unzip', ['-tq', scratch])
 fs.renameSync(scratch, source)
-const movie = path.join(output, 'Vesper-Exhibition.mp4')
+const films = ['Vesper-Exhibition.mp4', 'Vesper-Challengers.mp4'].map((file) => path.join(output, file))
 const report =
-  [html, zip, path.join(output, 'Vesper-Worker.zip'), source, movie]
+  [html, zip, path.join(output, 'Vesper-Worker.zip'), source, ...films]
     .filter((f) => fs.existsSync(f))
     .map((f) => {
       const content = fs.readFileSync(f)

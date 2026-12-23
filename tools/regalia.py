@@ -3,6 +3,7 @@
 from math import cos, pi, sin
 
 import numpy as np
+import challengers
 from mesh import rgb, ringfaces, smooth, split
 
 METAL, LEATHER, KNIT = 2, 10, 11
@@ -17,9 +18,9 @@ def equip(f):
     # Ranges let the loader select a cut before a bout. No secondary
     # materials, shaders, per-frame culling or additional skeletons.
     f.outfit = {"base": count()}
-    coat(f)
+    (challengers.mantle if f.cast else coat)(f)
     f.outfit["coat"] = count()
-    ornament(f)
+    (challengers.crown if f.cast else ornament)(f)
     ranges = []
     start = 0
     for values, _ in parts:

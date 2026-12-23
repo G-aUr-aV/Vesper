@@ -130,3 +130,21 @@ test('two concurrent searches create only a single ranked pairing', async (t) =>
   assert.equal(new Set(responses.map((r) => r.code)).size, 2)
   assert.equal(responses.filter((r) => r.seat === 1).length, 2)
 })
+test('pairing preserves both choices, guest dyes and legacy defaults and rejects invalid IDs', async (t) => {
+  const { call } = server(t)
+  await call('a', 'create', { hero: 'not_a_fighter' }, 400)
+  const { code } = await call('a', 'create', { hero: 'zuri', look: { dye: 1 } })
+  await call('b', 'join', { code, hero: '__proto__' }, 400)
+  const guest = await call('b', 'join', { code, hero: 'zuri', look: { dye: 3 } })
+  const host = await call('a', 'sync', { code })
+  for (const room of [host, guest]) {
+    assert.deepEqual([room.hero, room.rival], ['zuri', 'zuri'])
+    assert.deepEqual(
+      room.looks.map((l) => l.dye),
+      [1, 3],
+    )
+  }
+  const another = await call('c', 'create', { hero: 'tara' })
+  const automatic = await call('d', 'join', { code: another.code })
+  assert.equal(automatic.rival, 'veyra')
+})

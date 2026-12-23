@@ -3,10 +3,13 @@ import { codePattern } from './net/protocol'
 import type { LobbyData } from './net/protocol'
 import type { Rollback } from './net/rollback'
 import { onlineScreen, onlineEnd } from './ui/online'
+import { isIdentity, roster, counterpart } from './sim/moves'
+import type { Identity } from './sim/moves'
+import { cycleFighter } from './ui/fighters'
 import { idle } from './sim/fight'
 import { arenas, venues } from './arenas'
 import type { Arena } from './arenas'
-import { Progress, begin, bout, coatReady, charmReady, dyeReady } from './progress'
+import { Progress, begin, bout, opposingLook, coatReady, charmReady, dyeReady } from './progress'
 import type { Look } from './progress'
 import {
   arenaScreen,
@@ -23,16 +26,17 @@ import { Fight, STEP } from './sim/fight'
 import type { Cue, Mode } from './sim/fight'
 import type { Stage } from './render/stage'
 import { dojo, presses } from './ui/dojo'
-import { Practice, command } from './training'
+import { Practice, command, duration, signalFrame } from './training'
 import { FrameRun } from './render/frames'
 import type { RunStats } from './render/frames'
 import { qualities } from './render/quality'
-import { tape } from './sim/exhibition'
+import { tape, billing } from './sim/exhibition'
 import { HUD } from './ui/hud'
 import { icon, item } from './ui/art'
 import {
   el,
   showHero,
+  rivalScreen,
   bots,
   loadSettings,
   saveSettings,
@@ -63,6 +67,7 @@ type Dialog =
   | 'guide'
   | 'result'
   | 'prepare'
+  | 'rivals'
   | 'report'
 type MenuDevice = keyof typeof controlLabels
 const cycle = <T>(list: readonly T[], current: T, d = 1) =>
@@ -85,6 +90,9 @@ export class Game {
   wardrobeFrom: Dialog = 'circuit'
   snackTimer = 0
   loading = false
+  private picking?: { hero: Identity; rival: Identity }
+  private afterPick = ''
+  private rivalFromDuel = false
   config: Settings
   controls: Controls
   session: Fight | null = null
@@ -142,13 +150,68 @@ export class Game {
       el('stage').removeAttribute('aria-busy')
     }
   }
-  outfit() {
-    for (const id of ['kaia', 'elara'] as const)
-      this.stage.cast[id].actor.outfit(this.progress.career.look[id])
+  outfit(looks?: [Look, Look]) {
+    const [a, b] = this.stage.pair
+    this.sound.cast(a.id, b.id)
+    const first = looks?.[0] ?? this.progress.career.look[a.id]
+    const second = looks?.[1] ?? this.progress.career.look[b.id]
+    a.outfit(first)
+    b.outfit(opposingLook(a.id, b.id, first, second))
+  }
+  private async select(hero: Identity, rival: Identity) {
+    const choice = { hero, rival }
+    this.picking = choice
+    this.afterPick = ''
+    showHero(hero, rival)
+    if (!this.stage.ready(hero, rival)) {
+      el('stage').setAttribute('aria-busy', 'true')
+      try {
+        await this.stage.prepare(hero, rival)
+      } catch {
+        if (this.picking === choice) {
+          this.picking = undefined
+          showHero(this.config.hero, this.config.rival)
+          el('stage').removeAttribute('aria-busy')
+          this.alert('Fighter could not load. Check the connection and try again.')
+        }
+        return
+      }
+    }
+    // Fast portrait taps may complete out of order on a cold network.
+    if (this.picking !== choice) return
+    this.picking = undefined
+    el('stage').removeAttribute('aria-busy')
+    if (hero !== this.config.hero) this.sound.sample('swerve', 0.263, 1.21)
+    Object.assign(this.config, choice)
+    saveSettings(this.config)
+    this.configure()
+    this.outfit()
+    if (this.scene === 'rivals') {
+      if (this.rivalFromDuel) this.dialog('prepare')
+      else this.dismiss()
+    } else if (this.scene === 'profile') this.dialog('profile', true)
+    const next = this.afterPick
+    this.afterPick = ''
+    if (next) this.action(next)
+  }
+  private async loadPair(hero: Identity, rival: Identity) {
+    this.loading = true
+    el('stage').setAttribute('aria-busy', 'true')
+    try {
+      await this.stage.prepare(hero, rival)
+      return true
+    } catch {
+      this.alert('Fighter could not load. Check the connection and try again.')
+      return false
+    } finally {
+      this.loading = false
+      el('stage').removeAttribute('aria-busy')
+    }
   }
   async nextFight() {
     const run = this.progress.run!
     const card = bout(run)
+    if (!(await this.loadPair(run.hero, card.options.rival)) || this.progress.run !== run) return
     if ((await this.map(card.arena)) && this.progress.run === run) this.start('versus')
   }
   home() {
@@ -161,7 +224,6 @@ export class Game {
     this.progress.run = null
     this.dressing = undefined
     this.stage.inspect(false)
-    this.outfit()
     void this.map(this.config.arena)
     this.session = null
     this.exhibition = null
@@ -169,7 +231,8 @@ export class Game {
     el('testGauge').hidden = true
     this.controls.live = false
     this.controls.clear()
-    this.stage.arrange(this.config.hero)
+    this.stage.arrange(this.config.hero, this.config.rival)
+    this.outfit()
     front().hidden = false
     el('match').hidden = true
     overlay().hidden = true
@@ -198,13 +261,15 @@ export class Game {
     this.stage.reduced = !s.motion
     el('stage').dataset.motion = s.motion ? 'on' : 'off'
     el('mapName').textContent = arenas[s.arena].name
-    if (s.hero !== this.stage.hero) this.stage.arrange(s.hero)
+    if (!this.session && (s.hero !== this.stage.hero || s.rival !== this.stage.pair[1].id))
+      this.stage.arrange(s.hero, s.rival)
     if (this.stage.scaler.mode !== s.quality) this.stage.setQuality(s.quality)
-    showHero(s.hero)
+    showHero(s.hero, s.rival)
     el('level').textContent = s.difficulty
     this.sound.enabled = s.audio
     this.sound.music = s.music
     this.sound.voices = s.voices
+    this.sound.cast(this.stage.pair[0].id, this.stage.pair[1].id)
     if (!s.voices || !s.audio) this.sound.silence()
     this.sound.volume()
     const audio = btn('audio', front())!
@@ -228,6 +293,18 @@ export class Game {
     this.needsPaint = true
   }
   start(mode: Mode, demo = false, test = false) {
+    const run = this.progress.run
+    const slot = run ? bout(run) : null
+    const favorite = test ? 'kaia' : this.config.hero
+    const hero = demo ? billing(favorite) : (slot?.options.hero ?? this.config.hero)
+    const rival = demo ? counterpart(hero) : (slot?.options.rival ?? this.config.rival)
+    if (!this.stage.ready(hero, rival)) {
+      const source = this.scene
+      void this.loadPair(hero, rival).then((ok) => {
+        if (ok && source === this.scene && run === this.progress.run) this.start(mode, demo, test)
+      })
+      return
+    }
     // The offline lobby offers a local duel. Release its network state
     // before attaching local input, pause and results to the new match.
     if (this.connection) {
@@ -240,25 +317,23 @@ export class Game {
     this.controls.clear()
     this.controls.mode = mode
     const showcase = demo && !test
-    this.exhibition = demo ? tape(showcase) : null
+    this.exhibition = demo ? tape(showcase, favorite) : null
     this.testRun = test ? new FrameRun() : null
     el('testGauge').hidden = !test
     el('testGauge').textContent = 'Warming up'
     this.frames = this.samples = 0
     this.reelFrame = 0
-    const hero = demo ? 'kaia' : this.config.hero
     el('match').classList.remove('watching', 'online')
     this.progress.start()
     this.training.reset()
     el('stopWatch').hidden = true
     el('snack').hidden = true
-    const run = this.progress.run
-    const slot = run ? bout(run) : null
     this.session = new Fight(
       slot
         ? { ...slot.options, entrance: slot.options.entrance && this.config.motion }
         : {
             hero,
+            rival,
             mode,
             difficulty: this.config.difficulty,
             bot: this.config.bot,
@@ -267,6 +342,8 @@ export class Game {
           },
     )
     this.hud.arenaName = arenas[this.stage.env.current].name
+    this.stage.arrange(hero, rival)
+    this.outfit()
     el('sessionInfo').hidden = !run
     if (run) {
       el('sessionInfo').textContent =
@@ -275,17 +352,15 @@ export class Game {
           : 'Arcade · ' + (run.stage + 1) + '/5') +
         ' / ' +
         this.hud.arenaName
-      const rival = this.session.players[1].id
-      this.stage.cast[rival].actor.outfit({
+      this.stage.pair[1].outfit({
         coat: run.stage % 2 === 1,
         charm: run.stage % 3 === 2,
-        dye: (run.stage + 1) % 4,
+        dye: 0,
       })
     }
     this.dtAccum = 0
     front().hidden = true
     el('match').hidden = false
-    this.stage.arrange(hero)
     el('stage').dataset.state = demo ? 'demo' : 'match'
     this.hud.start(this.session, this.touch, this.controls.padActivity)
     this.last = 0
@@ -296,6 +371,7 @@ export class Game {
     if (this.session || this.connection) this.home()
     this.connection = new Link({
       update: () => this.dialog('online', true),
+      prepare: (room) => this.stage.prepare(room.hero, room.rival),
       begin: (room, sim) => this.startOnline(room, sim),
       end: (room, error) => {
         this.netResult = onlineEnd(room, error)
@@ -308,7 +384,8 @@ export class Game {
   startOnline(data: LobbyData, sim: Rollback) {
     this.controls.mode = 'versus'
     this.session = sim.game
-    this.stage.arrange(data.hero)
+    this.stage.arrange(data.hero, sim.game.players[1].id)
+    this.outfit(data.looks)
     this.training.reset()
     el('stopWatch').hidden = true
     el('snack').hidden = true
@@ -319,7 +396,6 @@ export class Game {
     void this.map(data.arena)
     this.hud.start(this.session, this.touch, this.controls.padActivity)
     for (const p of this.session.players) {
-      this.stage.cast[p.id].actor.outfit(data.looks[p.side])
       el('side' + p.side).textContent = data.seat === p.side ? 'You' : 'Rival'
     }
     el('match').classList.remove('watching')
@@ -370,7 +446,7 @@ export class Game {
       front().hidden = true
       if (!this.stage.view) this.stage.inspect(true)
       const look = (this.dressing ??= { ...this.progress.career.look[id] })
-      this.stage.cast[id].actor.outfit(look)
+      this.stage.pair[0].outfit(look)
       box.innerHTML = wardrobeScreen(this.progress, id, look)
       this.orbit()
     }
@@ -381,6 +457,7 @@ export class Game {
         ? summaryScreen(this.progress, game.result === 0)
         : resultScreen(
             game.players[0].id,
+            game.players[1].id,
             game.result!,
             game.players.map((p) => p.wins),
             game.best,
@@ -398,12 +475,14 @@ export class Game {
     }
     if (which === 'settings') box.innerHTML = settingScreen(this.config, this.stage.info, !!game)
     if (which === 'report') box.innerHTML = reportScreen(this.report, this.stage.info, this.config.quality)
+    if (which === 'rivals') box.innerHTML = rivalScreen(this.config.rival, this.rivalFromDuel)
     if (which === 'prepare') {
       box.innerHTML = panel(
         'Local duel',
         `<p class="caption">Two players on one screen. Share a keyboard or connect a controller.</p>
-       <div class="guideRow"><b>P1 · ${this.config.hero}</b><span>WASD · J K U I L</span></div>
-       <div class="guideRow"><b>P2 · ${this.config.hero === 'kaia' ? 'Elara' : 'Kaia'}</b><span>Arrows · 1 2 4 5 3</span></div>
+       <div class="guideRow"><b>P1 · ${roster[this.config.hero].name}</b><span>WASD · J K U I L</span></div>
+       <div class="guideRow"><b>P2 · ${roster[this.config.rival].name}</b><span>Arrows · 1 2 4 5 3</span></div>
+       ${item('rivals', 'Change player 2', icon('switch'))}
        <p class="detail">P1 uses Space to guard, Shift to dash and E to jump. P2 uses 6, 7 and 8.</p>
        <p class="detail">One connected gamepad controls P2. With two pads, the first controls P1.</p>
        ${item('start-duel', 'Start duel', icon('next'))}`,
@@ -413,7 +492,12 @@ export class Game {
     }
     if (which === 'guide') {
       if (!keep) this.device = this.touch ? 'touch' : this.controls.padActivity ? 'pad' : 'keyboard'
-      box.innerHTML = guideScreen(this.config.hero, this.device, game?.options.mode === 'duel')
+      box.innerHTML = guideScreen(
+        game?.players[0].id ?? this.config.hero,
+        game?.players[1].id ?? this.config.rival,
+        this.device,
+        game?.options.mode === 'duel',
+      )
     }
     box.hidden = false
     const byScreen = {
@@ -431,6 +515,7 @@ export class Game {
       report: 'test',
       pause: 'resume',
       prepare: 'start-duel',
+      rivals: 'rival-' + this.config.rival,
       result: this.progress.run ? 'advance' : 'again',
       guide: 'key-' + this.device,
     }
@@ -476,6 +561,16 @@ export class Game {
     this.dialog('report')
   }
   back() {
+    if (this.picking) {
+      this.picking = undefined
+      this.afterPick = ''
+      el('stage').removeAttribute('aria-busy')
+      showHero(this.config.hero, this.config.rival)
+    }
+    if (this.scene === 'rivals' && this.rivalFromDuel) {
+      this.dialog('prepare')
+      return
+    }
     if (this.scene === 'netResult' || this.scene === 'online') {
       this.home()
       return
@@ -526,12 +621,11 @@ export class Game {
   }
   change(id: string) {
     const s = this.config
+    if (isIdentity(id)) {
+      void this.select(id, id === s.rival && id !== s.hero ? s.hero : s.rival)
+      return
+    }
     switch (id) {
-      case 'kaia':
-      case 'elara':
-        if (id !== s.hero) this.sound.sample('swerve', 0.263, 1.21)
-        s.hero = id
-        break
       case 'music':
       case 'voices':
       case 'motion':
@@ -567,7 +661,7 @@ export class Game {
   refreshTrace() {
     const bar = el('history')
     bar.hidden = !this.session?.lab || (!this.training.show && !this.training.demo)
-    if (!bar.hidden) bar.innerHTML = presses(this.training, this.inputLabel, 4)
+    if (!bar.hidden) bar.innerHTML = presses(this.training, this.inputLabel, this.config.hero, 4)
   }
   resetLab() {
     const g = this.session
@@ -585,11 +679,21 @@ export class Game {
     this.hud.noteUntil = 0
     this.hud.lesson.count = 0
     this.hud.redraw(g)
+    this.hud.timing(g, this.training)
     this.hud.update(g, [], true)
   }
   action(id: string) {
     if (this.disabled || (this.loading && !this.connection?.match)) return
     this.sound.unlock()
+    if (id.startsWith('rival-') && this.scene === 'rivals') {
+      const rival = id.slice(6)
+      if (isIdentity(rival)) void this.select(this.config.hero, rival)
+      return
+    }
+    if (this.picking && !isIdentity(id) && id !== 'swap' && id !== 'back') {
+      this.afterPick = id
+      return
+    }
     if (id !== 'audio') this.sound.choose()
     if (id.startsWith('drill-') && this.scene === 'dojo' && this.session?.lab) {
       const next = Number(id.slice(6))
@@ -723,8 +827,25 @@ export class Game {
         this.back()
         break
       case 'versus':
-      case 'lab':
+      case 'lab': {
+        const study = id === 'lab' && this.scene === 'profile'
         this.start(id)
+        if (study && this.session?.lab) {
+          this.hud.which = this.hud.drills(this.session).findIndex(([, route]) => route === 'X')
+          this.resetLab()
+          this.alert(
+            this.touch
+              ? 'Tap Arts on the gold cue'
+              : this.controls.padActivity
+                ? 'Press RB on the gold cue'
+                : 'Press L on the gold cue',
+          )
+        }
+        break
+      }
+      case 'rivals':
+        this.rivalFromDuel = this.scene === 'prepare'
+        this.dialog('rivals')
         break
       case 'duel':
         this.dialog('prepare')
@@ -752,8 +873,7 @@ export class Game {
         this.sound.sample('swerve', 0.52, 0.66)
         break
       case 'swap':
-        this.change(this.config.hero === 'kaia' ? 'elara' : 'kaia')
-        this.dialog('profile', true)
+        this.change(cycleFighter(this.picking?.hero ?? this.config.hero))
         break
       case 'left':
       case 'right':
@@ -796,7 +916,9 @@ export class Game {
         break
       case 'route':
         if (this.session?.lab) {
+          const timed = this.hud.lesson.route === 'X'
           this.hud.nextDrill(this.session)
+          if (timed || this.hud.lesson.route === 'X') this.resetLab()
         }
         break
       default:
@@ -839,7 +961,7 @@ export class Game {
       return
     }
     if (!this.scene && (action === 'left' || action === 'right')) {
-      this.action(this.config.hero === 'kaia' ? 'elara' : 'kaia')
+      this.action(cycleFighter(this.picking?.hero ?? this.config.hero, action === 'left' ? -1 : 1))
       return
     }
     const targets = Array.from(
@@ -1024,7 +1146,7 @@ export class Game {
         const fps = this.testRun.frame(raw, st.resolution)
         if (fps !== undefined) el('testGauge').textContent = 'Testing · ' + fps.toFixed(1) + ' FPS'
       }
-      this.dtAccum += dt * g.rate * (this.training.demo ? 0.5 : 1)
+      this.dtAccum += dt * g.rate * (g.lab ? this.training.speed : 1)
       let steps = 0
       while (this.dtAccum + 1e-9 >= STEP && steps++ < 12) {
         this.dtAccum -= STEP
@@ -1065,7 +1187,12 @@ export class Game {
           }
         } else if (g.lab) {
           const lab = this.training
-          const input = lab.demo ? command(lab.demo, lab.frame++) : this.controls.take(0)
+          const timed = this.hud.lesson.route === 'X'
+          if (timed && !lab.demo && !lab.completed && lab.frame >= duration('X')) {
+            this.resetLab()
+            break
+          }
+          const input = lab.demo ? command(lab.demo, lab.frame) : this.controls.take(0)
           if (!input) {
             this.resetLab()
             this.alert('Your turn')
@@ -1074,7 +1201,20 @@ export class Game {
           const prev = lab.history.at(-1)
           lab.record(input, g.beat)
           if (lab.history.at(-1) !== prev) this.refreshTrace()
-          g.step(input)
+          if (timed) {
+            lab.signature(g, input)
+            const t = lab.frame
+            if (t === signalFrame - 40 || t === signalFrame - 20) this.sound.beep(320, 410, 0.074)
+            if (t === signalFrame && lab.listening) {
+              this.sound.beep(670, 1100, 0.105)
+              // A long render just before the cue mustn't skip the first
+              // frames where the player can act.
+              if (!lab.demo) this.dtAccum = 0
+            }
+          } else {
+            if (lab.demo) lab.frame++
+            g.step(input)
+          }
         } else {
           const p1 = this.controls.take(0),
             p2 = this.controls.take(1)
@@ -1096,6 +1236,7 @@ export class Game {
       for (const c of cues) this.sound.play(c, g)
       if (g.options.mode === 'versus') this.progress.tally(g, cues)
       this.hud.update(g, cues)
+      if (g.lab) this.hud.timing(g, this.training)
       if (g.lab && !this.training.demo) {
         const { route, count } = this.hud.lesson
         if (count === route.length && this.progress.drill(g.players[0].id, route)) {

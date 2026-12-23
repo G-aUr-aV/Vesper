@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { validateBytes } from 'gltf-validator'
 import assert from 'node:assert/strict'
-for (const id of ['kaia', 'elara']) {
+import { identities } from '../src/sim/moves.ts'
+for (const id of identities) {
   test(id + ' is a valid, self-contained glTF with one unlit skinned illustration', async () => {
     const src = readFileSync('public/art/' + id + '.glb')
     const report = await validateBytes(new Uint8Array(src), { uri: id + '.glb' })

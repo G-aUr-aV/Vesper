@@ -1,10 +1,13 @@
 import { poseTick } from '../src/render/pose.ts'
 import { rig, point } from './rig.mjs'
 import { Fight, delta } from '../src/sim/fight.ts'
-import { tape } from '../src/sim/exhibition.ts'
+import { tape, billing } from '../src/sim/exhibition.ts'
+import { demonstrate, duration, partnerInput } from '../src/training.ts'
+import { counterpart } from '../src/sim/moves.ts'
 import { Quaternion } from 'three/webgpu'
-export const sampleMotion = (hz = 60, showcase = false) => {
-  const cast = ['kaia', 'elara'].map(rig)
+export const sampleMotion = (hz = 60, showcase = false, favorite = 'kaia', route = '') => {
+  const hero = route ? favorite : billing(favorite)
+  const cast = [hero, counterpart(hero)].map(rig)
   const bones = [
     'Hips',
     'Head',
@@ -19,13 +22,18 @@ export const sampleMotion = (hz = 60, showcase = false) => {
     'LHand',
     'RHand',
   ]
-  const g = new Fight({ mode: 'duel', hero: 'kaia', difficulty: 'rival' })
-  g.skipIntro()
+  const g = new Fight({ mode: route ? 'lab' : 'duel', hero, difficulty: 'rival' })
+  if (!route) g.skipIntro()
   const last = new Map()
   const swings = []
   const steps = hz / 60
   const lerp = (a, b, s) => a + (b - a) * s
-  const frames = tape(showcase)
+  const frames = route
+    ? Array.from({ length: duration(route) }, (_, t) => [
+        demonstrate(route, t),
+        route === 'X' ? partnerInput(favorite, counterpart(favorite), t) : undefined,
+      ])
+    : tape(showcase, favorite)
   for (let i = 0; i < frames.length && g.phase === 'fight'; i++) {
     g.step(...frames[i])
     g.cues.length = 0

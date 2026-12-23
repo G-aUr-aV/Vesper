@@ -1,6 +1,7 @@
 import { arenas } from '../src/arenas.ts'
 import type { Arena } from '../src/arenas.ts'
 import { cleanLook } from '../src/progress.ts'
+import { counterpart, isIdentity } from '../src/sim/moves.ts'
 import type { Identity } from '../src/sim/moves.ts'
 import type { Side } from '../src/sim/fight.ts'
 import { validPacket, verifyTape, MAX_FRAMES } from '../src/net/rollback.ts'
@@ -26,6 +27,7 @@ interface Row {
   guest: string | null
   status: LobbyData['status']
   hero: Identity
+  rival: Identity | null
   arena: Arena
   direct: number
   active_a: number
@@ -101,6 +103,7 @@ async function run(db: Database, pid: string, msg: RequestData, now: number) {
       code: r.code,
       seat,
       hero: r.hero,
+      rival: r.rival ?? counterpart(r.hero),
       arena: r.arena,
       status: r.status,
       ranked: !!r.ranked,
@@ -136,7 +139,8 @@ async function run(db: Database, pid: string, msg: RequestData, now: number) {
     if (action === 'join' && !codePattern.test(msg.code ?? '')) reject('Enter the six-character room code.')
     const code = action === 'join' ? msg.code! : roomCode()
     const stage = typeof msg.arena === 'string' && Object.hasOwn(arenas, msg.arena) ? msg.arena : 'panorama'
-    const hero = msg.hero === 'elara' ? 'elara' : 'kaia'
+    if (msg.hero !== undefined && !isIdentity(msg.hero)) reject('Unknown fighter.')
+    const hero = msg.hero ?? 'kaia'
     const ops = [
       query(`UPDATE bouts SET status='closed',expires=? WHERE host=? AND status='open'`, now, pid),
     ]
@@ -150,11 +154,12 @@ async function run(db: Database, pid: string, msg: RequestData, now: number) {
         : '?'
       ops.push(
         query(
-          `UPDATE bouts SET guest=?,costume_b=?,direct=MIN(direct,?),status='paired',
+          `UPDATE bouts SET guest=?,costume_b=?,rival=?,direct=MIN(direct,?),status='paired',
         active_b=?,expires=? WHERE status='open' AND ranked=? AND host<>? AND expires>? AND code=${target}
         AND NOT EXISTS(SELECT 1 FROM bouts WHERE status IN ('paired','ready') AND expires>? AND (host=? OR guest=?))`,
           pid,
           outfit,
+          msg.hero ?? null,
           direct,
           now,
           now + 60000,
@@ -314,7 +319,12 @@ async function run(db: Database, pid: string, msg: RequestData, now: number) {
   } else return reject('Unknown operation.')
   const updated = await row(code)
   if (updated.status === 'ready' && updated.tape_a && updated.tape_b) {
-    const verdict = verifyTape(room.hero, JSON.parse(updated.tape_a), JSON.parse(updated.tape_b))
+    const verdict = verifyTape(
+      room.hero,
+      JSON.parse(updated.tape_a),
+      JSON.parse(updated.tape_b),
+      room.rival ?? counterpart(room.hero),
+    )
     return settle(verdict?.winner ?? null)
   }
   if (

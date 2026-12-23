@@ -3,7 +3,7 @@ import type { Identity } from '../sim/moves.ts'
 import type { Look } from '../progress.ts'
 import type { Side } from '../sim/fight.ts'
 import type { Packet } from './rollback.ts'
-export const wireVersion = 4
+export const wireVersion = 5
 export const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 export const codePattern = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/
 export type Rank = { handle: string; rating: number; wins: number; played: number }
@@ -13,6 +13,7 @@ export type LobbyData = {
   seat: Side
   arena: Arena
   hero: Identity
+  rival: Identity
   direct: boolean
   ranked: boolean
   status: 'open' | 'paired' | 'ready' | 'closed' | 'done'

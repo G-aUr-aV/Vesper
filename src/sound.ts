@@ -1,10 +1,8 @@
 import { art } from './assets'
-import { moves, legs } from './sim/moves'
+import { moves, legs, type Identity } from './sim/moves'
 import type { Cue, Fight } from './sim/fight'
 
 const bank = [
-  'kaia-intro',
-  'elara-intro',
   'round1',
   'fight',
   'knuckle',
@@ -20,14 +18,6 @@ const bank = [
   'chime',
   'slam',
   'surge',
-  'kaia-attack',
-  'kaia-hurt',
-  'kaia-ult',
-  'kaia-win',
-  'elara-attack',
-  'elara-hurt',
-  'elara-ult',
-  'elara-win',
   'round2',
   'finalround',
   'perfect',
@@ -36,7 +26,8 @@ const bank = [
   'defeat',
   'midnight',
 ] as const
-type Clip = (typeof bank)[number]
+const lines = ['art', 'intro', 'attack', 'hurt', 'ult', 'win'] as const
+type Clip = (typeof bank)[number] | `${Identity}-${(typeof lines)[number]}`
 export class AudioDesk {
   ctx?: AudioContext
   bus?: GainNode
@@ -53,6 +44,23 @@ export class AudioDesk {
   network = false
   state: 'menu' | 'match' | 'pause' = 'menu'
   blocked = false
+  private pair: Identity[] = []
+  private pending = new Set<Clip>()
+  cast(first: Identity, second: Identity) {
+    this.pair = first === second ? [first] : [first, second]
+    this.loadCast()
+  }
+  private loadCast() {
+    if (!this.ctx || !this.enabled) return
+    for (const line of lines)
+      for (const role of this.pair) {
+        if (line !== 'art' && !this.voices) continue
+        const name = `${role}-${line}` as const
+        if (this.assets[name] || this.pending.has(name)) continue
+        this.pending.add(name)
+        void this.decode(this.ctx, name).finally(() => this.pending.delete(name))
+      }
+  }
   unlock() {
     if (!this.enabled || !window.AudioContext) return
     try {
@@ -71,7 +79,8 @@ export class AudioDesk {
         this.score.connect(this.bus)
         this.volume()
         // Fetch the small foley first. Missing sound files never block combat.
-        for (const name of bank) this.decode(ctx, name)
+        this.loadCast()
+        for (const name of bank) void this.decode(ctx, name)
       }
       if (this.ctx.state !== 'running')
         void this.ctx.resume().catch(() => {
@@ -176,13 +185,13 @@ export class AudioDesk {
     const pitch = (c.side === 0 ? 1 : 0.963) * (0.956 + Math.random() * 0.094)
     switch (c.event) {
       case 'entrance':
-        this.voice(fighter.id === 'kaia' ? 'kaia-intro' : 'elara-intro', 0.93)
+        this.voice(`${fighter.id}-intro`, 0.93)
         break
       case 'announce':
         this.voice(g.round === 1 ? 'round1' : g.round === 2 ? 'round2' : 'finalround')
         break
       case 'salute':
-        if (g.matchOver) this.voice(fighter.id === 'kaia' ? 'kaia-win' : 'elara-win', 0.91)
+        if (g.matchOver) this.voice(`${fighter.id}-win`, 0.91)
         break
       case 'tech':
       case 'perfect':
@@ -197,7 +206,7 @@ export class AudioDesk {
         break
       case 'ultimate':
         this.sample('surge', 0.74)
-        this.voice(fighter.id === 'kaia' ? 'kaia-ult' : 'elara-ult', 1.04)
+        this.voice(`${fighter.id}-ult`, 1.04)
         break
       case 'bell':
         this.lastCry = -1000
@@ -234,12 +243,12 @@ export class AudioDesk {
           !fighter.armed &&
           g.beat - this.lastCry > 42
         ) {
-          this.sample(fighter.id === 'kaia' ? 'kaia-attack' : 'elara-attack', 0.47, pitch, pan)
+          this.sample(`${fighter.id}-attack`, 0.47, pitch, pan)
           this.lastCry = g.beat
         }
         if (m?.special) {
-          this.sample('swerve', 0.636, 0.66, pan)
-          this.beep(92, 821, 0.153)
+          this.sample('swerve', 0.42, 0.66, pan)
+          this.sample(`${fighter.id}-art`, g.sequence?.kind === 'ultimate' ? 0.44 : 0.67, 1, pan)
         }
         break
       case 'miss':
@@ -251,7 +260,7 @@ export class AudioDesk {
       case 'hit':
         if (c.move === 'clinch') this.sample('slam', 1, 1, -pan)
         if (this.voices && !g.sequence && c.amount && c.amount > 71 && g.beat - this.lastCry > 23) {
-          this.sample(other.id === 'kaia' ? 'kaia-hurt' : 'elara-hurt', 0.48, pitch, -pan)
+          this.sample(`${other.id}-hurt`, 0.48, pitch, -pan)
           this.lastCry = g.beat
         }
         this.sample(

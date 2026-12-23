@@ -1,8 +1,10 @@
 import { el, botNames, hints, identity, routeKeys } from './screen'
+import { fighterFiles } from './fighters'
 import { roster, moves, launches, inFlight } from '../sim/moves'
 import { HP } from '../sim/fight'
 import type { Fight, Cue, Combatant } from '../sim/fight'
-import { drills } from '../training'
+import { drills, lessons } from '../training'
+import type { Practice } from '../training'
 import { pad, keys } from '../controls'
 function set(id: string, t: string) {
   const node = el(id)
@@ -17,7 +19,7 @@ function announce(text: string) {
 }
 function scale(id: string, portion: number, jump = false) {
   const n = el(id),
-    value = 'scaleX(' + portion.toFixed(3) + ')'
+    value = 'scaleX(' + Number(portion.toFixed(3)) + ')'
   if (n.style.transform !== value) {
     if (jump) n.style.transition = 'none'
     n.style.transform = value
@@ -49,7 +51,7 @@ export class HUD {
     this.hintsKey = ''
     this.touch = touch
     this.usingPad = usingPad
-    identity(g.players[0].id, g.options.mode)
+    identity(g.players[0].id, g.players[1].id, g.options.mode, this.seat)
     this.lesson = { name: '', route: '', count: 0, last: 0 }
     this.redraw(g)
     this.update(g, [], true)
@@ -62,7 +64,7 @@ export class HUD {
     this.redraw(g)
   }
   redraw(g: Fight) {
-    const text = hints(this.usingPad, g.options.mode === 'duel')
+    const text = hints(this.usingPad, g.options.mode === 'duel', g.players[this.seat].id)
     if (this.hintsKey !== text) {
       this.hintsKey = text
       el('hints').innerHTML = text
@@ -76,15 +78,35 @@ export class HUD {
       l.route = route
       l.name = name
     }
-    set('bot', botNames[g.bot])
+    const challenge = route === 'X'
+    const partner = el<HTMLButtonElement>('partner')
+    partner.disabled = challenge
+    partner.title = challenge ? 'Time your signature on the gold cue' : 'Change training partner'
+    if (!challenge) delete partner.dataset.result
+    set('partnerLabel', challenge ? lessons[g.players[0].id] : 'Opponent')
+    set('bot', challenge ? 'Ready' : botNames[g.bot])
     set('route', l.count === route.length ? 'Connected' : name)
     el('trainer').classList.toggle('long', route.length > 4)
     el('chain').innerHTML = routeKeys(
       route,
       this.touch ? 'touch' : this.usingPad ? 'pad' : 'keyboard',
+      g.players[0].id,
       l.count,
     )
     el('chain').parentElement?.classList.toggle('complete', l.count === route.length)
+  }
+  timing(g: Fight, lab: Practice) {
+    const l = this.lesson
+    if (l.route !== 'X') return
+    if (lab.completed && !l.count) {
+      l.count = 1
+      this.redraw(g)
+    }
+    if (lab.completed) l.last = g.beat
+    set('bot', lab.prompt)
+    const key = lab.completed ? 'won' : lab.prompt === 'Now!' ? 'now' : 'wait'
+    const partner = el('partner')
+    if (partner.dataset.result !== key) partner.dataset.result = key
   }
   signature(p: Combatant) {
     const ready = p.power >= 100,
@@ -114,12 +136,14 @@ export class HUD {
     const label = el('notify')
     label.dataset.side = String(side)
     label.dataset.id = g.players[side].id
+    label.style.borderColor = fighterFiles[g.players[side].id].color
     this.noteUntil = g.beat + ticks
     set('notify', msg)
   }
   lessonHit(g: Fight, cue: Cue) {
     if (!g.lab || cue.side) return
     const l = this.lesson
+    if (l.route === 'X') return
     if (l.count === l.route.length && g.beat - l.last < 34) return
     const f = roster[g.players[0].id]
     if (l.route === 'GA' || l.route === 'GX') {
@@ -139,10 +163,10 @@ export class HUD {
       l.count = cue.event === 'jump' ? 1 : cue.move === f.airKick ? 2 : 0
     } else if (!cue.chain) return
     else if (l.route === '>BA') {
-      // The direction and cross form a single command. Only give credit
-      // for the follow-up if the jab actually caught the airborne opponent.
+      // The direction and launcher form a single command. Only give credit
+      // when the fighter’s lead strike catches the airborne opponent.
       if (cue.move === f.launcher && cue.chain === 'B') l.count = 2
-      else l.count = l.count === 2 && cue.move === 'jab' && g.players[1].juggle > 1 ? 3 : 0
+      else l.count = l.count === 2 && cue.move === f.moves.A && g.players[1].juggle > 1 ? 3 : 0
     } else l.count = l.route.startsWith(cue.chain) ? cue.chain.length : 0
     l.last = g.beat
     this.redraw(g)
@@ -206,7 +230,20 @@ export class HUD {
         this.noteUntil = 0
         break
       case 'evade':
-        this.note(g, p.airborne ? 'Air evade' : p.action === 'roll' ? 'Roll' : 'Sidestep', 23, i)
+        this.note(
+          g,
+          p.action === 'heartbeat'
+            ? 'High slip'
+            : p.action === 'sunwheel'
+              ? 'Low vault'
+              : p.airborne
+                ? 'Air evade'
+                : p.action === 'roll'
+                  ? 'Roll'
+                  : 'Sidestep',
+          23,
+          i,
+        )
         break
       case 'clash':
         if (p.blocked) this.note(g, 'Guard', 18, 1 - i)
@@ -267,7 +304,7 @@ export class HUD {
         if (p.health === HP) {
           scale('hp' + p.side, 1)
           scale('delay' + p.side, 1)
-          el('p' + p.side).classList.remove('critical')
+          el('p' + p.side).classList.toggle('critical', false)
         }
       }
       if (this.lesson.count && g.beat - this.lesson.last > 81) {
@@ -287,7 +324,10 @@ export class HUD {
       const p = g.players[side]
       const meta = roster[p.id]
       const node = el('director')
-      if (node.dataset.fighter !== p.id) node.dataset.fighter = p.id
+      if (node.dataset.fighter !== p.id) {
+        node.dataset.fighter = p.id
+        node.style.setProperty('--focus', fighterFiles[p.id].color)
+      }
       if (node.dataset.side !== String(side)) node.dataset.side = String(side)
       set('signatureName', entry ? meta.name : meta.ultimate)
       set('signatureType', entry ? meta.school + ' / ' + meta.title : meta.name + ' / Ultimate')

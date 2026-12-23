@@ -2,7 +2,7 @@
 
 The original images below were generated with the built-in image tool. Its prompts are reproduced here for the art handoff. The source archive includes the actual images. Running the game does not call an image service.
 
-The faces in `duo.png` supply textures for three-dimensional heads. Each head has separate modeled hair, earrings and accessories. The other atlas combines a tiger, a crane, flame panels and feathers. `tools/atlas.mjs` packs these images, the custom hair panels and boot tread. The sunset and nightfall pictures become a single wraparound panorama in `tools/district.mjs`. See [Development](Development.md) for regeneration steps.
+The faces in `duo.png` and `challengers.png` supply textures for three-dimensional heads. Each head has separate modeled hair, earrings and accessories. `insignia.png` combines a tiger, a crane, flame panels and feathers. `tools/badges.mjs` draws the silk prints for Rumi, Zuri, Veyra and Tara. `tools/challengers.py` builds the geometry around their faces, including Rumi’s twisted knots, Zuri’s coils and head scarf, Veyra’s butterfly pins and Tara’s plait. `tools/atlas.mjs` packs these images, the custom hair panels and boot tread. The sunset and nightfall pictures become a single wraparound panorama in `tools/district.mjs`. See [Development](Development.md) for regeneration steps.
 
 ## .studio/duo.png
 
@@ -11,6 +11,18 @@ Produce a single wide 2:1 production art sheet, exactly two square panels side b
 LEFT half at 25%: KAIA, charismatic adult kickboxer, glowing honey peach-tan complexion, dark espresso hair brushed back, deep wine black lashes with a warm red crease, captivating large flame amber-gold eyes, thin expressive warm dark eyebrows. Two small angular vermilion lightning stripes on her outer cheek on the viewer's RIGHT side only, like sporty red face paint. Playful fierce confidence.
 RIGHT half at 75%: ELARA, reserved and graceful adult martial artist, pale neutral ivory skin with cool pink tint to cheeks, pearl-silver hair brushed back, saturated sapphire blue to turquoise jewel eyes with elegant dark blue upper lashes, fine cool grey eyebrows, one tiny beauty mark below her eye on viewer's LEFT cheek, and a serene thoughtful expression.
 No text or marks, no panel dividers, no borders, no logos, no accessories or clothing visible. No realism, no 3D rendering, no chibi, no children, no hard scowl. Emphasis on gorgeous anime eyes with exquisite detail, smooth clean warm cheek color and a beautiful face design that reads up close and from a distance.
+```
+
+## .studio/challengers.png
+
+```text
+Create a new perfectly square high-resolution game production 2x2 texture atlas. FOUR equally sized square panels in a tight seamless 2 by 2 grid. Each square a perfect FRONTAL, ORTHOGRAPHIC EXTREME CLOSE-UP of a completely different original adult anime fighting game woman's bare face. Uniform premium contemporary Japanese anime key art. Elegant sharp bold linework, exquisite painted multicolor iris patterns and small glossy catchlights, expressive winged eyelashes, tiny shaped noses, beautiful shaped brows, detailed glints on softly tinted lips, refined flat graphic cel shadows and delicate blush. All four strike a unique composed fighter expression, eyes open looking directly forward, lips closed. Every woman is an adult aged 24-30. Flat frontal illumination, evenly bright, no dramatic shading. UV map reference for texturing 3D heads.
+VERY IMPORTANT sizing for EACH quadrant: crop in so tight face fills entire square from temple to temple, just slivers of ears visible at sides. Forehead hairline touches the top border. Tip of chin just touches the bottom border. Eyes at 42 percent height and 27 and 73 percent horizontal. Nose tip at 67 percent, mouth at 80. Zero head tilt. Only faces. Hair completely slicked back, absolutely NO bangs or locks crossing forehead, absolutely bare brows and cheeks. Zero clothing, neck or shoulders in shot. No frames, borders, dividers or padding.
+Top left RUMI, cute adult pink-haired boxer. Warm ivory peach complexion, strawberry pink eyebrows, a very few freckles across her nose, playful cheeky closed smile, extra bright round jeweled large raspberry and honey ombre eyes, small red heart stamp high on one cheek under her left eye.
+Top right ZURI, radiant Afro-Brazilian capoeira champion with rich deep warm brown skin, black espresso eyebrows, gorgeous vivid luminous spring green and gold eyes, confident slightly asymmetrical smile, two small bright ivory-white painted horizontal strokes high on one cheek only. Dark hair.
+Bottom left VEYRA, cool pale lavender ivory complexion, long narrow amethyst eyes with vivid violet violet-purple cat liner, sharp black brows, deep plum-black hair, dark wine lower lip, enigmatic serious expression, a tiny purple four-pointed diamond star high on one cheek.
+Bottom right TARA, Indian martial artist. Rich medium golden caramel brown skin, intense molten copper gold eyes with kohl accents, strong elegant black brows, a small central scarlet red diamond-shaped bindi above brow line. Dark hair. Calm, fearless expression of quiet pride.
+No text, lettering or UI, no jewelry. All four faces exactly the same scale. The four clear distinct faces ARE the whole image.
 ```
 
 ## .studio/insignia.png

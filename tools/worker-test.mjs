@@ -72,7 +72,7 @@ try {
   for (const file of readdirSync('dist', { recursive: true })) {
     const p = path.join('dist', file)
     if (!statSync(p).isFile()) continue
-    const key = file === 'index.html' ? '/' : '/' + file.split(path.sep).join('/') + '?v=4'
+    const key = file === 'index.html' ? '/' : '/' + file.split(path.sep).join('/') + '?v=5'
     const res = await get(key)
     assert.equal(res.status, 200, file)
     assert.ok(res.headers.has('content-type'), file)
@@ -99,11 +99,11 @@ try {
     assert.equal(response.status, 200, action + ' ' + JSON.stringify(data).slice(0, 160))
     return data
   }
-  const code = (await send('c', 'queue', { arena: 'tide', hero: 'elara' })).code
-  assert.equal((await send('d', 'queue')).code, code)
+  const code = (await send('c', 'queue', { arena: 'tide', hero: 'zuri' })).code
+  assert.equal((await send('d', 'queue', { hero: 'rumi' })).code, code)
   await send('c', 'sync', { code, connected: true })
   assert.equal((await send('d', 'sync', { code, connected: true })).status, 'ready')
-  const match = onlineFight('elara'),
+  const match = onlineFight('zuri', 'rumi'),
     one = [],
     two = []
   for (let k = 0; k < 14400 && match.phase !== 'result'; k++) {

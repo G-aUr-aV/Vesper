@@ -15,6 +15,7 @@ import {
   styles,
 } from '../progress'
 import type { Progress, Look } from '../progress'
+import { fighterFiles } from './fighters'
 import { panel } from './screen'
 import { icon, square, item } from './art'
 
@@ -83,7 +84,7 @@ export function cardScreen(p: Progress) {
     `${endless ? '' : trail}${banner(stage.arena, arenas[stage.arena].name, (endless ? 'Bout ' : 'Stage ') + n + ' · ' + (endless ? arenas[stage.arena].place : stage.title))}
     <p class="caption">${endless ? 'Carry your remaining health and meter into the next fight.' : stage.hint}</p>
     <div class="guideRow"><span>${roster[r.hero].name}</span><b>${r.hp} HP · ${r.meter}%</b></div>
-    <div class="guideRow"><span>${roster[r.hero === 'kaia' ? 'elara' : 'kaia'].name}</span><b>${styles[stage.style]} · ${stage.options.difficulty}</b></div>
+    <div class="guideRow"><span>${roster[stage.options.rival].name}</span><b>${styles[stage.style]} · ${stage.options.difficulty}</b></div>
     <div class="menuList">${item('enter-bout', endless ? 'Start bout' : 'Start stage', icon('play'))}${r.stage ? item('begin-again', endless ? 'Go to bout 1' : 'Go to stage 1', icon('reload')) : ''}</div>`,
     'boutPanel',
   )
@@ -108,9 +109,9 @@ export function wardrobeScreen(p: Progress, hero: Identity, view: Look) {
     <div class="ribbon">${roster[hero].name} · ${c.xp} XP</div><h2 id="panelTitle">Outfits</h2>
     <div class="menuList">
       ${item('coat', 'Cut', `<b>${view.coat ? 'Ceremony' : 'Classic'}</b>${mark(coat)}`)}
-      ${item('charm', 'Gear', `<b>${view.charm ? (hero === 'kaia' ? 'Headset' : 'Frost comb') : 'None'}</b>${mark(charm)}`)}
+      ${item('charm', 'Gear', `<b>${view.charm ? fighterFiles[hero].gear : 'None'}</b>${mark(charm)}`)}
     </div>
-    <div class="swatches">${dyes.map((n, i) => `<button aria-label="${n}" aria-pressed="${view.dye === i}" style="--swatch:${i === 0 && hero === 'elara' ? '#5f9aff' : colors[i]}" title="${n}" data-do="dye-${i}">${!dyeReady(c, i) ? icon('lock') : view.dye === i ? icon('check') : ''}</button>`).join('')}<span>${dyes[view.dye]}</span></div>
+    <div class="swatches">${dyes.map((n, i) => `<button aria-label="${n}" aria-pressed="${view.dye === i}" style="--swatch:${i === 0 ? fighterFiles[hero].color : colors[i]}" title="${n}" data-do="dye-${i}">${!dyeReady(c, i) ? icon('lock') : view.dye === i ? icon('check') : ''}</button>`).join('')}<span>${dyes[view.dye]}</span></div>
     <p class="detail" role="status">${blocked || 'Drag to rotate. Your look carries into fights.'}</p>
     <div class="bioActions"><button data-do="wear" ${blocked ? 'disabled' : ''}>${icon(blocked ? 'lock' : 'check')}Equip</button><button data-do="reset-look">Reset</button></div>
     </div></div>
@@ -122,9 +123,7 @@ export function summaryScreen(p: Progress, won: boolean) {
   const endless = r.track === 'survival'
   const lead = r.cleared ? 'Circuit clear' : r.out ? (endless ? 'Run over' : 'Defeat') : 'Victory'
   const sub = r.cleared
-    ? r.hero === 'kaia'
-      ? 'Elara buys two bowls. Kaia leaves the old receipt under the salt shaker.'
-      : 'Kaia orders the usual. Elara slides the silver medal across the table. “You keep it until next year.”'
+    ? fighterFiles[r.hero].ending
     : endless
       ? `${r.stage} ${r.stage === 1 ? 'win' : 'wins'} · Best ${p.career.survival}`
       : `Stage ${won ? r.stage : r.stage + 1} of 5 · ${arenas[circuit[won ? r.stage - 1 : r.stage].arena].name}`

@@ -5,5 +5,6 @@ declare global {
   }
 }
 export function art(name: string) {
-  return window.vesperArt?.[name] ?? './art/' + name + '?v=4'
+  if (import.meta.env.PROD && name.endsWith('.png')) name = name.slice(0, -4) + '.webp'
+  return window.vesperArt?.[name] ?? './art/' + name + '?v=5'
 }

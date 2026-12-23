@@ -14,6 +14,7 @@ const click = (p, id) =>
     .click({ timeout: 12000 })
 const idle = async (p) =>
   p.waitForFunction(() => window.vesper?.connection?.status === 'idle', {}, { timeout: 11000 })
+const picks = relay ? ['tara', 'veyra'] : dropout ? ['zuri', 'zuri'] : ['rumi', 'zuri']
 const pair = await Promise.all(
   [0, 1].map(async (i) => {
     const p = await browser.newPage({ viewport: { width: 700, height: 399 } })
@@ -29,6 +30,8 @@ const pair = await Promise.all(
     )
     await p.goto(url + '?gl&rehearse', { waitUntil: 'domcontentloaded' })
     await p.waitForFunction(() => window.vesper)
+    await click(p, picks[i])
+    await p.locator('#stage[aria-busy]').waitFor({ state: 'hidden' })
     await click(p, 'online')
     await idle(p)
     if (!relay) await click(p, 'transport')
@@ -56,7 +59,11 @@ try {
       ),
     ),
   )
-  for (const p of pair) assert.equal(await p.evaluate(() => window.vesper.connection.direct), !relay)
+  for (const p of pair) {
+    assert.equal(await p.evaluate(() => window.vesper.connection.direct), !relay)
+    assert.deepEqual(await p.evaluate(() => window.vesper.session.players.map((f) => f.id)), picks)
+    assert.deepEqual(await p.evaluate(() => window.vesper.stage.pair.map((f) => f.id)), picks)
+  }
   // Drive both real animation/simulation loops at 60 ticks. Keyboard presses
   // come through the game's own bindings. The second player joins and blocks.
   await Promise.all(

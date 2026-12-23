@@ -25,6 +25,7 @@ function identity() {
 }
 type Handlers = {
   update: () => void
+  prepare: (data: LobbyData) => Promise<void>
   begin: (data: LobbyData, match: Rollback) => void
   end: (data: LobbyData | null, message: string) => void
 }
@@ -47,6 +48,7 @@ export class Link {
   private handle = 0
   private signal?: string
   private started = 0
+  private loaded = false
   private lastRx = 0
   private lastApi = 0
   private sendAt = 0
@@ -234,7 +236,7 @@ export class Link {
           action: 'sync',
           code,
           signal: this.signal,
-          connected: this.relay || this.direct,
+          connected: this.loaded && (this.relay || this.direct),
           direct: !this.relay && this.fast,
           packet: this.relay && this.played ? this.match?.packet() : undefined,
         }
@@ -259,13 +261,28 @@ export class Link {
           this.started = time
           this.status = 'joining'
           this.handlers.update()
+          // Keep the heartbeat alive on slow networks but signal readiness
+          // only after both models are in memory on this client.
+          this.handlers.prepare(room).then(
+            () => {
+              if (this.running) {
+                this.loaded = true
+                this.timer(0)
+              }
+            },
+            () => {
+              if (!this.running) return
+              this.stop()
+              this.handlers.end(null, 'Could not load the fighters. Check your connection and retry.')
+            },
+          )
         }
         if (!room.direct || !this.fast || (!this.direct && time - this.started > 6100)) this.fallback()
         else if (!this.direct) void this.negotiate(room)
       }
-      if (room.status === 'ready') {
+      if (room.status === 'ready' && this.loaded) {
         if (!this.match) {
-          this.match = new Rollback(room.hero, room.seat, this.relay)
+          this.match = new Rollback(room.hero, room.seat, this.relay, room.rival)
           this.played = true
           this.status = 'playing'
           this.lastRx = time
