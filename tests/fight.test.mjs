@@ -1,0 +1,333 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Fight, idle, LIMIT, CLOCK, HP, delta } from '../src/sim/fight.ts'
+import { moves, roster } from '../src/sim/moves.ts'
+
+const duel = (range = 1.01, hero = 'kaia') => {
+  const state = new Fight({ hero, difficulty: 'rival', mode: 'duel', seed: 0 })
+  state.skipIntro()
+  const [a, b] = state.players
+  a.x = -range / 2
+  b.x = range / 2
+  return state
+}
+const tap = (...buttons) => ({ ...idle(), buttons })
+const cmd = (x, z, block = false, dash = false) => ({ ...idle(), x, z, block, dash })
+const ticks = (n, game, a = idle(), b = idle()) => {
+  for (let i = 0; i < n; i++) game.step(a, b)
+}
+test('startup, impact hold, recovery and 60 second clock use combat ticks', () => {
+  const g = duel()
+  g.step(tap('A'))
+  ticks(moves.jab.start - 1, g)
+  assert.equal(g.players[1].health, HP)
+  g.step(idle())
+  assert.equal(g.players[1].health, HP - moves.jab.power)
+  const clock = g.combatClock
+  const freeze = g.freeze
+  assert.ok(freeze > 0)
+  ticks(freeze, g)
+  assert.equal(g.combatClock, clock)
+  ticks(17, g)
+  assert.equal(g.players[0].action, 'ready')
+  assert.equal(g.players[1].action, 'ready')
+  assert.equal(g.combatClock, CLOCK - moves.jab.start - 18)
+})
+test('lateral step evades a committed punch and tracking kick catches it', () => {
+  for (const [move, wait, hit] of [
+    ['B', 6, false],
+    ['C', 8, true],
+  ]) {
+    const g = duel()
+    g.step(tap(move))
+    ticks(wait, g)
+    g.step(idle(), cmd(0, 1, false, true))
+    ticks(24, g)
+    assert.equal(g.log.length, Number(hit))
+    assert.ok(g.players[1].z < (hit ? -0.05 : -0.38))
+  }
+})
+test('fastest press is buffered during hit-stop and timing is stable across a trade', () => {
+  const g = duel()
+  g.step(tap('A'))
+  ticks(moves.jab.start, g)
+  g.step(tap('B'))
+  ticks(30, g)
+  assert.deepEqual(
+    g.log.map((h) => h.move),
+    ['jab', 'cross'],
+  )
+  const d = duel()
+  d.step(tap('A'), tap('A'))
+  ticks(13, d)
+  assert.equal(d.players[0].health, HP - moves.jab.power)
+  assert.equal(d.players[0].health, d.players[1].health)
+  assert.equal(d.log.length, 2)
+})
+test('low guard ducks highs, blocks lows and loses against mids', () => {
+  for (const [button, low, blocked, hit] of [
+    ['A', false, true, true],
+    ['A', true, false, false],
+    ['C', false, false, true],
+    ['C', true, true, true],
+    ['D', true, false, true],
+  ]) {
+    const g = duel(1.02, 'elara'),
+      guard = cmd(0, low ? -1 : 0, true)
+    g.step(tap(button), guard)
+    ticks(40, g, idle(), guard)
+    assert.equal(g.log.length, Number(hit))
+    if (hit) assert.equal(g.log[0].blocked, blocked)
+    assert.equal(g.players[1].health === HP, blocked || !hit)
+  }
+})
+test('out of range attacks whiff, never build a free combo or hit twice', () => {
+  const g = duel(2.7)
+  g.step(tap('A', 'B'))
+  ticks(49, g)
+  assert.equal(g.log.length, 0)
+  assert.equal(g.players[0].power, 24)
+  assert.equal(g.players[0].count, 1)
+})
+test('every listed combo connects at lab start and consumes full power on a signature', () => {
+  for (const hero of ['kaia', 'elara'])
+    for (const [, route] of roster[hero].routes)
+      for (const delay of [6, 12, 16]) {
+        const g = new Fight({ hero, mode: 'lab', difficulty: 'rival', seed: 1 })
+        for (let i = 0; i < 157; i++) {
+          const char = i % delay === 0 ? route[i / delay] : undefined
+          g.step(char ? tap(char) : idle())
+        }
+        assert.equal(g.log.length, route.length, hero + ' ' + route + ' ' + delay)
+        assert.equal(g.log.at(-1).chain, route)
+        assert.equal(g.best, route.length)
+        assert.ok(g.players[1].health < HP)
+        ticks(130, g)
+        assert.equal(g.players[1].health, HP)
+        assert.equal(g.players[0].power, 100)
+      }
+})
+test('a signature requires full power and can be blocked', () => {
+  const g = duel(1.28),
+    p = g.players[0]
+  g.step(tap('X'))
+  assert.equal(p.action, 'ready')
+  p.power = 100
+  g.step(tap('X'))
+  assert.equal(p.power, 0)
+  ticks(40, g, idle(), cmd(0, 0, true))
+  assert.ok(g.log[0].blocked)
+  assert.equal(g.players[1].health, HP - 25)
+})
+test('moving around the opponent crosses every quadrant without snapping the camera', () => {
+  const g = duel(1.41)
+  let s = 0
+  for (let i = 0; i < 550; i++) {
+    const yaw = g.bearing
+    g.step(cmd(0, 1))
+    assert.ok(Math.abs(g.bearing - yaw) < 0.08)
+    s += delta(yaw, g.bearing)
+  }
+  assert.ok(Math.abs(s) > Math.PI * 2)
+})
+test('arena confines a long exchange of dashes and sidesteps', () => {
+  const g = duel(2.82)
+  for (let i = 0; i < 3300; i++) {
+    const input = () => cmd(g.random() * 2 - 1, g.random() * 2 - 1, false, g.random() < 0.08)
+    g.step(input(), input())
+    assert.ok(g.distance > 0.815 && g.distance < 4.58)
+    assert.ok(g.players.every((p) => Math.hypot(p.x, p.z) <= LIMIT + 0.0001))
+  }
+})
+test('timeout tie replays, two wins end the match, and result is stable', () => {
+  const g = duel()
+  g.combatClock = 1
+  g.step(idle())
+  assert.equal(g.result, null)
+  ticks(124, g)
+  assert.equal(g.round, 1)
+  assert.equal(g.phase, 'intro')
+  for (let i = 0; i < 2; i++) {
+    g.skipIntro()
+    g.combatClock = 1
+    g.players[1].health = 4
+    g.step(idle())
+    assert.equal(g.result, 0)
+    ticks(143, g)
+  }
+  assert.equal(g.phase, 'result')
+  assert.equal(g.players[0].wins, 2)
+  const beat = g.beat
+  ticks(60, g, tap('B'))
+  assert.equal(g.beat, beat)
+})
+test('an interrupted attack produces a counter and KO, followed by fall and slow motion', () => {
+  const g = duel()
+  g.players[1].health = 1
+  g.step(tap('A'), tap('D'))
+  ticks(10, g)
+  assert.ok(g.log[0].counter)
+  assert.equal(g.phase, 'finish')
+  assert.ok(g.rate < 1)
+  assert.equal(g.players[1].action, 'fall')
+  ticks(170, g)
+  assert.equal(g.round, 2)
+})
+test('CPU repeats with same seed, ends a match, and uses more than one technique', () => {
+  const run = () => {
+    const g = new Fight({ hero: 'elara', difficulty: 'rival', mode: 'versus', seed: 82 })
+    ticks(11000, g)
+    assert.equal(g.phase, 'result')
+    assert.equal(g.result, 1)
+    assert.ok(new Set(g.log.map((h) => h.move)).size >= 4)
+    return g.log
+  }
+  assert.deepEqual(run(), run())
+})
+test('built-in exhibition records only inputs and reaches a legal KO with both arts', async () => {
+  const { tape } = await import('../src/sim/exhibition.ts')
+  const g = new Fight({ mode: 'duel', difficulty: 'ace', hero: 'kaia' })
+  ticks(g.limit, g)
+  assert.equal(g.phase, 'fight')
+  let evade = false
+  for (const [a, b] of tape()) {
+    g.step(a, b)
+    if (g.cues.some((x) => x.event === 'evade')) evade = true
+    g.cues.length = 0
+    if (g.phase === 'finish') break
+  }
+  assert.equal(g.phase, 'finish')
+  assert.equal(g.result, 0)
+  assert.equal(g.players[1].health, 0)
+  assert.ok(g.players[0].health > 0)
+  for (const move of ['smash', 'wheel', 'upper', 'lift', 'meteor', 'scissor'])
+    assert.ok(
+      g.log.some((h) => h.move === move && !h.blocked),
+      move,
+    )
+  assert.ok(g.log.some((h) => h.blocked) && evade)
+})
+
+test('a direction is carried through takeoff, the apex avoids a low and landing is grounded', () => {
+  const g = duel(),
+    a = g.players[0]
+  g.step({ ...cmd(0, 0), jump: true }, tap('C'))
+  let highest = 0
+  for (let i = 0; i < 44; i++) {
+    g.step(idle())
+    highest = Math.max(highest, a.height)
+    assert.ok(a.height >= 0)
+  }
+  assert.ok(highest > 0.66 && highest < 0.82)
+  assert.ok(g.cues.some((c) => c.event === 'evade' && c.move === 'low'))
+  assert.equal(a.health, HP)
+  assert.equal(a.action, 'ready')
+  assert.equal(a.height, 0)
+  for (const x of [-1, 0, 1]) {
+    const s = duel(2.6)
+    s.step({ ...cmd(x, 0), jump: true })
+    ticks(40, s)
+    assert.equal(Math.sign(s.players[0].x + 1.3), x)
+  }
+})
+test('an early or late kick connects once per flight with a distinct move for each style', () => {
+  for (const hero of ['kaia', 'elara'])
+    for (const delay of [0, 5, 13]) {
+      const g = duel(1.46, hero)
+      g.step({ ...cmd(1, 0), jump: true, buttons: delay ? [] : ['D'] })
+      for (let t = 1; t <= 52; t++) g.step(t === delay ? tap('D') : idle())
+      assert.equal(g.log[0]?.move, roster[hero].airKick, hero + ' ' + delay)
+      assert.equal(g.log.length, 1)
+      assert.equal(g.players[0].action, 'ready')
+      assert.equal(g.cues.filter((c) => c.event === 'jump').length, 1)
+      assert.equal(g.cues.filter((c) => c.event === 'land').length, 1)
+    }
+})
+test('a forward cross launches into a juggle and a standing guard stops it', () => {
+  for (const hero of ['kaia', 'elara'])
+    for (const block of [false, true]) {
+      const g = duel(1.038, hero),
+        q = g.players[1],
+        other = cmd(0, 0, block)
+      g.step({ ...cmd(1, 0), buttons: ['B'] }, other)
+      ticks(18, g, idle(), other)
+      assert.equal(g.log[0]?.move, roster[hero].launcher)
+      assert.equal(q.airborne, !block)
+      g.step(tap('A'), other)
+      ticks(13, g, idle(), other)
+      if (!block) {
+        assert.equal(g.log[1]?.move, 'jab')
+        assert.equal(q.juggle, 2)
+        assert.equal(g.players[0].hits, 2)
+      } else assert.equal(q.health, HP)
+      ticks(55, g)
+      assert.equal(q.height, 0)
+      assert.equal(q.juggle, 0)
+    }
+})
+test('jumping into a punch interrupts flight and does not snap either fighter to the ground', () => {
+  const g = duel(),
+    q = g.players[0]
+  g.step({ ...idle(), jump: true }, tap('A'))
+  ticks(7, g)
+  assert.equal(q.action, 'tumble')
+  const h = q.height
+  ticks(g.freeze, g)
+  assert.equal(q.height, h)
+  g.step(idle())
+  assert.ok(q.height >= h)
+  ticks(48, g)
+  assert.equal(q.action, 'ready')
+  assert.equal(q.height, 0)
+})
+test('freeze buffers an air follow-up, the ring contains flight and there is no endless relaunch', () => {
+  const g = duel(),
+    q = g.players[1]
+  g.step({ ...cmd(1, 0), buttons: ['B'] })
+  ticks(moves.upper.start, g)
+  assert.ok(g.freeze)
+  g.step({ ...tap('D'), jump: true })
+  ticks(23, g)
+  assert.deepEqual(
+    g.log.map((h) => h.move),
+    ['upper', 'meteor'],
+  )
+  for (let i = 0; i < 240; i++) {
+    g.step(i % 7 === 0 ? tap('A') : cmd(1, 0), { ...cmd(-1, 1), jump: i % 6 === 0 })
+    assert.ok(q.juggle <= 3)
+    for (const p of g.players) assert.ok(Math.hypot(p.x, p.z) <= LIMIT + 1e-6)
+  }
+  ticks(90, g)
+  for (const p of g.players) assert.equal(p.height, 0)
+})
+
+test('a jump pressed during impact hold keeps the direction and rewards a clean landing', () => {
+  const g = duel(2),
+    p = g.players[0]
+  g.freeze = 3
+  g.step({ ...cmd(1, 0), jump: true })
+  ticks(10, g)
+  assert.ok(p.airborne && p.airForward > 2 && p.x > -0.9)
+  for (const hero of ['kaia', 'elara']) {
+    for (const contact of [true, false]) {
+      const f = duel(contact ? 1.04 : 2.1, hero)
+      f.step({ ...tap('D'), jump: true })
+      ticks(43, f)
+      assert.equal(f.log.length, Number(contact))
+      assert.equal(f.players[0].landingDelay, contact ? 4 : 7, hero)
+    }
+  }
+})
+test('time-out during a leap finishes the arc and releases the jump pose', () => {
+  const g = duel(2),
+    p = g.players[0]
+  g.combatClock = 10
+  g.step({ ...idle(), jump: true })
+  ticks(9, g)
+  assert.equal(g.phase, 'finish')
+  assert.ok(p.airborne && p.action === 'jump')
+  ticks(31, g)
+  assert.equal(p.height, 0)
+  assert.equal(p.action, 'ready')
+  assert.equal(g.cues.filter((c) => c.event === 'land').length, 1)
+})

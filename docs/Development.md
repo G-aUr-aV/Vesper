@@ -1,0 +1,79 @@
+# Development and verification
+
+## Build and package
+
+Use Node.js 24, npm, `zip` and `unzip`. Run all commands from the project root. The source archive supplies the ready-to-use models, stage, sound and art inputs.
+
+```sh
+npm ci
+npm test
+npm run dev
+```
+
+Run `npm run package` to type-check, build and export the site, single-file game and source archive. Preview the production build with `npm run preview`. Run `(cd release && sha256sum -c SHA256SUMS)` on Linux or `(cd release && shasum -a 256 -c SHA256SUMS)` on macOS. The ZIP intended for static hosting has `index.html` at its root. Leave the other files alongside it. The source ZIP and movie are separate downloads.
+
+## How the game runs
+
+- **Combat.** `src/sim/fight.ts` resolves movement, guard height, startup, contact, recovery, buffered inputs and hit reactions at 60 ticks per second. A jump retains its direction through hit pause. Its arc continues across air attacks. A launcher allows a chase or strike, with diminishing lift and a maximum of three airborne contacts. `src/sim/exhibition.ts` supplies controller inputs for the demo and the FPS test.
+- **Controls.** `src/controls.ts` reads independent touch points, gamepads and the keyboard. Moving the stick up or diagonally up triggers one jump. Bring it down to rearm. Down sidesteps, and down with Guard covers low attacks. Hold direction with the left thumb while using the right for attacks. See the [input table](../README.md#play).
+- **Motion.** `src/render/pose.ts` interpolates movement between combat ticks. A planted foot stays anchored as the hip turns. Dash poses load the rear leg, drive forward and catch the landing. Both fighters have separate guards and attack targets. The hair and sash follow the skeleton. Hit pause intentionally holds contact for a few simulation ticks.
+- **Fighters.** Each fighter has a skinned mesh, one atlas and three index sets. At reduced detail the body keeps its UVs, rig and motion. The illustrated face follows a shaped head with a fixed expression. Colors are prepared offline. See [art direction and prompts](Art.md).
+- **Rendering.** Three.js uses hardware WebGPU when available and supports WebGL 2. The loader rehearses a hit to prepare both rigs, the mat and effects. The panorama pans with the camera. The mat, panorama, contact marks and two fighters take five draw calls in ordinary play. Trails and hits share one more. There are no live lights, mirror pass, shadow maps, weather simulation or full-screen postprocessing.
+- **Interface and audio.** The browser draws the HUD and touch controls at the display's own resolution. Web Audio starts after a gesture. Preferences use local storage when available. The release requires no remote services.
+
+## Quality and measurement
+
+In **Settings**, select **Auto** and enable **Show FPS**. The device line identifies the graphics API and the drawing buffer. Use **Run FPS test** from the title screen with the tab visible. The game times actual animation frame callbacks during the fight. It excludes the introduction and reports mean FPS, the 95th percentile frame interval, frames over 20 ms and any change of drawing size. Lower frame intervals are better. A 60 Hz display gives each frame 16.7 ms. A warm device may have less headroom than a cold one.
+
+Auto begins at a cap of 1.75× pixel density on touch hardware and 2.25× on desktop hardware. Detected software renderers start at the smallest level. A sustained slowdown lowers detail. Only combat can earn an increase, and a failed increase delays the next attempt. Fixed presets bypass that adaptation. **Ultra** requests antialiasing at graphics startup, so reload after changing to or from Ultra when comparing presets. See `src/render/quality.ts` for the exact pixel and density caps.
+
+For comparison on a phone and a Mac, use the same mode and orientation across runs. Run the test twice, play a full match, then repeat the test. Write down the backend, resolution, average, 95th percentile and slow-frame count. Try Practice with diagonal jumps, a sweep, a sidestep, both signatures and the two air drills. Testing actual devices is necessary to measure thermal throttling, touch latency and display pacing.
+
+## Automated checks
+
+Install Chrome or Chromium or set `CHROME_PATH`. Browser scripts use Playwright on loopback or a local file with diagnostic software graphics flags scoped to a test process. The browser's GPU settings stay unchanged. Use a recent browser with hardware acceleration for normal play. The game needs one of the two graphics APIs.
+
+```sh
+npm run package
+npm run check:input
+npm run check:render
+npm run check:release
+npm run check:performance
+node tools/soak.mjs
+```
+
+- **Input** checks shared keys, simultaneous touches, both guards, stick jumps, dash, sidestep, air combos, pause, rotation and control bounds across the layout matrix. Use `DPR=3 node tools/touch-test.mjs gl` to repeat the controls check with a high-density screen.
+- **Render** checks backend selection, camera framing, graphics warmup, Practice entry and first signature. Use `#webgl` or `#webgpu` on the URL to exercise the corresponding path. The development-only `?rehearse` hook steps the simulation for camera and motion checks.
+- **Release** opens the standalone HTML with networking disabled, serves the extracted site at a nested path, checks two simultaneous touches in landscape and portrait at 3× pixel density, follows a CPU match through two KOs, then checks a rematch and return to the title.
+- **Performance** starts the player-facing test in the offline export and compares it with independent frame timings. For an old and new comparison, run `node tools/compare.mjs /path/to/previous/Vesper.html` on an idle machine. It opens fresh browsers in old, new, new, old order. Set `QUALITY=balanced` for a fixed-detail comparison. The raw intervals are saved under `.temp/`.
+- **Combat** runs 180 seeded matches with `node tools/soak.mjs`. Inspect foot travel with `node tools/footwork.mjs` and joint speed with `HZ=120 node tools/continuity.mjs`. The controller tests simulate standard gamepads. For another browser engine, install Playwright WebKit with its system libraries and run `node tools/webkit.mjs file` and `node tools/webkit.mjs touch`.
+
+## Rebuild the artwork
+
+The base body and rig adapt VRoid Project’s CC0 HairSample_Female. See the [credits](../public/credits.txt). The SHA-256 of `.studio/hair-sample-female.vrm` is `d9ef39f04e54b3684d31a8db47efe4c2537b80f1bc15dedce3ae3d1d2acebda2`. The four PNG inputs in `.studio/` supply faces, jacket and sash artwork and the two ends of the skyline. The static site excludes these raw sources.
+
+Use Python 3.12 in a virtual environment with `python -m pip install -r tools/requirements.txt`, Chrome and DejaVu Sans. Run the steps in order in a working copy. They replace the generated models and artwork. The first two steps prepare temporary texture atlases and normals for the detail pass. The shipped models use unlit materials and keep only the vertex attributes needed at runtime.
+
+```sh
+node tools/atlas.mjs
+python tools/fighters.py
+node tools/detail.mjs
+node tools/portraits.mjs
+node tools/district.mjs
+npm test
+npm run package
+```
+
+The music and combat effects are included. To regenerate them separately run `python tools/score.py` before packaging. To capture new menu and practice stills use `node tools/preview.mjs` and `node tools/preview.mjs touch`.
+
+## Exhibition film
+
+Start with an unused `.temp/reel` directory. The capture script renders each frame of the actual demonstration and records combat cues. The encoder mixes these cues and the music at the corresponding simulation times. The movie's 60 fps cadence comes from offline encoding. Use the in-game test to measure interactive performance.
+
+```sh
+W=1920 LOCATION=.temp/reel node tools/takes.mjs reel
+python tools/movie.py
+npm run package
+```
+
+Packaging includes the movie in the checksum list when present. Neither the browser game nor the source ZIP downloads or embeds it.

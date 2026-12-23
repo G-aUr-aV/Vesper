@@ -1,0 +1,113 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import assert from 'node:assert/strict'
+
+const types = {
+  '.glb': 'model/gltf-binary',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
+}
+const inline = (file) => {
+  const type = types[path.extname(file)]
+  assert.ok(type, 'Unknown asset ' + file)
+  return 'data:' + type + ';base64,' + fs.readFileSync(file).toString('base64')
+}
+const assets = Object.fromEntries(
+  fs
+    .readdirSync('dist/art')
+    .sort()
+    .map((name) => [name, inline('dist/art/' + name)]),
+)
+const output = 'release'
+fs.mkdirSync(output, { recursive: true })
+let doc = fs.readFileSync('dist/index.html', 'utf8')
+doc = doc.replace(/<link rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g, (_, file) => {
+  const source = path.join('dist', file)
+  const css = fs
+    .readFileSync(source, 'utf8')
+    .replace(
+      /url\(([^)]+)\)/g,
+      (_, f) => 'url(' + inline(path.join(path.dirname(source), f.replace(/['"]/g, ''))) + ')',
+    )
+  return '<style>' + css + '</style>'
+})
+let script = ''
+doc = doc.replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g, (_, file) => {
+  script += fs.readFileSync(path.join('dist', file), 'utf8')
+  return ''
+})
+assert.ok(script.length > 10000)
+assert.ok(doc.includes('data:font/woff2;base64,'))
+assert.ok(!doc.includes('src="./assets/'))
+assert.ok(!doc.includes('href="./assets/'))
+const safe = (x) => x.replace(/<\/script/gi, '<\\/script')
+const notice = fs.readFileSync('dist/credits.txt', 'utf8').replaceAll('--', '- -')
+doc = doc.replace(
+  '</body>',
+  () =>
+    `<!--\n${notice}\n--><script>window.vesperArt=${safe(JSON.stringify(assets))}</script><script type="module">${safe(script)}</script></body>`,
+)
+const html = path.join(output, 'Vesper.html')
+fs.writeFileSync(html, doc)
+const zip = path.resolve(output, 'Vesper-Sites.zip')
+const tmp = zip + '.part.zip'
+if (fs.existsSync(tmp)) throw new Error('Incomplete ZIP from an earlier run: ' + tmp)
+execFileSync('zip', ['-q', '-r', '-X', '-9', tmp, '.'], { cwd: 'dist' })
+execFileSync('unzip', ['-tq', tmp])
+fs.renameSync(tmp, zip)
+// Ship only a named set of project sources. No local environment, private
+// settings, browser cache or deployment identity should enter the handoff.
+const source = path.resolve(output, 'Vesper-Source.zip')
+const files = [
+  '.gitignore',
+  '.prettierrc.json',
+  'package.json',
+  'package-lock.json',
+  'vite.config.ts',
+  'tsconfig.json',
+  'README.md',
+  'index.html',
+]
+const include = (dir, pattern) => {
+  for (const name of fs.readdirSync(dir, { recursive: true }).sort()) {
+    if (pattern.test(name) && !name.split(path.sep).some((p) => p.startsWith('.'))) {
+      const file = path.join(dir, name)
+      if (fs.lstatSync(file).isFile()) files.push(file)
+    }
+  }
+}
+include('src', /\.(ts|js|css)$/)
+include('tests', /\.mjs$/)
+include('tools', /\.(mjs|py|txt)$/)
+include('docs', /\.(md|jpg)$/)
+include('public', /\.(webp|glb|png|txt|mp3)$/)
+for (const file of [
+  '.studio/duo.png',
+  '.studio/insignia.png',
+  '.studio/sunset.png',
+  '.studio/nightfall.png',
+  '.studio/hair-sample-female.vrm',
+]) {
+  if (fs.existsSync(file) && fs.lstatSync(file).isFile()) files.push(file)
+}
+const scratch = source + '.part.zip'
+if (fs.existsSync(scratch)) throw new Error('Incomplete ZIP from an earlier run: ' + scratch)
+execFileSync('zip', ['-q', '-X', '-6', scratch, ...files])
+execFileSync('unzip', ['-tq', scratch])
+fs.renameSync(scratch, source)
+const movie = path.join(output, 'Vesper-Exhibition.mp4')
+const report =
+  [html, zip, source, movie]
+    .filter((f) => fs.existsSync(f))
+    .map((f) => {
+      const content = fs.readFileSync(f)
+      return createHash('sha256').update(content).digest('hex') + '  ' + path.basename(f)
+    })
+    .join('\n') + '\n'
+fs.writeFileSync(output + '/SHA256SUMS', report)
+console.log(report)

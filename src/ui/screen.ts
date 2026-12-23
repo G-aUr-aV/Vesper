@@ -1,0 +1,320 @@
+import { icon, emblem, square, wordmark, item } from './art'
+import { art } from '../assets'
+import type { Button, Identity } from '../sim/moves'
+import { roster, moves } from '../sim/moves'
+import type { Difficulty, Mode, Bot } from '../sim/fight'
+import type { RunStats } from '../render/frames'
+import type { Quality } from '../render/quality'
+import { keys, keys2, pad } from '../controls'
+export const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+export const order: Identity[] = ['kaia', 'elara']
+export const rivals: Difficulty[] = ['rookie', 'rival', 'ace']
+export const bots: Bot[] = ['idle', 'guard', 'low', 'spar']
+export const botNames = { idle: 'Stand', guard: 'High guard', low: 'Low guard', spar: 'Spar' }
+export const names = { A: 'Jab', B: 'Cross', C: 'Low kick', D: 'Kick', X: 'Signature' }
+export const shorts = { A: 'Jab', B: 'Cross', C: 'Low', D: 'Kick', X: 'Arts' }
+export const qualityLabels = { auto: 'Auto', speed: 'Speed', balanced: 'Balanced', ultra: 'Ultra' }
+export type Settings = {
+  hero: Identity
+  difficulty: Difficulty
+  audio: boolean
+  music: boolean
+  motion: boolean
+  quality: Quality
+  input: 'auto' | 'on' | 'off'
+  metrics: boolean
+  bot: Bot
+}
+export const preference = 'vesper.1'
+export const loadSettings = (): Settings => {
+  const pref: Settings = {
+    hero: 'kaia',
+    difficulty: 'rival',
+    audio: true,
+    music: true,
+    motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+    quality: 'auto',
+    input: 'auto',
+    metrics: false,
+    bot: 'idle',
+  }
+  try {
+    const s = JSON.parse(localStorage.getItem(preference) ?? '{}')
+    if (s && typeof s === 'object') {
+      for (const k of ['audio', 'music', 'motion', 'metrics'] as const)
+        if (typeof s[k] === 'boolean') pref[k] = s[k]
+      if (order.includes(s.hero)) pref.hero = s.hero
+      if (rivals.includes(s.difficulty)) pref.difficulty = s.difficulty
+      if (['auto', 'on', 'off'].includes(s.input)) pref.input = s.input
+      if (Object.hasOwn(qualityLabels, s.quality)) pref.quality = s.quality
+      if (bots.includes(s.bot)) pref.bot = s.bot
+    }
+  } catch {
+    /* Private browsing can deny storage. Keep this session playable. */
+  }
+  return pref
+}
+export function saveSettings(s: Settings) {
+  try {
+    localStorage.setItem(preference, JSON.stringify(s))
+  } catch {}
+}
+const portrait = (id: Identity) => `<img src="${art(id + '.png')}" alt="" draggable="false">`
+const select = (id: Identity) =>
+  `<button data-do="${id}" class="fighter" aria-label="Choose ${roster[id].name}" aria-pressed="false"><span>${portrait(id)}</span></button>`
+const life = (i: number) => `<div class="player p${i}" id="p${i}">
+   <div class="mug" id="avatar${i}"></div>
+   <div class="meters">
+     <div class="nameplate"><span class="who" id="side${i}"></span><b id="fighter${i}"></b>
+       <div class="rounds"><i></i><i></i></div>
+     </div>
+     <div class="hp"><div class="late" id="delay${i}"></div><div class="bar" id="hp${i}"></div></div>
+     <div class="charge"><div class="fuel"><div id="fuel${i}"></div></div><span id="special${i}"></span></div>
+   </div>
+ </div>
+ <div class="combo c${i}" id="combo${i}" hidden><small id="counter${i}"></small><div><strong id="hits${i}"></strong> <b id="hitWord${i}"></b></div><em id="damage${i}"></em></div>`
+const press = (cmd: string, label: string, symbol = '') =>
+  `<button tabindex="-1" aria-label="${label}" data-game="${cmd}" id="pad${cmd}">${symbol}<span>${label}</span></button>`
+export function mount() {
+  el('game').innerHTML = `
+  <div class="vignette"></div>
+  <section id="front" aria-label="Main menu">
+    <div class="scrim"></div>
+    <div class="utilities">
+      ${square('audio', 'Mute audio', 'sound')}${square('settings', 'Settings', 'settings')}${square('screen', 'Fullscreen', 'full')}
+    </div>
+    <div class="brand">
+      <h1 aria-label="Vesper">${wordmark}</h1>
+      <div class="subtitle">Midnight District</div>
+    </div>
+    <nav class="selection" aria-label="Game mode">
+      <button class="primary" data-do="versus"><span>Fight</span><small>vs CPU</small>${icon('next')}</button>
+      <div class="pair">
+       <button class="ghost" data-do="lab">${icon('practice')} Practice</button>
+       <button class="ghost" data-do="duel">${icon('people')} Local duel</button>
+      </div>
+      <div class="difficulty">
+        <span>Difficulty</span><div><button data-do="prevLevel" aria-label="Easier">${icon('back')}</button><button data-do="level" id="level" title="Change CPU difficulty"></button><button data-do="level" aria-label="Harder">${icon('right')}</button></div>
+      </div>
+    </nav>
+    <section class="heroPick" aria-label="Select fighter">
+      <button class="heroName" data-do="profile" title="View fighter" aria-label="View fighter"><span id="discipline"></span><b id="heroName" aria-live="polite"></b>${icon('info')}</button>
+      <div class="roster">${select('kaia')}${select('elara')}</div>
+    </section>
+    <div class="manual"><button data-do="guide">${icon('guide')} How to play</button><button data-do="demo">${icon('play')} Watch demo</button></div>
+  </section>
+  <section id="match" aria-label="Match" hidden>
+    <div class="hud">${life(0)}${life(1)}
+       <div class="clock"><span id="seconds">60</span><small id="round">Round 1</small></div>
+    </div>
+    <div class="actions">${square('pause', 'Pause match', 'pause')}</div>
+    <div id="callout" class="callout" hidden><div id="shout"></div><span id="sub"></span></div>
+    <div id="notify" role="status" hidden></div>
+    <div id="hints"></div>
+    <section id="trainer" aria-label="Practice" hidden>
+      <button data-do="route" class="lesson" title="Next combo"><b id="route"></b><div id="chain"></div>${icon('right')}</button>
+      <button class="dummy" data-do="bot" title="Change training partner"><span>Opponent</span><b id="bot"></b>${icon('switch')}</button>
+      ${square('reset', 'Reset positions', 'reload')}
+    </section>
+    <div class="demoBar"><button data-do="home">${icon('back')} Exit demo</button>
+      <button class="abortTest" data-do="back">${icon('back')} Stop test</button>
+      <span class="readout" id="testGauge" hidden>Warming up</span>
+      <button data-do="versus">Fight ${icon('next')}</button></div>
+    <div id="touch">
+      <div id="stick" role="group" aria-label="Movement joystick. Push up to jump, diagonally up to leap left or right, down to sidestep.">
+       <div></div><i></i><i></i><i></i><i></i><b aria-hidden="true">Jump</b><span></span>
+      </div>
+      ${press('dash', 'Dash', icon('next'))}
+      ${press('X', 'Arts', emblem)}
+      <div class="pad">
+       ${press('A', 'Jab')}${press('B', 'Cross')}${press('C', 'Low')}${press('D', 'Kick')}
+       ${press('guard', 'Guard', icon('guard'))}
+      </div>
+    </div>
+  </section>
+  <div id="wipe" hidden></div>
+  <section id="overlay" role="dialog" aria-modal="true" aria-labelledby="panelTitle" hidden></section>
+  <div id="metrics" hidden></div>
+  <div id="narrator" class="sr" aria-live="polite"></div>`
+}
+export function showHero(hero: Identity) {
+  const data = roster[hero]
+  el('stage').dataset.hero = hero
+  el('heroName').textContent = data.name
+  el('heroName').parentElement!.setAttribute('aria-label', 'View ' + data.name + ' in 3D')
+  el('discipline').textContent = data.school
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.fighter'))
+    button.setAttribute('aria-pressed', String(button.dataset.do === hero))
+}
+export function identity(hero: Identity, mode: Mode) {
+  const data = [hero, hero === 'kaia' ? 'elara' : 'kaia'] as const
+  data.forEach((name, i) => {
+    const fighter = roster[name]
+    el('p' + i).dataset.id = name
+    el('avatar' + i).innerHTML = portrait(name)
+    el('fighter' + i).textContent = fighter.name
+    el('side' + i).textContent = i ? (mode === 'duel' ? 'P2' : 'CPU') : 'P1'
+    el('special' + i).textContent = fighter.special
+    el('combo' + i).hidden = true
+  })
+  el('trainer').hidden = mode !== 'lab'
+  el('match').dataset.mode = mode
+}
+export function codes(which: 'keyboard' | 'pad' | 'touch' | 'second') {
+  return which === 'touch' ? shorts : which === 'pad' ? pad : which === 'second' ? keys2 : keys
+}
+export const routeKeys = (route: string, which: keyof typeof controlLabels, active = 0) => {
+  const labels = codes(which)
+  const jump = { keyboard: 'E', pad: '↑', second: '8', touch: '↑' }[which]
+  return route
+    .split('')
+    .map(
+      (b, i) =>
+        `<kbd class="${i < active ? 'done' : ''} ${b === 'X' ? 'x' : ''}">${b === '^' ? jump : b === '>' ? '→' : labels[b as Button]}</kbd>`,
+    )
+    .map((key, i) =>
+      i === 0 ? key : `<span class="arrow">${route[i - 1] === '>' ? '+' : '›'}</span>` + key,
+    )
+    .join('')
+}
+export const controlLabels = { keyboard: 'Keyboard', touch: 'Touch', pad: 'Controller', second: 'Player 2' }
+export function hints(padMode: boolean, duel: boolean) {
+  const c = padMode ? pad : keys
+  return `<span><kbd>${padMode ? 'L' : 'WASD'}</kbd> Move</span><span><kbd>${padMode ? 'RT' : 'Shift'}</kbd> Dash</span><span><kbd>${padMode ? '↑' : 'E'}</kbd> Jump</span>
+ <span><kbd>${c.A}</kbd><kbd>${c.B}</kbd> Punch</span><span><kbd>${c.C}</kbd><kbd>${c.D}</kbd> Kick</span>
+ <span><kbd>${padMode ? 'LT' : 'Space'}</kbd> Guard</span><span><kbd class="x">${c.X}</kbd> Art</span>
+ ${duel ? '<button data-do="guide">P2 controls</button>' : ''}`
+}
+export function panel(title: string, body: string, style = '', close = true, subtitle = '') {
+  return `<div class="panel ${style}">
+   <div class="panelhead"><h2 id="panelTitle">${title}</h2>${close ? square('back', 'Back', 'close') : ''}</div>
+   ${subtitle ? `<p class="caption">${subtitle}</p>` : ''}
+   ${body}</div>`
+}
+export function pauseScreen(lab: boolean) {
+  return panel(
+    'Paused',
+    `<div class="menuList">${item('resume', 'Resume', icon('play'))}${item('guide', 'Moves & controls', icon('guide'))}${item('settings', 'Settings', icon('settings'))}${item('again', lab ? 'Restart practice' : 'Restart match', icon('reload'))}${item('home', 'Main menu', emblem)}</div>`,
+    'paused',
+    false,
+  )
+}
+export function resultScreen(hero: Identity, winner: 0 | 1, score: number[], hits: number, mode: Mode) {
+  const name = winner === 0 ? hero : hero === 'kaia' ? 'elara' : 'kaia'
+  return panel(
+    roster[name].name + ' wins',
+    `<div class="resultLine"><span>${mode === 'duel' ? 'Local duel' : winner ? 'Defeat' : 'Victory'}</span><b>${score[0]} – ${score[1]}</b></div>
+ <div class="menuList">${item('again', 'Rematch', icon('next'))}${item('home', 'Main menu', emblem)}</div>`,
+    'result',
+    false,
+    mode === 'duel'
+      ? 'Player ' + (winner + 1)
+      : hits > 1
+        ? 'Best string · ' + hits + ' hits'
+        : 'Midnight District',
+  )
+}
+export function settingScreen(s: Settings, status: string, inMatch: boolean) {
+  const row = (name: string, label: string, v: string | boolean) =>
+    item(name, label, `<b>${typeof v === 'boolean' ? (v ? 'On' : 'Off') : v}</b>${icon('right')}`)
+  return panel(
+    'Settings',
+    `<div class="menuList">
+ ${row('quality', 'Graphics', qualityLabels[s.quality])}
+ ${row('motion', 'Camera effects', s.motion)}
+ ${row('metrics', 'Show FPS', s.metrics)}
+ ${inMatch ? '' : item('test', 'Run FPS test', '<b>18 sec</b>' + icon('play'))}
+ ${row('input', 'Touch controls', s.input)}
+ ${row('audio', 'Sound', s.audio)}
+ ${row('music', 'Music', s.music)}
+ </div>
+ <p class="stat" id="device">Ink 0.3 · ${status}</p>
+ <p class="detail">${{ auto: 'Adjusts resolution and mesh detail for smooth play.', speed: 'Lightest load for older devices.', balanced: 'Detailed illustration at a steady resolution.', ultra: 'Sharpest image. Uses more GPU power.' }[s.quality]}</p>`,
+    'settings',
+  )
+}
+export function reportScreen(stats: RunStats | null, device: string, quality: Quality) {
+  const result = stats
+    ? `
+    <p class="stat">${qualityLabels[quality]} · ${device}</p>
+    <div class="reading">
+      <b id="avg">${stats.fps.toFixed(1)} <small>FPS</small></b>
+      <span>Average across ${stats.frames} frames<br>${stats.seconds.toFixed(1)} seconds of combat</span>
+    </div>
+    <div class="guideRow">95% of frames took at most<b>${stats.p95.toFixed(1)} ms</b></div>
+    <div class="guideRow">Frames over 20 ms<b>${stats.slow} (${((100 * stats.slow) / stats.frames).toFixed(1)}%)</b></div>
+    <p class="detail">60 FPS gives each frame 16.7 ms. ${stats.resized ? 'Resolution changed during this run. Started at ' + stats.first + '.' : 'Resolution stayed fixed.'}</p>`
+    : '<p class="caption">Test interrupted. Keep the game visible for the whole fight to measure frame rate.</p>'
+  return panel(
+    'FPS test',
+    result +
+      `<div class="menuList">${item('test', 'Run again', icon('reload'))}${item('settings', 'Settings', icon('settings'))}${item('home', 'Main menu', emblem)}</div>`,
+    'report',
+  )
+}
+
+export function guideScreen(hero: Identity, device: keyof typeof controlLabels, duel: boolean) {
+  const player = device === 'second' ? (hero === 'kaia' ? 'elara' : 'kaia') : hero
+  const meta = roster[player]
+  const labels = codes(device)
+  const tabs = Object.entries(controlLabels)
+    .filter(([id]) => id !== 'second' || duel)
+    .map(([id, text]) => `<button data-do="key-${id}" aria-pressed="${id === device}">${text}</button>`)
+    .join('')
+  const directions = {
+    keyboard: ['A / D', 'W / S', 'Shift', 'E', 'Space', 'S + Space', 'L'],
+    touch: ['← / →', 'Stick ↓', 'Dash', 'Stick ↑', 'Guard', 'Down + Guard', 'Arts'],
+    pad: ['Stick ← →', '↓ / LB', 'RT', 'Stick ↑', 'LT', 'Down + LT', 'RB'],
+    second: ['← / →', '↑ / ↓', '7', '8', '6', '↓ + 6', '3'],
+  }[device]
+  const heading = player === 'kaia' ? 'Roundhouse' : 'Side kick'
+  const actions = ['Move', 'Sidestep', 'Dash', 'Jump', 'High & mid guard', 'Low guard', meta.special]
+  return panel(
+    'How to play',
+    `<div class="tabs">${tabs}</div>
+ <div class="columns">
+ <div><h3>Controls</h3>
+ ${directions.map((a, i) => `<div class="guideRow">${actions[i]}<kbd class="${i === 6 ? 'x' : ''}">${a}</kbd></div>`).join('')}
+ <div class="buttonsList">${(['A', 'B', 'C', 'D'] as Button[]).map((b, i) => `<div><kbd>${labels[b]}</kbd> ${i === 3 ? heading : names[b]}</div>`).join('')}</div>
+ </div>
+ <div><h3>${meta.name} · ${meta.school}</h3>
+ ${meta.routes.map(([label, route]) => `<div class="guideRow"><span>${label}</span><div>${routeKeys(route, device)}</div></div>`).join('')}
+ <div class="guideRow"><span>${moves[meta.launcher].name}</span><div>Forward + <kbd>${labels.B}</kbd></div></div>
+ <div class="guideRow"><span>${moves[meta.airKick].name}</span><div><kbd>${directions[3]}</kbd> <kbd>${labels.D}</kbd></div></div>
+ <p class="detail">Jump over a low kick. Punch or kick in the air. Launch with forward + cross, then jab to juggle. Chain hits to charge ${meta.special}.</p>
+ <p class="detail">${device === 'second' ? 'Use the number row. A second player can also use a connected gamepad.' : device === 'touch' ? 'Push the stick up to jump, or diagonally up to leap left or right. Tap Kick in the air. Hold down and Guard to block a sweep.' : 'Double tap a direction to dash. Sidestep a straight punch, or duck under a high kick with low guard.'}</p>
+ </div></div>`,
+    'guide',
+  )
+}
+
+export function profileScreen(hero: Identity) {
+  const f = roster[hero]
+  const other = roster[hero === 'kaia' ? 'elara' : 'kaia']
+  const history =
+    hero === 'kaia'
+      ? 'For five years, Kaia and Elara sparred on this roof. Loser bought noodles. Kaia still keeps the receipt from their last fight tucked inside her glove.'
+      : 'Three years on the circuit. One silver medal. Back in town, Elara sends her old sparring partner a message. “Same roof. Midnight. I’m hungry.”'
+  const technique =
+    hero === 'kaia'
+      ? 'Close in behind a jab. Drive Redline through a low guard.'
+      : 'Hold your distance with side kicks. Catch a sidestep with Moonfall.'
+  return `<div id="turntable" aria-hidden="true"></div>
+  <div class="viewer">
+    <div class="fighterFile">
+      <div class="ribbon">${f.school} <i></i> ${f.title}</div>
+      <h2 id="panelTitle">${f.name}</h2>
+      <p class="story">${history}</p>
+      <p class="technique">${technique}</p>
+      <div class="bioActions">
+        <button data-do="preview">${icon('play')}${f.special}</button>
+        <button data-do="lab">${icon('practice')}Practice</button>
+      </div>
+      <button data-do="swap" class="swap">${icon('switch')} View ${other.name}</button>
+    </div>
+  </div>
+  <div class="orbitKeys">
+    ${square('left', 'Rotate left', 'back')}<span>${icon('orbit')} Drag to rotate</span>${square('right', 'Rotate right', 'right')}
+  </div>
+  ${square('back', 'Close fighter profile', 'close')}`
+}

@@ -1,0 +1,252 @@
+import { el, botNames, hints, identity, routeKeys } from './screen'
+import { roster, moves, launches, inFlight } from '../sim/moves'
+import { HP } from '../sim/fight'
+import type { Fight, Cue, Combatant } from '../sim/fight'
+import { pad, keys } from '../controls'
+function set(id: string, t: string) {
+  const node = el(id)
+  if (node.textContent !== t) node.textContent = t
+}
+function toggle(id: string, on: boolean) {
+  const node = el(id)
+  if (node.hidden === on) node.hidden = !on
+}
+function announce(text: string) {
+  set('narrator', text)
+}
+function scale(id: string, portion: number, jump = false) {
+  const n = el(id),
+    value = 'scaleX(' + portion.toFixed(3) + ')'
+  if (n.style.transform !== value) {
+    if (jump) n.style.transition = 'none'
+    n.style.transform = value
+  }
+}
+type LessonRecord = { name: string; route: string; count: number; last: number }
+export class HUD {
+  lesson: LessonRecord = { name: '', route: '', count: 0, last: 0 }
+  which = 0
+  opening = true
+  feedback = ['', '']
+  ends = [0, 0]
+  call = ''
+  noteUntil = 0
+  touch = false
+  usingPad = false
+  refill = false
+  hintsKey = ''
+  start(g: Fight, touch: boolean, usingPad: boolean) {
+    this.which = 0
+    this.opening = true
+    this.call = ''
+    this.noteUntil = 0
+    this.feedback = ['', '']
+    this.ends = [0, 0]
+    this.hintsKey = ''
+    this.touch = touch
+    this.usingPad = usingPad
+    identity(g.players[0].id, g.options.mode)
+    this.lesson = { name: '', route: '', count: 0, last: 0 }
+    this.redraw(g)
+    this.update(g, [], true)
+  }
+  drills(g: Fight) {
+    const f = roster[g.players[0].id]
+    return [f.routes[0], [moves[f.airKick].name, '^D'], ['Air juggle', '>BA'], ...f.routes.slice(1)]
+  }
+  nextDrill(g: Fight) {
+    this.which = (this.which + 1) % this.drills(g).length
+    this.redraw(g)
+  }
+  redraw(g: Fight) {
+    const text = hints(this.usingPad, g.options.mode === 'duel')
+    if (this.hintsKey !== text) {
+      this.hintsKey = text
+      el('hints').innerHTML = text
+    }
+    for (const p of g.players) this.signature(p)
+    if (!g.lab) return
+    const [name, route] = this.drills(g)[this.which]
+    const l = this.lesson
+    if (l.route !== route) {
+      l.count = 0
+      l.route = route
+      l.name = name
+    }
+    set('bot', botNames[g.bot])
+    set('route', l.count === route.length ? 'Connected' : name)
+    el('chain').innerHTML = routeKeys(
+      route,
+      this.touch ? 'touch' : this.usingPad ? 'pad' : 'keyboard',
+      l.count,
+    )
+    el('chain').parentElement?.classList.toggle('complete', l.count === route.length)
+  }
+  signature(p: Combatant) {
+    const ready = p.power >= 100,
+      i = p.side
+    el('p' + i).classList.toggle('charged', ready)
+    if (!i) el('padX').classList.toggle('ready', ready)
+    const key = this.touch ? 'Arts' : this.usingPad ? pad.X : keys.X
+    const prompt = i === 0 ? key : 'Ready'
+    set('special' + i, roster[p.id].special + (ready ? ' · ' + prompt : ''))
+  }
+  shout(line: string, kind = 'round', sub = '') {
+    if (this.call === line) return
+    this.call = line
+    toggle('callout', !!line)
+    if (!line) return
+    const tag = el('shout')
+    tag.textContent = line
+    set('sub', sub)
+    el('callout').dataset.kind = kind
+    for (const a of tag.getAnimations()) {
+      a.cancel()
+      a.play()
+    }
+    announce(line + ' ' + sub)
+  }
+  note(g: Fight, msg: string, ticks = 45, side = 0) {
+    const label = el('notify')
+    label.dataset.side = String(side)
+    label.dataset.id = g.players[side].id
+    this.noteUntil = g.beat + ticks
+    set('notify', msg)
+  }
+  lessonHit(g: Fight, cue: Cue) {
+    if (!g.lab || cue.side) return
+    const l = this.lesson
+    if (l.count === l.route.length && g.beat - l.last < 34) return
+    const f = roster[g.players[0].id]
+    if (l.route === '^D') {
+      l.count = cue.event === 'jump' ? 1 : cue.move === f.airKick ? 2 : 0
+    } else if (!cue.chain) return
+    else if (l.route === '>BA') {
+      // The direction and cross form a single command. Only give credit
+      // for the follow-up if the jab actually caught the airborne opponent.
+      if (cue.move === f.launcher && cue.chain === 'B') l.count = 2
+      else l.count = l.count === 2 && cue.move === 'jab' && g.players[1].juggle > 1 ? 3 : 0
+    } else l.count = l.route.startsWith(cue.chain) ? cue.chain.length : 0
+    l.last = g.beat
+    this.redraw(g)
+  }
+  event(g: Fight, cue: Cue) {
+    const p = g.players[cue.side]
+    const i = cue.side
+    switch (cue.event) {
+      case 'hit': {
+        this.lessonHit(g, cue)
+        const n = p.hits
+        const airborne = g.players[1 - i].juggle > 1
+        if (cue.move && !airborne && (inFlight(cue.move) || launches(cue.move)))
+          this.note(g, moves[cue.move].name, 27, i)
+        if (n >= 2 || cue.counter) {
+          set('counter' + i, airborne ? 'Air juggle' : cue.counter ? 'Counter' : '')
+          set('hits' + i, n >= 2 ? String(n) : '')
+          set('hitWord' + i, n >= 2 ? 'Hits' : '')
+          set('damage' + i, p.total + ' damage')
+          this.ends[i] = g.beat + 63
+          this.ends[1 - i] = 0
+          const node = el('combo' + i)
+          toggle('combo' + i, true)
+          node.classList.add('pop')
+          for (const anim of node.getAnimations()) {
+            anim.cancel()
+            anim.play()
+          }
+        }
+        break
+      }
+      case 'jump':
+        this.lessonHit(g, cue)
+        break
+      case 'empty':
+        if (!i) this.note(g, 'Charge your meter', 36)
+        break
+      case 'strike':
+        if (cue.move && moves[cue.move].special) this.note(g, moves[cue.move].name, 41, i)
+        break
+      case 'bell':
+        this.ends = [0, 0]
+        this.noteUntil = 0
+        break
+      case 'evade':
+        this.note(g, p.airborne ? 'Air evade' : 'Sidestep', 23, i)
+        break
+      case 'clash':
+        if (p.blocked) this.note(g, 'Guard', 18, 1 - i)
+        break
+    }
+  }
+  update(g: Fight, cues: Cue[], snap = false) {
+    const jump = snap || cues.some((c) => c.event === 'bell')
+    if (jump) this.opening = true
+    if (
+      this.opening &&
+      cues.some(
+        (c) => c.event === 'jump' || c.event === 'dash' || c.event === 'strike' || c.event === 'empty',
+      )
+    )
+      this.opening = false
+    if (this.refill && !jump)
+      for (const id of ['hp', 'delay', 'fuel']) for (let i = 0; i < 2; i++) el(id + i).style.transition = ''
+    this.refill = jump
+    for (const c of cues) this.event(g, c)
+    const timer = g.lab ? '∞' : String(g.seconds).padStart(2, '0')
+    set('seconds', timer)
+    el('seconds').classList.toggle('urgent', !g.lab && g.seconds < 11)
+    set('round', g.lab ? 'Practice' : 'Round ' + g.round)
+    if (
+      g.elapsed < 1 ||
+      jump ||
+      cues.some((c) => ['hit', 'clash', 'strike', 'end', 'ko'].includes(c.event))
+    ) {
+      for (const [i, p] of g.players.entries()) {
+        scale('hp' + i, p.health / HP, jump)
+        scale('delay' + i, p.health / HP, jump)
+        scale('fuel' + i, p.power / 100, jump)
+        this.signature(p)
+        el('p' + i).classList.toggle('critical', p.health > 0 && p.health <= HP * 0.23)
+        el('p' + i)
+          .querySelectorAll('.rounds i')
+          .forEach((q, j) => q.classList.toggle('won', j < p.wins))
+      }
+    }
+    for (let i = 0; i < 2; i++) toggle('combo' + i, this.ends[i] > g.beat && g.phase === 'fight')
+    if (g.lab) {
+      // Focus and vitality refill automatically between drills.
+      for (const p of g.players) {
+        if (p.power === 100 && !el('p' + p.side).classList.contains('charged')) {
+          scale('fuel' + p.side, 1)
+          this.signature(p)
+        }
+        if (p.health === HP) {
+          scale('hp' + p.side, 1)
+          scale('delay' + p.side, 1)
+          el('p' + p.side).classList.remove('critical')
+        }
+      }
+      if (this.lesson.count && g.beat - this.lesson.last > 81) {
+        this.lesson.count = 0
+        this.redraw(g)
+      }
+    }
+    const { phase, elapsed } = g
+    if (phase === 'intro') {
+      this.shout(
+        elapsed <= g.limit - 11 ? 'Round ' + g.round : '',
+        'round',
+        g.round === 1 ? 'Midnight District' : '',
+      )
+    } else if (phase === 'fight' && elapsed < 18 && this.opening && !g.lab) this.shout('Fight', 'fight')
+    else if (phase === 'finish' && elapsed >= 5 && elapsed < 62)
+      this.shout(g.result === null ? 'Draw' : g.finishKO ? 'K.O.' : 'Time', 'ko')
+    else if (phase === 'finish' && !g.matchOver && elapsed >= 65 && elapsed < 112)
+      this.shout(g.title, 'win')
+    else this.shout('')
+    toggle('notify', this.noteUntil > g.beat && g.phase === 'fight' && !this.call)
+    if (!g.lab)
+      el('hints').style.opacity =
+        elapsed > 340 && phase === 'fight' ? (g.options.mode === 'duel' ? '0.76' : '0') : '1'
+  }
+}

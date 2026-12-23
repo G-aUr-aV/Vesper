@@ -1,0 +1,197 @@
+import { art } from './assets'
+import { moves, legs } from './sim/moves'
+import type { Cue } from './sim/fight'
+
+const bank = [
+  'knuckle',
+  'boot',
+  'parry',
+  'step',
+  'air',
+  'burst',
+  'bell',
+  'land',
+  'swerve',
+  'midnight',
+] as const
+type Clip = (typeof bank)[number]
+export class AudioDesk {
+  ctx?: AudioContext
+  bus?: GainNode
+  score?: GainNode
+  assets: Partial<Record<Clip, AudioBuffer>> = {}
+  running = false
+  enabled = true
+  music = true
+  state: 'menu' | 'match' | 'pause' = 'menu'
+  blocked = false
+  unlock() {
+    if (!this.enabled || !window.AudioContext) return
+    try {
+      if (!this.ctx) {
+        const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }))
+        this.bus = ctx.createGain()
+        this.bus.gain.value = 0.69
+        const comp = ctx.createDynamicsCompressor()
+        comp.threshold.value = -8
+        comp.knee.value = 9
+        comp.ratio.value = 5
+        comp.release.value = 0.15
+        this.bus.connect(comp)
+        comp.connect(ctx.destination)
+        this.score = ctx.createGain()
+        this.score.connect(this.bus)
+        this.volume()
+        // Fetch the small foley first. Missing sound files never block combat.
+        for (const name of bank) this.decode(ctx, name)
+      }
+      if (this.ctx.state !== 'running')
+        void this.ctx.resume().catch(() => {
+          this.blocked = true
+        })
+    } catch {
+      this.blocked = true
+    }
+  }
+  async decode(ctx: AudioContext, name: Clip) {
+    try {
+      const bytes = await (await fetch(art(name + '.mp3'))).arrayBuffer()
+      const buf = await ctx.decodeAudioData(bytes)
+      this.assets[name] = buf
+      if (name === 'midnight') {
+        const player = ctx.createBufferSource()
+        player.buffer = buf
+        player.loop = true
+        player.loopEnd = Math.min(buf.duration, 45)
+        player.connect(this.score!)
+        player.start()
+        this.running = true
+      }
+    } catch {
+      this.blocked = true
+    }
+  }
+  volume() {
+    if (!this.ctx) return
+    const t = this.ctx.currentTime
+    const gain = this.state === 'pause' ? 0.085 : this.state === 'menu' ? 0.27 : 0.435
+    this.bus!.gain.setTargetAtTime(this.enabled ? 0.74 : 0, t, 0.023)
+    this.score!.gain.setTargetAtTime(this.music ? gain : 0, t, 0.11)
+  }
+  set(state: AudioDesk['state']) {
+    this.state = state
+    this.volume()
+  }
+  sample(name: Clip, vol = 0.63, rate = 1, pan = 0, delay = 0) {
+    const ctx = this.ctx,
+      buf = this.assets[name]
+    if (!buf || !ctx || !this.enabled) return
+    const s = ctx.createBufferSource(),
+      g = ctx.createGain()
+    s.buffer = buf
+    g.gain.value = vol
+    s.playbackRate.value = rate
+    s.connect(g)
+    if (ctx.createStereoPanner && pan !== 0) {
+      const f = ctx.createStereoPanner()
+      f.pan.value = pan
+      g.connect(f)
+      f.connect(this.bus!)
+    } else g.connect(this.bus!)
+    s.start(ctx.currentTime + delay)
+  }
+  beep(f = 573, hz = 992, vol = 0.109, delay = 0) {
+    const ctx = this.ctx
+    if (!this.enabled || !ctx) return
+    const t = ctx.currentTime + delay
+    const o = ctx.createOscillator(),
+      g = ctx.createGain()
+    o.type = 'triangle'
+    o.frequency.setValueAtTime(f, t)
+    o.frequency.exponentialRampToValueAtTime(hz, t + 0.042)
+    g.gain.setValueAtTime(0.00001, t)
+    g.gain.linearRampToValueAtTime(vol, t + 0.003)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16)
+    o.connect(g)
+    g.connect(this.bus!)
+    o.start(t)
+    o.stop(t + 0.18)
+  }
+  choose() {
+    this.beep(353, 713, 0.11)
+    this.beep(540, 1080, 0.088, 0.042)
+  }
+  play(c: Cue) {
+    const m = c.move ? moves[c.move] : null
+    const kick = c.move && (legs as readonly string[]).includes(c.move)
+    const pan = c.side === 0 ? -0.198 : 0.198
+    const pitch = (c.side === 0 ? 1 : 0.963) * (0.956 + Math.random() * 0.094)
+    switch (c.event) {
+      case 'bell':
+        this.sample('bell', 0.6, 1.16)
+        break
+      case 'fight':
+        this.sample('burst', 0.52, 1.12)
+        break
+      case 'jump':
+        this.sample('swerve', 0.315, 1.21 * pitch, pan)
+        this.sample('step', 0.31, 0.95, pan)
+        break
+      case 'land':
+        this.sample('step', 0.53, 0.81 * pitch, pan)
+        this.sample('boot', 0.182, 0.658, pan)
+        break
+      case 'dash':
+        this.sample('swerve', 0.264, 1.1, pan)
+        break
+      case 'foot':
+        this.sample('step', 0.186, pitch * 1.13, pan)
+        break
+      case 'strike':
+        if (m?.special) {
+          this.sample('swerve', 0.636, 0.66, pan)
+          this.beep(92, 821, 0.153)
+        }
+        break
+      case 'miss':
+        this.sample('air', kick ? 0.293 : 0.203, kick ? 0.92 : 1.29, pan)
+        break
+      case 'evade':
+        this.sample('swerve', 0.255, 1.15, pan)
+        break
+      case 'hit':
+        this.sample(
+          kick ? 'boot' : 'knuckle',
+          m?.special ? 1 : 0.84,
+          pitch * (m && m.power > 104 ? 0.908 : 1.13),
+          pan,
+        )
+        if (m?.special || c.counter) this.sample('burst', m?.special ? 0.9 : 0.37, m?.special ? 0.93 : 1.16)
+        break
+      case 'clash':
+        this.sample('parry', 0.71, pitch, pan)
+        break
+      case 'ko':
+        this.sample('burst', 0.98, 0.69)
+        this.sample('bell', 0.269, 0.592, 0, 0.1)
+        break
+      case 'fall':
+        this.sample('land', 0.75, pitch, pan)
+        break
+      case 'empty':
+        this.beep(182, 102)
+        break
+      case 'end':
+      case 'tied':
+        this.sample('bell', 0.523, 0.846)
+        break
+      case 'victory':
+        this.sample('bell', 0.57, 1.42)
+        this.sample('burst', 0.56)
+        break
+    }
+  }
+  async suspend() {
+    if (this.ctx?.state === 'running') await this.ctx.suspend().catch(() => {})
+  }
+}

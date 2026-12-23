@@ -1,0 +1,36 @@
+{
+  "name": "vesper",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Vesper · Midnight District",
+  "scripts": {
+    "dev": "vite",
+    "build": "node tools/credits.mjs && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "check:performance": "node tools/frame-test.mjs",
+    "check:render": "node tools/backend-test.mjs && node tools/warmup.mjs gl && node tools/warmup.mjs gpu && node tools/camera.mjs",
+    "check:input": "node tools/keyboard-test.mjs && node tools/touch-test.mjs && node tools/touch-test.mjs gl && node tools/layout.mjs",
+    "check:release": "node tools/offline.mjs gl && node tools/offline.mjs touch gpu && node tools/site-test.mjs gl && node tools/site-test.mjs gpu complete && node tools/play.mjs",
+    "test": "node --experimental-strip-types --test --test-isolation=none tests/*.test.mjs",
+    "package": "npm run build && node tools/export.mjs"
+  },
+  "dependencies": {
+    "@fontsource/anton": "5.3.1",
+    "@fontsource/barlow": "5.3.1",
+    "@fontsource/barlow-condensed": "5.3.1",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/three": "0.188.0",
+    "esbuild": "0.28.2",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "meshoptimizer": "1.1.1",
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3",
+    "sharp": "0.35.6",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
+  }
+}

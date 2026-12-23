@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#0b0b15" />
+    <meta
+      name="description"
+      content="Fight above Tokyo in Vesper, a 3D rooftop duel for controllers, keyboards and touch."
+    />
+    <title>VESPER — Midnight District</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' rx='16' fill='%230c0914'/%3E%3Cpath fill='%23ff4d38' d='M3 23L23 28L40 44L57 28L77 23L40 66ZM21 21L40 26L59 21L40 39Z'/%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        color-scheme: dark;
+        background: #090914;
+        color: #fff;
+      }
+      body {
+        margin: 0;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(ellipse at 50% 100%, #281027, #090914 70%);
+        z-index: 101;
+        font: 700 12px/1.55 system-ui;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        text-align: center;
+      }
+      #boot > svg {
+        width: clamp(116px, 19vmin, 204px);
+        margin-bottom: 30px;
+        fill: #ff4938;
+        filter: drop-shadow(0 6px 27px #ee183853);
+      }
+      #boot progress {
+        margin-top: 14px;
+        appearance: none;
+        width: 200px;
+        height: 3px;
+        accent-color: #ff4938;
+        border: 0;
+        background: #39343f;
+      }
+      #boot progress::-webkit-progress-bar {
+        background: #39343f;
+      }
+      #boot progress::-webkit-progress-value {
+        background: #ff4938;
+        transition: width 0.29s;
+      }
+      #boot [hidden],
+      #boot[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="boot">
+      <svg viewBox="-170 -100 340 212" aria-label="Vesper">
+        <path d="M-169 -82L-71 -53L0 22L72 -53L169 -82L0 103Z M-81 -90L0 -61L81 -90L0 0Z" />
+      </svg>
+      <span id="bootLabel" role="status">Entering Midnight District</span>
+      <progress max="100" value="5" aria-label="Loading Vesper"></progress>
+      <p id="failure" hidden></p>
+      <button id="retry" hidden>Retry in WebGL 2</button>
+      <noscript>Enable JavaScript to enter the arena.</noscript>
+    </div>
+    <main id="stage" aria-label="Vesper" tabindex="-1">
+      <canvas id="scene" aria-label="3D fighting arena"></canvas>
+      <div id="game"></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

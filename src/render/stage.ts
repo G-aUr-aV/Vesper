@@ -1,0 +1,481 @@
+import * as T from 'three/webgpu'
+import { district } from './district'
+import type { District } from './district'
+import { Animator, standing, poseTick } from './pose'
+import { loadRole } from './model'
+import type { Actor, Who } from './model'
+import { Scaler } from './quality'
+import type { Quality } from './quality'
+import { Flares } from './flares'
+import type { Cue, Combatant } from '../sim/fight'
+import { Fight, delta } from '../sim/fight'
+import { isAttack, moves, roster } from '../sim/moves'
+
+const { sin, cos, PI, max, min, exp } = Math
+const clamp = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n))
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+function ease(a: number, b: number, t: number) {
+  const u = clamp((t - a) / (b - a))
+  return u * u * (3 - 2 * u)
+}
+const blend = (dt: number, damping: number) => 1 - exp(-Math.min(0.13, dt) * damping)
+
+type CameraFrame = {
+  x: number
+  z: number
+  bearing: number
+  height: number
+  center: number
+  elevation: number
+}
+type Loss = (reason: string) => void
+type Portrait = { actor: Actor; anim: Animator }
+function software(gl: T.WebGPURenderer) {
+  const backend = gl.backend as any
+  if (backend.isWebGPUBackend) {
+    const n = backend.device?.adapterInfo ?? backend.adapter?.info
+    return n?.isFallbackAdapter === true || /swiftshader|llvmpipe/i.test(n?.description)
+  }
+  const webgl = gl.getContext() as WebGL2RenderingContext
+  const ext = webgl.getExtension('WEBGL_debug_renderer_info')
+  return !!ext && /swiftshader|llvmpipe/i.test(webgl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
+}
+async function createGPU(canvas: HTMLCanvasElement, webgl: boolean, quality: Quality) {
+  const gl = new T.WebGPURenderer({
+    canvas,
+    // Avoid a four-sample framebuffer and a resolve on high-DPI phones.
+    antialias:
+      quality === 'ultra' ||
+      (!webgl &&
+        quality !== 'speed' &&
+        !matchMedia('(pointer: coarse)').matches &&
+        window.devicePixelRatio < 1.5),
+    alpha: false,
+    powerPreference: 'high-performance',
+    forceWebGL: webgl,
+  })
+  // Art is already painted in display RGB. Writing these values directly
+  // avoids a half-float color buffer and a final full-screen conversion.
+  // Set this before context creation so WebGL can request native antialiasing.
+  gl.outputColorSpace = T.LinearSRGBColorSpace
+  await gl.init()
+  gl.frameAutoUpdate = false
+  return gl
+}
+
+export class Stage {
+  gl!: T.WebGPURenderer
+  scene = new T.Scene()
+  cam = new T.PerspectiveCamera(25, 1, 0.035, 196)
+  env!: District
+  scaler = new Scaler()
+  cast!: Record<Who, Portrait>
+  pair!: Actor[]
+  fx!: Flares
+  backend = 'WebGL 2'
+  width = 1
+  height = 1
+  aspect = 1
+  density = 1
+  reduced = false
+  touch = false
+  snapFrame = true
+  time = 0
+  outro = 0
+  aimX = 0
+  aimY = 0
+  mood = 0
+  lastGame: Fight | null = null
+  roundToken: Combatant | null = null
+  hero: Who = 'kaia'
+  view: { angle: number; target: number; tick: number; sequence: number } | null = null
+  focus: CameraFrame = { x: 0, z: 0, bearing: 0, height: 2.38, center: 0.945, elevation: 0.298 }
+  target = new T.Vector3()
+  canvas: HTMLCanvasElement
+  lost: Loss
+  constructor(canvas: HTMLCanvasElement, lost: Loss) {
+    this.canvas = canvas
+    this.lost = lost
+  }
+  async load(forceGL: boolean, quality: Quality, progress: (n: number) => void) {
+    let progressValue = 0
+    const tick = (amount: number) => {
+      progressValue += amount
+      progress(progressValue)
+    }
+    const role = async (id: Who) => {
+      const actor = await loadRole(id)
+      const anim = new Animator(actor)
+      this.scene.add(actor.figure)
+      tick(0.18)
+      return { actor, anim }
+    }
+    const [gl, env, kaia, elara] = await Promise.all([
+      createGPU(this.canvas, forceGL, quality).then((g) => {
+        tick(0.17)
+        return g
+      }),
+      district(this.scene).then((d) => {
+        tick(0.24)
+        return d
+      }),
+      role('kaia'),
+      role('elara'),
+    ])
+    this.gl = gl
+    this.backend = (gl.backend as any).isWebGPUBackend ? 'WebGPU' : 'WebGL 2'
+    gl.onDeviceLost = (info: any) => this.lost(info?.message || 'Graphics context interrupted')
+    this.scaler.start(software(gl), matchMedia('(pointer: coarse)').matches)
+    this.scaler.set(quality)
+    this.env = env
+    this.fx = new Flares(this.scene)
+    this.cast = { kaia, elara }
+    this.arrange('kaia')
+    this.setDetail(false)
+    progress(0.82)
+    // Prime the second rig, deck and impact art before input becomes live.
+    this.aspect = this.cam.aspect = 16 / 9
+    gl.setSize(320, 180, false)
+    const rehearsal = new Fight({ hero: 'kaia', mode: 'lab', difficulty: 'rival', seed: 1 })
+    const spark: Cue = { event: 'hit', move: 'jab', side: 0, beat: 0 }
+    // Compile the shared trail and impact batch.
+    rehearsal.players[0].enter('smash')
+    rehearsal.players[0].tick = 22
+    this.draw(rehearsal, 1, 0, [spark])
+    await (gl.backend as any).device?.queue.onSubmittedWorkDone()
+    this.lastGame = null
+    this.reset()
+    this.resize()
+    progress(0.89)
+  }
+  get resolution() {
+    return this.gl.domElement.width + ' × ' + this.gl.domElement.height
+  }
+  get info() {
+    return this.backend + (this.scaler.software ? ' · Software' : '') + ' · ' + this.resolution
+  }
+  arrange(id: Who) {
+    this.hero = id
+    this.mood = 0
+    const other = id === 'kaia' ? 'elara' : 'kaia'
+    this.pair = [this.cast[id].actor, this.cast[other].actor]
+    this.reset()
+  }
+  reset() {
+    for (const obj of Object.values(this.cast)) obj.anim.reset()
+    this.fx.reset()
+    this.outro = 0
+    this.snapFrame = true
+    this.roundToken = null
+  }
+  setQuality(mode: Quality) {
+    this.scaler.set(mode)
+    this.resize()
+  }
+  setDetail(closeup: boolean) {
+    const tier = this.scaler.tier
+    // A title close-up has one fighter. Spend that
+    // headroom on clean silhouettes before returning to the match budget.
+    const level = closeup ? (tier >= 2 ? 2 : 1) : tier === 0 ? 0 : tier <= 2 ? 1 : 2
+    for (const a of this.pair) a.detail(level)
+  }
+  resize() {
+    this.width = this.canvas.clientWidth || innerWidth
+    this.height = this.canvas.clientHeight || innerHeight
+    if (Math.abs(this.aspect - this.width / this.height) > 0.001) this.snapFrame = true
+    this.aspect = this.width / this.height
+    this.cam.aspect = this.aspect
+    const { width, height } = this.scaler.fit(this.width, this.height, window.devicePixelRatio || 1)
+    this.density = width / this.width
+    this.setDetail(!this.lastGame && !this.view)
+    if (this.canvas.width !== width || this.canvas.height !== height) this.gl.setSize(width, height, false)
+    this.cam.updateProjectionMatrix()
+  }
+  point(x: number, y: number) {
+    this.aimX = x
+    this.aimY = y
+  }
+  menu(dt: number) {
+    const actor = this.pair[0],
+      k = actor.id === 'kaia'
+    this.pair[1].figure.visible = false
+    this.env.deck.visible = false
+    actor.figure.visible = true
+    const compact = this.aspect < 0.93
+    const narrow = this.aspect < 0.68
+    const frame = compact ? (narrow ? 1.29 : 1.14) : 0.944
+    this.mood += dt
+    const t = this.time
+    const drift = this.reduced ? 0 : sin(t * 0.45)
+    const turn = this.reduced ? 0 : 1 - ease(0, 0.52, this.mood)
+    const yaw = (k ? -0.163 : 0.56) + (this.reduced ? 0 : 0.055 * drift + 0.054 * this.aimX) + turn * 0.41
+    const actorX = compact ? (narrow ? 0.046 : 0.086) : min(0.42, 0.197 * this.aspect)
+    const targetY = compact ? (narrow ? 1.291 : 1.205) : 1.318
+    const bearing = k ? -0.149 : 2.987
+    const look = bearing + 0.038 * drift
+    // Menu camera and fighter share a radial reference, leaving the
+    // sunset in the composition as the camera takes a slow tracking shot.
+    const side = (actorX + turn * 0.13) * frame
+    actor.figure.rotation.set(0, yaw - look, 0)
+    actor.figure.scale.setScalar(1)
+    actor.figure.position.set(side * cos(look), 0, side * sin(look))
+    this.cast[actor.id].anim.apply(
+      { ...standing(t), action: 'show', turn: k ? 5 + this.aimX * 3 : -14 + this.aimX * 3 },
+      dt,
+    )
+    this.lens(
+      {
+        x: 0,
+        z: 0,
+        bearing: look,
+        height: frame + turn * 0.059,
+        center: targetY,
+        elevation: 0.03 + 0.015 * drift + this.aimY * 0.021,
+      },
+      0,
+    )
+    this.env.update(this.pair)
+    this.fx.update(this.pair, this.cam, dt, this.scaler.tier > 0, null, this.reduced)
+  }
+  inspect(on: boolean) {
+    this.view = on ? { angle: 0, target: 0, tick: Infinity, sequence: 0 } : null
+    this.reset()
+  }
+  previewMove() {
+    if (!this.view) return
+    this.view.tick = 0
+    this.view.sequence++
+    this.fx.reset()
+  }
+  // Orbit about the real rig. The same authored pose, ribbons and shadows
+  // as a match are sampled at half speed for the signature demonstration.
+  profile(dt: number) {
+    const view = this.view!,
+      actor = this.pair[0]
+    const k = actor.id === 'kaia'
+    const art = roster[actor.id].moves.X
+    const tall = this.aspect < 0.93
+    const base = k ? -0.18 : 2.976
+    view.angle = lerp(view.angle, view.target, this.reduced ? 1 : blend(dt, 22))
+    const bearing = base + view.angle
+    const height = tall
+      ? max(3.96, 1.94 / this.aspect)
+      : max(this.height < 540 ? 2.45 : 2.32, 2.84 / this.aspect)
+    const offset = tall ? 0 : min(1.38, height * this.aspect * 0.225)
+    const center = tall ? 0.94 - height * 0.21 : this.height < 540 ? 0.764 : 0.808
+    const active = view.tick < moves[art].end
+    const action = active ? art : 'ready'
+    const tick = active ? view.tick : 0
+    this.env.deck.visible = true
+    this.pair[1].figure.visible = false
+    actor.figure.visible = true
+    actor.figure.position.set(0, 0, 0)
+    actor.figure.scale.setScalar(1)
+    actor.figure.rotation.set(0, (k ? 0.535 : 0.072) - base, 0)
+    this.cast[actor.id].anim.apply(
+      { ...standing(this.time), action, tick, gap: 1.17 },
+      dt * (active ? 0.5 : 1),
+    )
+    this.lens(
+      { x: -offset * cos(bearing), z: -offset * sin(bearing), height, center, elevation: 0.24, bearing },
+      0,
+    )
+    this.env.update(this.pair)
+    this.fx.update(
+      this.pair,
+      this.cam,
+      dt * (active ? 0.5 : 1),
+      this.scaler.tier > 0,
+      [{ action, tick, count: view.sequence }],
+      this.reduced,
+    )
+    view.tick += dt * 30
+  }
+  position(p: Combatant, s: number, g: Fight, dt: number) {
+    const { actor, anim } = this.cast[p.id]
+    const { figure } = actor
+    const prev = p.prev
+    const x = lerp(prev.x, p.x, s),
+      z = lerp(prev.z, p.z, s)
+    const yaw = prev.yaw + s * delta(prev.yaw, p.yaw)
+    const tick = poseTick(p.action, p.tick, prev.action, prev.tick, s)
+    const clock = (g.beat - (g.freeze > 0 ? 0 : 1 - s)) / 60 + p.clockOffset + this.outro
+    const airborne = lerp(prev.height, p.height, s)
+    figure.position.set(x, airborne, z)
+    figure.visible = true
+    figure.rotation.set(0, yaw, 0)
+    figure.scale.set(p.facing, 1, 1)
+    const win = g.result === p.side && g.phase !== 'fight' && !this.reduced
+    anim.apply(
+      {
+        clock,
+        action: p.action,
+        tick,
+        height: airborne,
+        airTime: p.airTime >= prev.airTime ? lerp(prev.airTime, p.airTime, s) : p.airTime,
+        jumpDrive: p.airForward,
+        dashForward: p.dashX,
+        dashSide: p.dashZ,
+        walk: lerp(prev.walk, p.walk, s),
+        forward: lerp(prev.forward, p.forward, s),
+        lateral: lerp(prev.lateral, p.lateral, s),
+        damage: p.damage,
+        variation: p.variation,
+        lowHit: p.lowHit,
+        gap: g.distance,
+        defended: g.players[1 - p.side].guarding,
+        guardLow: p.guardLow,
+        turn: win ? -20 * ease(40, 100, g.elapsed) : 0,
+      },
+      dt,
+    )
+  }
+  track(game: Fight, s: number, dt: number, snap: boolean) {
+    const [a, b] = this.pair.map((a) => a.figure.position)
+    const span = Math.hypot(a.x - b.x, a.z - b.z)
+    const ratio = this.aspect
+    const portrait = ratio < 0.93
+    const thumbRoom = this.touch && ratio > 1
+    const space = portrait
+      ? max(3.29, (span + 1.16) / ratio)
+      : thumbRoom
+        ? max(2.325, (span + 1.035) / (ratio * clamp(0.665 + (ratio - 1.75) * 0.14, 0.641, 0.83)))
+        : max(game.lab ? 2.319 : 2.215, (0.1 + span) * 0.225 + 1.892, (span + 1.387) / ratio)
+    const load = this.reduced || game.phase !== 'intro' ? 0 : 1 - ease(4, game.limit - 18, game.elapsed)
+    const ending = game.phase === 'finish' || game.phase === 'result'
+    const victory = ending && game.result !== null && !this.reduced ? ease(53, 140, game.elapsed) : 0
+    const end = ending && !this.reduced ? 1 - ease(20, 77, game.elapsed) : 0
+    const winner = game.result === 0 ? a : b
+    let signature = 0,
+      moonfall = 0,
+      direction = 1
+    if (!this.reduced)
+      for (const p of game.players) {
+        if (isAttack(p.action) && moves[p.action].special) {
+          signature = ease(0, 17, p.tick) * (1 - ease(28, 48, p.tick))
+          if (p.action === 'wheel') moonfall = signature
+          direction = p.facing
+        }
+      }
+    let bearing =
+      PI * 0.5 - lerp(game.previousBearing, game.bearing, s) + load * 0.442 + signature * 0.176 * direction
+    // Lead the takeoff slightly and leave space above the highest head. Never
+    // couple the horizontal framing to a fighter's height above the floor.
+    const rise = max(...game.players.map((p) => p.height + max(0, p.velocity) * 2.1))
+    const lift = max(0, rise - 0.031) * (1 - victory)
+    let height =
+      space +
+      lift * (portrait ? 0.35 : 1.076) +
+      load * 0.47 -
+      signature * 0.194 +
+      moonfall * 0.097 -
+      end * 0.164
+    let center =
+      0.968 +
+      (portrait
+        ? (this.touch ? -0.087 : -0.025) * height
+        : thumbRoom
+          ? -0.037 * height
+          : game.lab
+            ? -0.053
+            : 0)
+    // Moonfall has a skeletal leap of its own. Allow for its height
+    // independently of the simulated jump so the face clears the HUD.
+    center += lift * (portrait ? 0.36 : 0.508) + moonfall * 0.082
+    let elevation = 0.227 + 1.375 * load - 0.446 * signature - 0.17 * end
+    const x = (a.x + b.x) * 0.5,
+      z = (a.z + b.z) * 0.5
+    const v = game.result === 0 ? 1 : -1
+    bearing -= victory * v * 1.18
+    elevation = lerp(elevation, 0.075, victory)
+    center = lerp(center, portrait ? 0.98 : 1.23, victory)
+    height = lerp(
+      height,
+      portrait ? 1.98 : game.result != null && game.players[game.result].id === 'kaia' ? 1.67 : 1.32,
+      victory,
+    )
+    const lead = portrait
+      ? 0
+      : 0.224 * height * ratio * victory + (thumbRoom ? 0.028 * space * ratio * (1 - victory) : 0)
+    const target = {
+      x: lerp(x, winner.x, victory) + lead * cos(bearing),
+      z: lerp(z, winner.z, victory) + lead * sin(bearing),
+      height,
+      center,
+      elevation,
+      bearing,
+    }
+    const focus = this.focus
+    if (snap) Object.assign(focus, target)
+    else {
+      const k = blend(dt, 17)
+      focus.x = lerp(focus.x, target.x, k)
+      focus.z = lerp(focus.z, target.z, k)
+      focus.bearing += delta(focus.bearing, target.bearing) * blend(dt, 14)
+      focus.height = lerp(focus.height, height, blend(dt, height > focus.height ? 16 : 9))
+      focus.center = lerp(focus.center, center, k)
+      focus.elevation = lerp(focus.elevation, elevation, k)
+    }
+    this.lens(focus, this.reduced ? 0 : this.fx.intensity)
+  }
+  lens(frame: CameraFrame, shake: number) {
+    const { cam } = this
+    const { x, z, height, center, elevation, bearing } = frame
+    const f = height / (2 * Math.tan((cam.fov * PI) / 360))
+    const radius = f * (1 - 0.014 * shake)
+    const dx = sin(this.time * 171.35) * 0.022 * shake
+    const dy = cos(this.time * 139.97) * 0.018 * shake
+    cam.position.set(x - radius * sin(bearing) + dx, center + elevation + dy, z + radius * cos(bearing))
+    cam.lookAt(x + dx * 0.74, center + dy * 0.88, z)
+    cam.near = 0.044
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld(true)
+  }
+  draw(game: Fight | null, s: number, dt: number, cues: Cue[] = []) {
+    // Advance the skinning cache once per presented pose.
+    this.gl.updateFrame(dt)
+    this.time += dt
+    if (!game) {
+      if (this.lastGame || this.snapFrame) {
+        this.setDetail(!this.view)
+        this.snapFrame = false
+      }
+      if (this.view) this.profile(dt)
+      else this.menu(dt)
+    } else {
+      const changed = this.lastGame !== game || game.players[0] !== this.roundToken
+      if (changed) {
+        this.setDetail(false)
+        this.reset()
+        this.roundToken = game.players[0]
+      }
+      this.env.deck.visible = true
+      if (game.phase === 'result') this.outro += dt
+      const frozen = game.freeze > 0
+      for (const p of game.players) this.position(p, frozen ? 1 : s, game, dt * game.rate)
+      if (game.phase === 'result' && game.result != null && !this.reduced)
+        this.pair[1 - game.result].figure.visible = false
+      for (const c of cues) {
+        if (c.event === 'hit' || c.event === 'clash') this.fx.hit(c, this.pair, this.reduced)
+        else if (
+          !this.reduced &&
+          (c.event === 'jump' || c.event === 'land' || c.event === 'dash' || c.event === 'fall')
+        )
+          this.fx.contact(this.pair[c.side], game.players[c.side], c.event)
+      }
+      this.track(game, s, dt, changed || this.snapFrame)
+      this.snapFrame = false
+      this.env.update(this.pair)
+      this.fx.update(
+        this.pair,
+        this.cam,
+        dt * (frozen ? 0.295 : game.rate),
+        this.scaler.tier > 0,
+        game.players,
+        this.reduced,
+      )
+    }
+    this.lastGame = game
+    this.env.render(this.gl, this.cam)
+  }
+}

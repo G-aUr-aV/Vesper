@@ -1,0 +1,946 @@
+import { Vector3 as V, Euler, Quaternion as Q, Matrix4 } from 'three/webgpu'
+import type { Bone } from 'three/webgpu'
+import type { Actor } from './model.ts'
+import { isAttack, moves, legs, inFlight } from '../sim/moves.ts'
+import type { State, Strike } from '../sim/moves.ts'
+
+const { sin, cos, PI, max, min, abs, sqrt } = Math
+const D = PI / 180
+const v = (x = 0, y = 0, z = 0) => new V(x, y, z)
+const front = v(0, 0, 1),
+  back = v(0, 0, -1)
+const clamp = (x: number, a = 0, b = 1) => min(max(x, a), b)
+const ramp = (a: number, b: number, t: number) => {
+  const r = clamp((t - a) / (b - a))
+  return r * r * (3 - 2 * r)
+}
+const bell = (a: number, b: number, t: number) => sin(PI * clamp((t - a) / (b - a))) ** 2
+const xyz = (p: V) => new Q().setFromEuler(new Euler(p.x * D, p.y * D, p.z * D, 'YXZ'))
+
+function move(p: V, a: number, x: number, y: number, z: number) {
+  p.x += (x - p.x) * a
+  p.y += (y - p.y) * a
+  p.z += (z - p.z) * a
+}
+function add(p: V, a: number, x: number, y: number, z: number) {
+  p.x += x * a
+  p.y += y * a
+  p.z += z * a
+}
+// At contact the game holds the exact strike pose for hit stop. Sample the
+// windup up to that instant instead of repeating the opening frame then
+// skipping the last frame before a hit, especially noticeable at 120 Hz.
+export function poseTick(action: State, tick: number, old: State, before: number, alpha: number) {
+  const sample = old === action && tick >= before ? before + (tick - before) * alpha : tick
+  if (!isAttack(action)) return sample
+  const contact = moves[action].start
+  return tick < contact ? tick + alpha : max(contact, sample)
+}
+
+// Continuous control targets in model space. Longitudinal Z points at the rival.
+export type StagePose = {
+  action: State
+  tick: number
+  clock: number
+  forward: number
+  lateral: number
+  walk: number
+  gap?: number
+  height?: number
+  airTime?: number
+  dashForward?: number
+  dashSide?: number
+  jumpDrive?: number
+  defended?: boolean
+  guardLow?: boolean
+  damage?: number
+  lowHit?: boolean
+  variation?: number
+  turn?: number
+}
+export const standing = (clock = 0): StagePose => ({
+  action: 'ready',
+  tick: 0,
+  clock,
+  forward: 0,
+  lateral: 0,
+  walk: 0,
+})
+
+function shape() {
+  return {
+    hip: v(),
+    pel: v(),
+    chest: v(),
+    head: v(),
+    armL: v(),
+    armR: v(),
+    poleL: v(),
+    poleR: v(),
+    roll: v(),
+    reach: v(),
+    legL: v(),
+    legR: v(),
+    ankleL: v(),
+    ankleR: v(),
+    kneeL: v(),
+    kneeR: v(),
+  }
+}
+type Shape = ReturnType<typeof shape>
+const channels = Object.keys(shape()) as (keyof Shape)[]
+function copyShape(out: Shape, p: Shape, t = 1) {
+  for (const k of channels) out[k].lerp(p[k], t)
+}
+function stance(p: Shape, state: StagePose, kaia: boolean, strideMix: V, dt: number) {
+  const t = state.clock,
+    n = t * (kaia ? 10.9 : 8.33),
+    s = sin(n),
+    h = sin(n * 0.5),
+    r = cos(n)
+  // The two fighters breathe, shift weight and reset their guard on different beats.
+  if (kaia) {
+    p.hip.set(-0.012 + 0.019 * h, 0.837 + 0.024 * s, 0.006 + 0.024 * r)
+    p.pel.set(-2, -25 + 3 * h, 2 * s)
+    p.chest.set(12 + 1.5 * h, -36 + 4 * r, -5 + h * 2)
+    p.head.set(6 + 1.3 * s, -23 + 2 * s, -3 + 3 * r)
+    p.armL.set(0.055 + 0.023 * r, 1.315 + 0.038 * sin(n - 0.8), 0.394 + 0.038 * h)
+    p.armR.set(-0.161 + 0.014 * r, 1.246 + 0.028 * sin(n - 0.5), 0.216 + 0.017 * r)
+    p.legL.set(0.14, 0.098, 0.261)
+    p.legR.set(-0.164, 0.116 + 0.011 * r, -0.302)
+    p.ankleL.set(0, 11, -1)
+    p.ankleR.set(9 + 4 * r, -45, 1)
+  } else {
+    p.hip.set(0.013 * h, 0.844 + 0.027 * s, -0.072 + 0.036 * r)
+    p.pel.set(-1, -52 + 4 * r, -2 + 2 * h)
+    p.chest.set(3 + 2 * r, -56 + 5 * h, -4)
+    p.head.set(1, -28 + 2 * r, 4 + 2 * s)
+    p.armL.set(0.101 + 0.024 * r, 1.21 + 0.054 * sin(n - 1), 0.502 + 0.042 * h)
+    p.armR.set(-0.086 - 0.021 * h, 1.242 + 0.032 * sin(n - 0.55), 0.161 + 0.023 * r)
+    p.legL.set(0.122, 0.105 + 0.007 * s, 0.355)
+    p.legR.set(-0.141, 0.098, -0.353)
+    p.ankleL.set(4 + 3 * s, -6, 0)
+    p.ankleR.set(0, -66, 0)
+  }
+  p.kneeL.set(0.38, 0, 1)
+  p.kneeR.set(-0.94, 0, 0.52)
+  p.poleL.set(0.74, -1, -0.34)
+  p.poleR.set(-0.83, -1, -0.58)
+  p.roll.set(kaia ? -0.79 : -0.42, -0.55, 0)
+  // Bring the lead glove back to guard at close range. Its idle motion
+  // should never read as an attack or pass through the opponent's arm.
+  const close = 1 - ramp(0.84, 1.32, state.gap ?? 2)
+  add(p.armL, close, kaia ? 0.012 : -0.018, kaia ? 0.034 : 0.076, kaia ? -0.128 : -0.148)
+  p.reach.set(0.023, 0.009, 0)
+  if (state.action === 'step') {
+    strideMix.set(0, 0, 0)
+    return quickStep(p, state, kaia)
+  }
+  const speed = Math.hypot(state.forward, state.lateral)
+  // The stick accelerates almost instantly. Blend the direction and the
+  // length of the stride together so an initial diagonal or reversal cannot
+  // pull either foot across the body in the first frame.
+  const amount = state.action === 'ready' ? ramp(0.03, 1.24, speed) : 0
+  const norm = amount / max(0.75, Math.hypot(state.forward, state.lateral * 1.24))
+  const desired = v(state.forward * norm, amount, state.lateral * norm)
+  strideMix.add(desired.sub(strideMix).clampLength(0, dt * 16))
+  const weight = strideMix.y
+  if (weight > 0.0001) {
+    const a = state.walk * 2 * PI
+    const forward = strideMix.x / weight,
+      across = strideMix.z / weight
+    const stride = 0.247
+    // Staggered swing/stance cycles. The stance foot traces the ground backward.
+    for (const leg of [0, 1]) {
+      const phase = a + (leg ? PI : 0)
+      // The support phase is almost linear, cancelling root travel. The
+      // faster return travels above the ground with a small heel lift.
+      const march =
+        cos(phase) < 0 ? Math.asin(sin(phase)) * (2 / PI) * 0.955 + sin(phase) * 0.045 : sin(phase)
+      const up = Math.max(0, cos(phase)) ** 1.18
+      const b = leg ? p.legR : p.legL,
+        z = leg ? -0.207 : 0.224
+      move(
+        b,
+        weight,
+        (leg ? -0.172 : 0.172) + stride * march * across,
+        0.099 + up * (0.047 + 0.035 * speed),
+        z + stride * march * forward,
+      )
+      const sole = leg ? p.ankleR : p.ankleL
+      move(sole, weight, up * (14 - 16 * march) * forward + (leg ? 5 : 0), 14 * across + (leg ? -31 : 4), 0)
+    }
+    add(p.hip, weight, -0.031 * sin(a) + across * 0.034, -0.028 - 0.015 * cos(2 * a), 0.027 * forward)
+    add(p.chest, weight, 6 * forward, 8 * sin(a), -7 * across)
+    for (const [q, d] of [
+      [p.armL, 1],
+      [p.armR, -1],
+    ] as const)
+      add(q, weight, 0.024 * across, -0.036 - 0.019 * cos(2 * a), -0.048 * d * sin(a) + 0.032 * forward)
+  }
+}
+// One push, one reach and a trailing foot that catches up. A dash is only
+// 13 ticks of travel. Running through an arbitrary phase of the walk loop
+// here made a foot race backwards when the stick changed direction.
+function quickStep(p: Shape, state: StagePose, kaia: boolean) {
+  const t = clamp(state.tick / 13)
+  const drive = bell(-0.08, 1.08, t)
+  const speed = Math.hypot(state.forward, state.lateral) || 1
+  const forward = state.dashForward ?? state.forward / speed
+  const across = state.dashSide ?? state.lateral / speed
+  const push = ramp(0, 1, t)
+  const leadLeft = forward * 0.32 + across * 0.19 >= 0
+  const leading = leadLeft ? p.legL : p.legR
+  const trailing = leadLeft ? p.legR : p.legL
+  const liftOff = bell(-0.02, 0.58, t)
+  const recover = bell(0.48, 1.04, t)
+  add(leading, ramp(-0.024, 0.799, t) - push, across * 0.94, 0, forward * 0.961)
+  add(trailing, ramp(0.207, 1.018, t) - push, across * 0.96, 0, forward * 0.944)
+  leading.y += (kaia ? 0.081 : 0.111) * liftOff
+  trailing.y += (kaia ? 0.092 : 0.127) * recover
+  const front = leadLeft ? p.ankleL : p.ankleR
+  const back = leadLeft ? p.ankleR : p.ankleL
+  add(front, liftOff, -8 * forward, 10 * across, -3 * across)
+  add(back, bell(0.07, 0.93, t), 18 * forward, 12 * across, 2 * across)
+  // Kaia drives with a low shoulder, Elara steps through a higher sideways guard.
+  add(p.hip, drive, 0.052 * across, kaia ? -0.103 : -0.078, 0.064 * forward)
+  add(p.chest, drive, (kaia ? 13 : 8) * forward, 15 * across + forward * 4, -14 * across)
+  add(p.head, drive, 3 * forward, 2 * across, 3 * across)
+  const reset = bell(0.37, 1.11, t)
+  add(p.armL, drive, 0.051 * across, -0.113, 0.092 * forward)
+  add(p.armR, drive, 0.046 * across, -0.084, -0.084 * forward)
+  add(p.armL, reset, 0, 0.047, -0.064 * forward)
+  add(p.armR, reset, 0, 0.043, 0.072 * forward)
+}
+function protect(p: Shape, low: boolean) {
+  const drop = low ? 0.245 : 0.044
+  move(p.hip, 1, 0.01, 0.865 - drop, -0.032)
+  p.pel.set(2, -21, 0)
+  p.chest.set(17, -15, -1)
+  p.head.set(14, -12, 0)
+  p.armL.set(0.087, 1.454 - drop, 0.29)
+  p.armR.set(-0.096, 1.435 - drop, 0.278)
+  p.poleL.set(0.18, -1, 0.17)
+  p.poleR.set(-0.18, -1, 0.14)
+  p.legL.x = 0.247
+  p.legR.x = -0.228
+  p.kneeR.set(-0.67, 0, 0.77)
+}
+function impact(p: Shape, state: StagePose) {
+  const flinch = state.action === 'block'
+  if (flinch) protect(p, !!state.guardLow)
+  const t = state.tick,
+    shock = (0.48 + 0.52 * ramp(0, 4, t)) * (1 - ramp(5, state.damage || 19, t))
+  const sign = state.variation ? 1 : -1
+  if (flinch) {
+    add(p.hip, shock, 0, -0.046, -0.068)
+    add(p.chest, shock, -10, 8 * sign, 0)
+    for (const a of [p.armL, p.armR]) add(a, shock, 0.014 * sign, -0.052, -0.094)
+    return
+  }
+  if (state.lowHit) {
+    add(p.hip, shock, 0, -0.14, -0.076)
+    add(p.chest, shock, 19, -20 * sign, 8)
+    add(p.head, shock, 22, -20, -4)
+    add(p.legL, shock, -0.13, 0.155, -0.16)
+    add(p.armL, shock, 0.11, -0.32, -0.1)
+    add(p.armR, shock, -0.12, -0.23, 0.11)
+  } else {
+    add(p.hip, shock, 0, -0.052, -0.095)
+    move(p.chest, shock, -22, 28 * sign, -10 * sign)
+    move(p.head, shock, -30, 40 * sign, 10 * sign)
+    move(p.armL, shock, 0.34, 1.09, 0.17)
+    move(p.armR, shock, -0.31, 1.1, 0.013)
+  }
+}
+
+function punch(p: Shape, key: Strike, t: number, gap = 2, defended = false) {
+  const m = moves[key]
+  const a = t / m.start,
+    b = t - m.start
+  const cross = key === 'cross',
+    upper = key === 'upper',
+    body = key === 'body'
+  const hook = key === 'hook',
+    smash = key === 'smash',
+    jab = key === 'jab'
+  const lead = jab || hook || body,
+    side = lead ? 1 : -1
+  const coil = bell(-0.13, 0.91, a),
+    peak = ramp(0.3, 1.02, a) * (1 - ramp(0.7, m.end * 0.39, b))
+  const step = ramp(0.06, 0.82, a) * (1 - ramp(3, m.end * 0.57, b))
+  const follow = ramp(0.86, 1.19, a) * (1 - ramp(3, m.end * 0.54, b))
+  const fist = lead ? p.armL : p.armR,
+    other = lead ? p.armR : p.armL
+  const elbow = lead ? p.poleL : p.poleR
+  const power = smash ? 1.48 : 1
+  const crouch = body ? 0.185 : upper ? 0.175 : smash ? 0.122 : 0
+  const target = body ? 1.075 : upper ? 1.43 : smash ? 1.29 : 1.389
+  const twist = lead ? (hook ? -74 : -53) : smash ? 63 : 50
+  const room = clamp((smash ? 1.1 : 1) - gap + (defended ? 0.116 : 0), 0, 0.29)
+  const push = (smash ? 0.195 : jab ? 0.116 : 0.157) - room * 0.39
+  add(p.hip, coil, 0.024 * side, -0.04 - crouch * 0.7, -0.052 * power)
+  add(p.chest, coil, 10, -side * -23, side * 10)
+  add(p.head, coil, 5, side * 8, 4)
+  move(p.pel, step, -4, twist * 0.58, 4 * side)
+  move(p.hip, step, 0.01 * side, (upper ? 0.88 : 0.823) - (body ? 0.16 : 0), push)
+  move(p.chest, peak, upper ? 3 : body ? 24 : smash ? 21 : 15, twist, side * 6)
+  move(p.head, peak, body ? -5 : 6, side * -9, -4 * side)
+  add(p.chest, follow, 0, side * (hook ? -18 : -7), 0)
+  add(p.legL, step, 0.04, 0, 0.102)
+  add(p.legR, step, 0.04, lead ? 0.026 : 0.058, 0.064)
+  move(p.ankleR, step, lead ? 16 : 30, lead ? -43 : -8, 0)
+  move(p.kneeR, step, -0.41, 0, 0.82)
+  add(other, coil, 0, -crouch, 0.02)
+  move(other, peak, -side * 0.126, body ? 1.158 : 1.322, 0.272)
+  add(
+    fist,
+    coil,
+    side * (hook ? 0.213 : body ? 0.052 : 0.092),
+    -(crouch + (upper ? 0.145 : smash ? 0.18 : hook ? 0.04 : 0.062)),
+    -(body ? 0.064 : lead ? (hook ? 0.131 : 0.11) : 0.093),
+  )
+  const reach = max(0.537, gap - (defended ? 0.342 : upper ? 0.145 : 0.189))
+  move(fist, peak, (hook ? 0.03 : 0.013) * side, target, min(hook ? 0.83 : upper ? 0.807 : 0.99, reach))
+  if (hook || upper || smash) {
+    add(fist, peak * (1 - follow), side * (hook ? 0.23 : 0.06), upper ? -0.19 : 0, 0)
+    add(fist, follow, side * (hook ? -0.28 : -0.087), upper ? 0.246 : 0.043, upper ? -0.15 : 0)
+  }
+  move(elbow, step, side * (hook ? 1.3 : 0.79), hook ? -0.015 : upper ? -1.3 : -0.63, -0.66)
+  if (lead) {
+    p.roll.x += peak * ((hook ? 0.42 : 1.33) - p.roll.x)
+    p.reach.x += 0.049 * step
+  } else {
+    p.roll.y += peak * ((upper ? -0.17 : -1.29) - p.roll.y)
+    p.reach.y += 0.067 * step
+  }
+  if (smash) {
+    add(p.legL, coil, 0.042, 0.15, -0.13)
+    add(p.armL, coil, 0.11, -0.11, 0.047)
+    add(p.legR, peak, 0, 0.029, 0)
+  }
+  if (cross || smash) move(p.armL, peak, 0.143, 1.285, 0.157)
+}
+
+function kick(p: Shape, key: Strike, t: number, gap = 2, defended = false) {
+  const m = moves[key],
+    u = t / m.start,
+    b = t - m.start
+  const wheel = key === 'wheel',
+    round = key === 'round',
+    sweep = key === 'sweep',
+    lift = key === 'lift',
+    axe = key === 'axe',
+    knee = key === 'knee',
+    side = key === 'side'
+  const lead = key === 'push' || key === 'low' || side || axe || lift
+  const d = lead ? 1 : -1
+  const support = lead ? p.legR : p.legL,
+    leg = lead ? p.legL : p.legR
+  const shin = lead ? p.kneeL : p.kneeR,
+    foot = lead ? p.ankleL : p.ankleR
+  const pivotFoot = lead ? p.ankleR : p.ankleL,
+    pivotKnee = lead ? p.kneeR : p.kneeL
+  const near = lead ? p.armL : p.armR,
+    far = lead ? p.armR : p.armL
+  const a = ramp(0.03, 0.71, u) * (1 - ramp(5, m.end - m.start - 1, b))
+  const chamber = ramp(0.1, 0.64, u) * (1 - ramp(3, m.end * 0.492, b))
+  const swing = ramp(0.52, 1.005, u) * (1 - ramp(1.9, m.end * 0.298, b))
+  const trail = ramp(0.99, 1.25, u) * (1 - ramp(5, m.end * 0.43, b))
+  const high = wheel || round || axe || lift
+
+  const drop = sweep ? 0.17 : 0
+  const arc = high || sweep || key === 'low'
+  move(p.pel, a, side || high ? -15 : -7, lead ? -58 : 42, d * (high ? 28 : 10))
+  move(p.hip, a, -0.099 * d, 0.889 - drop + (high ? 0.03 : 0), lead ? -0.027 : 0.128)
+  add(p.hip, swing, 0.091 * d, 0.024, knee ? 0.244 : lead ? 0.193 : wheel ? 0.19 : 0.069)
+  if (knee) add(p.hip, a, 0.065, 0, 0.053)
+  move(p.chest, a, -14, lead ? -44 : 17, d * 9)
+  move(
+    p.chest,
+    swing,
+    axe ? -24 : high ? -27 : side ? -17 : sweep ? 9 : knee ? 4 : -18,
+    side ? -71 : round ? 24 : wheel ? 53 : lead ? -39 : 27,
+    d * (high ? 27 : side ? 29 : 16),
+  )
+  move(p.head, a, -2, -6, d * 5)
+  add(p.head, swing, 3, 0, 9 * d)
+  move(support, a, -0.158 * d, 0.115, lead ? -0.08 : knee ? 0.264 : 0.104)
+  move(pivotFoot, a, 9, lead ? -67 : 41, 0)
+  move(pivotFoot, swing, high ? 18 : 12, -d * (side || wheel ? 130 : high ? 101 : 66), 0)
+  move(pivotKnee, a, -d, 0, 0.55)
+  move(pivotKnee, swing, -d, 0, high ? -0.06 : 0.4)
+  // Heel folds under the hip during chamber, then follows an arc through contact.
+  move(leg, chamber, d * (arc ? 0.446 : 0.268), sweep ? 0.25 : high ? 0.732 : 0.592, 0.251)
+  move(shin, chamber, d * (axe ? 0.88 : 0.25), axe ? 1.36 : 0.34, axe ? 0.24 : 1)
+  move(foot, chamber, 46, d * -14, 0)
+  let y =
+    key === 'low'
+      ? 0.4
+      : round
+        ? 1.36
+        : wheel
+          ? 1.42
+          : side
+            ? 1.087
+            : axe
+              ? 1.49
+              : knee
+                ? 0.828
+                : sweep
+                  ? 0.205
+                  : 1.083
+  move(leg, swing, d * (arc ? 0.13 : 0.033), y, knee ? 0.535 : sweep ? 0.95 : 1.145)
+  move(shin, swing, arc ? 0.73 * d : 0.18 * d, 1, 0.13)
+  move(foot, swing, arc ? -18 : -4, -d * (side ? 51 : arc ? 36 : 12), d * (arc ? 78 : side ? 31 : 8))
+  if (lift) {
+    // The taekwondo rising heel arcs up from a low chamber.
+    add(p.hip, chamber, 0, -0.089, 0.044)
+    add(p.chest, chamber, 9, -14, 0)
+    move(leg, chamber, d * 0.14, 0.28, 0.384)
+    const rising = ramp(0.49, 1.14, u) * (1 - ramp(3, 15, b))
+    move(leg, rising, d * 0.038, 1.572, 1.149)
+    move(shin, rising, d * 0.32, 0.94, 0.59)
+    move(foot, rising, -22, -31, 22)
+  }
+  if (arc && !lift) add(leg, trail, -d * 0.72, axe ? -0.48 : round ? -0.084 : 0.026, -0.062)
+  if (axe) add(leg, bell(0.45, 1.25, u), 0.041, 0.23, 0)
+  // At boxing range a kicker sits back into the pivot. Meet a raised
+  // forearm with the shin and keep the heel just outside the target line.
+  if (!knee) {
+    const ideal = wheel ? 1.25 : round ? 1.2 : axe ? 1.105 : side ? 1.29 : 1.215
+    const space = clamp(ideal - gap + (defended ? 0.118 : 0), 0, 0.49)
+    add(p.hip, swing, 0, 0.03 * space, -space * 0.517)
+    add(support, swing, 0, 0, -space * 0.366)
+    leg.z -= swing * space * (side || key === 'push' ? 1.12 : wheel ? 0.963 : 1)
+    if (round || wheel) leg.y += swing * space * 0.134
+  }
+  if (knee) {
+    move(shin, swing, 0.05, 0.37, 1)
+    move(foot, swing, 72, 0, 0)
+  }
+  move(near, a, d * 0.331, 1.215 - drop, -0.028)
+  move(near, swing, d * 0.436, 1.095 - drop, -0.29)
+  move(far, a, -d * 0.164, 1.35 - drop, 0.263)
+  move(far, swing, -d * 0.43, 1.3 - drop, 0.299)
+  if (wheel) {
+    const leap = bell(0.38, 1.52, u)
+    add(p.hip, leap, 0, 0.147, 0)
+    add(support, leap, -0.09, 0.342, -0.2)
+    const gather = bell(0.13, 0.9, u)
+    move(p.armL, gather, 0.16, 1.23, 0.27)
+    move(p.armR, gather, -0.23, 1.084, 0.18)
+    add(p.chest, gather, 6, 32, 1)
+    add(p.head, gather, 0, 64, -7)
+  }
+}
+
+function airborne(p: Shape, state: StagePose, k: boolean) {
+  const { tick: t, action: key, gap = 1.3, airTime = t, height = 0, jumpDrive = 0 } = state
+  const load = ramp(0, 0.9, t + 0.57) * (1 - ramp(0, 4, airTime))
+  const lift = ramp(0, 8, airTime) * (1 - ramp(20, 32, airTime))
+  const heightFactor = ramp(0.02, 0.36, height)
+  const forward = clamp(jumpDrive / 3, -1, 1)
+  const gather = Math.max(lift, heightFactor)
+  // Compress on the last planted frame, then drive a knee and trail the other foot.
+  add(p.hip, load, 0, -0.115, 0.043)
+  add(p.chest, load, 11, 0, 0)
+  add(p.armL, load, 0.03, -0.091, -0.027)
+  add(p.armR, load, -0.03, -0.11, -0.097)
+  move(p.hip, gather, 0, 0.808, 0.046 * forward)
+  move(p.pel, gather, -6, k ? -28 : -52, -7)
+  move(p.chest, gather, 5 + 8 * forward, k ? -16 : -48, -7)
+  move(p.head, gather, 14, -8, 2)
+  move(p.legL, lift, 0.154, k ? 0.57 : 0.63, 0.239)
+  move(p.legR, lift, -0.168, 0.371, -0.37 - 0.093 * forward)
+  move(p.kneeL, lift, 0.196, 0.51, 1)
+  move(p.kneeR, lift, -0.437, -0.164, 0.813)
+  move(p.ankleL, lift, 33, 4, 3)
+  move(p.ankleR, lift, 56, -25, -4)
+  move(p.armL, lift, 0.224, 1.333, 0.36)
+  move(p.armR, lift, -0.27, 1.336, 0.163)
+  add(p.armL, bell(1, 17, airTime), 0, 0.103, -0.059)
+  add(p.armR, bell(5, 25, airTime), -0.075, 0.078, 0.033)
+  if (!isAttack(key)) return
+  const m = moves[key],
+    u = t / m.start,
+    recovery = 1 - ramp(m.active - 2, m.end - m.start - 1, t - m.start)
+  const coil = bell(-0.18, 0.82, u)
+  const a = ramp(0.08, 0.77, u) * recovery
+  const strike = ramp(0.41, 0.96, u) * recovery
+  const space = clamp(1.23 - gap + (state.defended ? 0.1 : 0), 0, 0.45)
+  // Strike targets are in fighter space. Compensate for rise and descent.
+  const drop = clamp(height, 0.03, 0.82)
+  if (key === 'hammer') {
+    move(p.armR, coil, -0.262, 1.66, 0.03)
+    move(p.poleR, coil, -0.78, 0.35, -0.56)
+    move(p.pel, a, 6, 23, -9)
+    move(p.hip, a, 0.017, 0.767, 0.144 - 0.16 * space)
+    move(p.chest, a, 32, 56, -9)
+    move(p.head, a, 22, 9, 7)
+    move(p.armL, a, 0.303, 1.075, 0.161)
+    move(p.armR, strike, -0.015, 1.36 - drop, 0.99 - space * 0.65)
+    move(p.poleR, a, -0.84, 0.55, -0.38)
+    p.reach.y += 0.066 * strike
+  } else if (key === 'meteor') {
+    move(p.pel, a, -17, 44, -13)
+    move(p.hip, a, 0.041, 0.786, 0.461 - space * 0.44)
+    move(p.chest, a, -8, 31, -8)
+    move(p.head, a, 19, -4, -8)
+    move(p.armL, a, 0.284, 1.391, 0.42)
+    move(p.armR, a, -0.31, 1.08, -0.097)
+    move(p.legR, strike, -0.026, 0.551 - 0.33 * drop, 0.595 - 0.31 * space)
+    move(p.kneeR, strike, 0.068, 0.154, 1)
+    move(p.ankleR, strike, 68, -15, 13)
+    move(p.legL, a, 0.188, 0.504, -0.272)
+    move(p.ankleL, a, 76, 12, 11)
+    move(p.kneeL, a, 0.551, 0.023, 1)
+  } else {
+    // Scissor the feet as the lead knee retracts. A late kick aims lower.
+    move(p.hip, a, 0.033, 0.814, 0.212 - space * 0.57)
+    move(p.pel, a, -6, 46, -36)
+    move(p.chest, a, -33, 38, -34)
+    move(p.head, a, 3, 3, -14)
+    move(p.legR, coil, -0.489, 0.558, 0.12)
+    move(p.legR, strike, -0.066, 1.39 - drop, 1.201 - space)
+    move(p.kneeR, a, -0.82, 1, 0.14)
+    move(p.ankleR, strike, -6, 36, -72)
+    move(p.legL, a, 0.252, 0.496, -0.485)
+    move(p.kneeL, a, 0.721, -0.239, 0.333)
+    move(p.ankleL, a, 39, 14, 22)
+    move(p.armR, a, -0.469, 1.214, -0.089)
+    move(p.armL, a, 0.437, 1.097, 0.422)
+  }
+}
+function touchedDown(p: Shape, state: StagePose) {
+  const compress = (0.7 + 0.3 * ramp(0, 1.4, state.tick)) * (1 - ramp(1, 6, state.tick))
+  add(p.hip, compress, 0, -0.126, 0.044)
+  add(p.chest, compress, 16, 4, 1)
+  add(p.armL, compress, 0.147, -0.157, -0.083)
+  add(p.armR, compress, -0.11, -0.192, -0.046)
+}
+function thrown(p: Shape, state: StagePose) {
+  const a =
+    ramp(-2, 6, state.tick) * (1 - 0.58 * ramp(0.37, 0.014, state.height ?? 0.45) * ramp(6, 14, state.tick))
+  const flip = state.variation ? 1 : -1
+  move(p.hip, a, 0, 0.714, -0.033)
+  move(p.pel, a, -36, 20 * flip, 11)
+  move(p.chest, a, -57, 16 * flip, 9)
+  move(p.head, a, -46, 18 * flip, 4)
+  move(p.legL, a, 0.216, 0.638, 0.698)
+  move(p.kneeL, a, 0.13, 0.92, 0.27)
+  move(p.legR, a, -0.228, 0.375, 0.536)
+  move(p.kneeR, a, -0.35, 0.66, 0.62)
+  move(p.armL, a, 0.542, 0.863, -0.355)
+  move(p.armR, a, -0.396, 1.195, -0.273)
+  move(p.ankleL, a, -33, 5, -4)
+  move(p.ankleR, a, -14, -21, -6)
+}
+function showcase(p: Shape, state: StagePose, k: boolean) {
+  const u = state.clock * 2.9,
+    h = sin(u) * 0.007,
+    l = cos(u * 0.55)
+  p.hip.set(-0.023, 0.912 + h, 0.032)
+  p.chest.set(3 + sin(u) * 0.9, k ? 24 : -30, (k ? -6 : 6) + l)
+  p.pel.set(1, k ? 20 : -19, k ? -5 : 3)
+  p.head.set(k ? 4 : 1, -6 + (state.turn ?? 0) + 2 * l, (k ? -6 : 4) + sin(u * 0.75) * 2)
+  p.legL.set(0.203, 0.099, 0.117)
+  p.legR.set(-0.162, 0.098, -0.17)
+  p.ankleR.set(0, -22, 0)
+  if (k) {
+    p.armR.set(-0.141, 1.361 + 0.009 * l, 0.228)
+    p.armL.set(0.246, 0.913 + h, 0.203)
+    p.poleR.set(-0.46, -1, -0.3)
+    p.poleL.set(0.34, -1, -0.6)
+    p.roll.y = -0.55
+  } else {
+    p.armL.set(0.143, 1.317 - h, 0.29)
+    p.armR.set(-0.206, 1.058 + h, 0.021)
+    p.poleL.set(0.4, -1, -0.1)
+    p.poleR.set(-0.36, -0.91, -0.81)
+    p.roll.x = 0.71
+  }
+}
+function ending(p: Shape, state: StagePose, k: boolean) {
+  const t = state.tick
+  if (state.action === 'fall') {
+    const u = ramp(0, 33, t),
+      fly = bell(0, 27, t),
+      recoil = bell(29, 47, t)
+    const land = ramp(13, 35, t)
+    move(p.hip, u, 0, 0.113, -0.22)
+    add(p.hip, fly, 0, 0.14, -0.1)
+    add(p.hip, recoil, 0, 0.028, 0)
+    move(p.pel, u, -83, -6, 1)
+    move(p.chest, ramp(0, 32, t), -93, 2, 1)
+    add(p.chest, recoil, 12, 0, 0)
+    move(p.head, ramp(0, 29, t), -88, 39, 0)
+    add(p.head, recoil, 14, 0, 0)
+    for (const d of [1, -1]) {
+      const v = d == 1 ? p.legL : p.legR
+      move(v, u, d * 0.184, 0.083, d === 1 ? 0.592 : 0.5)
+      add(v, fly, 0, d === 1 ? 0.32 : 0.19, 0.11)
+      move(d == 1 ? p.kneeL : p.kneeR, u, 0.35 * d, 1, 0)
+      move(d == 1 ? p.ankleL : p.ankleR, u, -69, 18 * d, d * 8)
+      move(d == 1 ? p.armL : p.armR, u, 0.534 * d, 0.066, -0.419 + d * 0.23)
+      move(d == 1 ? p.poleL : p.poleR, land, d, -1, -0.3)
+    }
+    return
+  }
+  const win = state.action === 'win'
+  const a = win ? ramp(3, 43, t) : 1 - ramp(33, 73, t)
+  const wave = sin(state.clock * 3)
+  move(p.hip, a, -0.034, 0.924 + 0.006 * wave, 0.01)
+  move(p.pel, a, 1, -24, 4)
+  move(p.chest, a, 1 + wave, -32, 1)
+  move(p.head, a, -2 + 3 * wave, -6 + (state.turn || 0), -4)
+  move(p.legL, a, 0.102, 0.098, 0.202)
+  move(p.legR, a, -0.171, 0.098, -0.164)
+  move(p.ankleR, a, 0, -40, 0)
+  move(p.armL, a, 0.268, 0.941, 0.198)
+  move(p.armR, a, -0.251, 0.946, -0.031)
+  if (k) {
+    const raise = win ? ramp(46, 81, t) : bell(0, 50, t)
+    move(p.armR, raise, win ? -0.22 : 0.015, win ? 1.855 : 1.434, win ? 0.01 : 0.178)
+    move(p.head, raise, win ? -3 : 12, win ? -3 + (state.turn || 0) : -4, 4)
+  } else {
+    move(p.armL, a, 0.07, 1.27, 0.32)
+    move(p.poleL, a, 0.35, -1, 0.22)
+    move(p.armR, a, -0.188, 1.124, 0.084)
+    add(p.head, a, 3, 0, 9)
+    if (win) {
+      const flourish = ramp(19, 58, t)
+      const bow = bell(21, 90, t)
+      add(p.head, bow, 23, -3, 0)
+      move(p.armL, flourish, 0.042, 1.241 + 0.008 * wave, 0.315)
+      move(p.armR, flourish, -0.032, 1.248, 0.313)
+      p.poleR.set(-0.625, -1, -0.05)
+    }
+  }
+}
+
+// Aim a segment's rest axis at its target while retaining a meaningful bend plane.
+function basis(dir: V, pole: V) {
+  const z = new V().crossVectors(dir, pole).normalize()
+  if (z.lengthSq() < 0.001) z.set(1, 0, 0)
+  return new Q().setFromRotationMatrix(new Matrix4().makeBasis(dir, new V().crossVectors(z, dir), z))
+}
+function aim(bone: Bone, point: V, pole: V, bind: Q) {
+  const dir = point.clone().sub(bone.getWorldPosition(new V())).normalize()
+  bone.quaternion.copy(
+    bone.parent!.getWorldQuaternion(new Q()).invert().multiply(basis(dir, pole)).multiply(bind),
+  )
+}
+function absolute(bone: Bone, rot: Q) {
+  bone.quaternion.copy(bone.parent!.getWorldQuaternion(new Q()).invert().multiply(rot))
+}
+class Chain {
+  top: Bone
+  mid: Bone
+  end: Bone
+  a: number
+  b: number
+  baseA: Q
+  baseB: Q
+  lastAxis = new V()
+  lastDir = new V()
+  leg: boolean
+  constructor(actor: Actor, side: string, leg: boolean) {
+    const bones = actor.bones
+    this.leg = leg
+    this.top = bones[side + (leg ? 'UpperLeg' : 'UpperArm')]
+    this.mid = bones[side + (leg ? 'LowerLeg' : 'LowerArm')]
+    this.end = bones[side + (leg ? 'Foot' : 'Hand')]
+    this.a = this.mid.position.length()
+    this.b = this.end.position.length()
+    const pole = leg ? front : back
+    this.baseA = basis(this.mid.position.clone().normalize(), pole).invert()
+    this.baseB = basis(this.end.position.clone().normalize(), pole).invert()
+  }
+  solve(goal: V, pole: V, dt: number, reset: boolean) {
+    const root = this.top.getWorldPosition(new V())
+    const dir = goal.clone().sub(root)
+    const span = this.a + this.b
+    const soft = goal.y > 0.26 ? 0.045 : 0.005
+    const d = max(abs(this.a - this.b) + (this.leg ? 0.018 : 0.09), dir.length())
+    // Soften the last few centimetres of extension. The raw cosine-law
+    // solution otherwise straightens a knee abruptly as it reaches full length.
+    const distance = d > span - soft ? span - max(0.00048, soft * Math.exp((span - soft - d) / soft)) : d
+    dir.normalize()
+    // Retain the previous bend plane through singularities. A pole near the
+    // limb axis must not suddenly swap the elbow or knee to the other side.
+    // Grounded feet remain locked. Limit the free swing in radians / second.
+    const along = this.lastDir
+    if (!reset && (!this.leg || goal.y > 0.21)) {
+      const arc = along.angleTo(dir),
+        allowed = dt * (this.leg ? 36 : 28)
+      if (arc > allowed) {
+        const rot = new Q().setFromUnitVectors(along, dir)
+        dir
+          .copy(along)
+          .applyQuaternion(new Q().slerp(rot, allowed / arc))
+          .normalize()
+      }
+    }
+    const axis = pole.clone().addScaledVector(dir, -pole.dot(dir))
+    const plane = this.lastAxis.clone().addScaledVector(dir, -this.lastAxis.dot(dir))
+    if (!reset && plane.lengthSq() > 0.0001) {
+      plane.normalize()
+      if (axis.lengthSq() < 1e-6) axis.copy(plane)
+      else {
+        axis.normalize()
+        const turn = Math.atan2(dir.dot(plane.clone().cross(axis)), plane.dot(axis))
+        const bound = (this.leg ? 30 : 24) * dt
+        axis.copy(plane).applyAxisAngle(dir, clamp(turn, -bound, bound))
+      }
+    } else if (axis.lengthSq() < 1e-6) {
+      axis.crossVectors(dir, abs(dir.x) < 0.94 ? v(1, 0, 0) : v(0, 0, 1))
+    }
+    axis.normalize()
+    this.lastAxis.copy(axis)
+    this.lastDir.copy(dir)
+    const axial = (distance * distance + this.a * this.a - this.b * this.b) / (2 * distance)
+    const offset = sqrt(max(0, this.a * this.a - axial * axial))
+    const joint = root.clone().addScaledVector(dir, axial).addScaledVector(axis, offset)
+    const end = root.addScaledVector(dir, distance)
+    aim(this.top, joint, axis, this.baseA)
+    aim(this.mid, end, axis, this.baseB)
+  }
+}
+export class Animator {
+  actor: Actor
+  p = shape()
+  raw = shape()
+  source = shape()
+  lastState = ''
+  lastTick = 0
+  blend = 0
+  blendDuration = 0
+  first = true
+  legs: Chain[]
+  arms: Chain[]
+  shoulder: V[]
+  tipSpeed = 0
+  tip = 0
+  lastY = 0
+  spin = 0
+  facing = new Q()
+  strideMix = new V()
+  soles = [0, 1].map(() => ({ fixed: false, world: v(), offset: v() }))
+  constructor(actor: Actor) {
+    this.actor = actor
+    this.legs = ['L', 'R'].map((side) => new Chain(actor, side, true))
+    this.arms = ['L', 'R'].map((side) => new Chain(actor, side, false))
+    this.shoulder = this.arms.map((a) => a.top.position.clone())
+  }
+  reset() {
+    this.first = true
+  }
+  plantFeet(state: StagePose, dt: number, reset: boolean) {
+    const {
+      p,
+      actor: { figure },
+    } = this
+    const walking = state.action === 'ready' && Math.hypot(state.forward, state.lateral) > 0.55
+    for (const [i, hold] of this.soles.entries()) {
+      if (reset || state.action !== 'ready') {
+        hold.fixed = false
+        hold.offset.set(0, 0, 0)
+        continue
+      }
+      const foot = i ? p.legR : p.legL
+      // Compensate for turning around the opponent. Anchor the ball of
+      // the planted foot in the arena rather than the ankle in model space.
+      const loaded = walking && cos(2 * PI * state.walk + i * PI) < 0
+      if (loaded) {
+        const ankle = i ? p.ankleR : p.ankleL
+        const ball = v(0, -0.094, 0.16).applyQuaternion(xyz(ankle)).add(foot)
+        if (!hold.fixed) {
+          figure.localToWorld(hold.world.copy(ball).add(hold.offset))
+          hold.fixed = true
+        }
+        const offset = figure.worldToLocal(hold.world.clone()).sub(ball)
+        offset.y = 0
+        // Release progressively during a direction reversal or a ring stop.
+        hold.offset.add(
+          offset
+            .clampLength(0, 0.145)
+            .sub(hold.offset)
+            .clampLength(0, dt * 1.12),
+        )
+      } else {
+        hold.fixed = false
+        hold.offset.multiplyScalar(Math.exp(-24 * dt))
+      }
+      foot.add(hold.offset)
+    }
+  }
+  apply(state: StagePose, dt: number, instant = false) {
+    const { actor, p, raw } = this
+    const k = actor.id === 'kaia',
+      { action, clock, tick } = state
+    const stateKey = action === 'guard' && state.guardLow ? 'duck' : action
+    if (
+      this.lastState !== stateKey ||
+      (tick < this.lastTick - 0.5 &&
+        (isAttack(action) || action === 'tumble' || action === 'hurt' || action === 'block'))
+    ) {
+      copyShape(this.source, p)
+      const interrupted = isAttack(this.lastState as State) || this.lastState === 'tumble'
+      this.blendDuration =
+        action === 'hurt' || action === 'block'
+          ? interrupted
+            ? 0.089
+            : 0.049
+          : action === 'tumble'
+            ? 0.089
+            : action === 'jump'
+              ? interrupted
+                ? 0.092
+                : 0.049
+              : action === 'landing'
+                ? 0.074
+                : action === 'ready'
+                  ? 0.09
+                  : action === 'guard'
+                    ? 0.09
+                    : action === 'step'
+                      ? 0.055
+                      : isAttack(action)
+                        ? interrupted
+                          ? 0.089
+                          : 0.069
+                        : 0.092
+      // Plant an extended kicking leg before transferring weight to the
+      // opposite foot. Keep the short blend on punches and normal footwork.
+      if (
+        interrupted &&
+        max(p.legL.y, p.legR.y) > 0.69 &&
+        (isAttack(action) || action === 'jump' || action === 'step')
+      ) {
+        this.blendDuration =
+          action === 'jump' ? 0.117 : isAttack(action) ? min(0.135, (moves[action].start - 1) / 60) : 0.118
+      }
+      this.blend = this.blendDuration
+      this.lastState = stateKey
+    }
+    this.lastTick = tick
+    stance(raw, state, k, this.strideMix, this.first || instant ? 1 : dt)
+    if (action === 'jump' || inFlight(action)) airborne(raw, state, k)
+    else if (action === 'landing') touchedDown(raw, state)
+    else if (action === 'tumble') thrown(raw, state)
+    else if (isAttack(action)) {
+      if ((legs as readonly string[]).includes(action)) kick(raw, action, tick, state.gap, state.defended)
+      else punch(raw, action, tick, state.gap, state.defended)
+    } else if (action === 'show') showcase(raw, state, k)
+    else if (action === 'guard') protect(raw, !!state.guardLow)
+    else if (action === 'hurt' || action === 'block') impact(raw, state)
+    else if (action === 'fall' || action === 'win' || action === 'intro') ending(raw, state, k)
+    copyShape(p, raw)
+    if (this.first || instant) this.blend = 0
+    if (this.blend > 0) {
+      this.blend = max(0, this.blend - dt)
+      copyShape(p, this.source, ramp(0, this.blendDuration, this.blend))
+    }
+    this.plantFeet(state, dt, instant || this.first)
+    // The toe is further from the ankle than the heel. Correct its
+    // contact height before IK, including when pivoting on a raised heel.
+    if (action !== 'fall') {
+      let lower = 0
+      for (const j of [0, 1]) {
+        const ankle = j ? p.ankleR : p.ankleL,
+          foot = j ? p.legR : p.legL
+        const z = ankle.x >= 0 ? 0.203 : -0.048
+        const ground = -v(ankle.z >= 0 ? -0.043 : 0.043, -0.094, z).applyQuaternion(xyz(ankle)).y
+        foot.y = max(foot.y, ground + 0.002)
+        if (foot.y > 0.21) continue
+        const joint = this.legs[j].top.position.clone().applyQuaternion(xyz(p.pel)).add(p.hip)
+        const span = this.legs[j].a + this.legs[j].b - 0.004
+        const projected = (joint.x - foot.x) ** 2 + (joint.z - foot.z) ** 2
+        const dz = joint.y - foot.y - sqrt(max(0, span * span - projected))
+        lower = max(lower, min(0.063, dz) * ramp(0.21, 0.135, foot.y))
+      }
+      p.hip.y -= lower
+    }
+    // Solve in the fighter's coordinate system. Restore the world root after both sides solve.
+    const { figure, bones: b } = actor
+    const position = figure.position.clone(),
+      yaw = figure.quaternion.clone(),
+      sc = figure.scale.clone()
+    figure.position.set(0, 0, 0)
+    figure.quaternion.identity()
+    figure.scale.setScalar(1)
+    b.Hips.position.copy(p.hip)
+    b.Hips.quaternion.copy(xyz(p.pel))
+    const relative = xyz(p.pel).invert().multiply(xyz(p.chest))
+    b.Spine.quaternion.identity().slerp(relative, 0.26)
+    b.Chest.quaternion.identity().slerp(relative, 0.38)
+    b.UpperChest.quaternion.identity().slerp(relative, 0.36)
+    b.Neck.quaternion.identity().slerp(xyz(p.chest).invert().multiply(xyz(p.head)), 0.36)
+    absolute(b.Head, xyz(p.head))
+    for (const i of [0, 1]) {
+      const a = this.arms[i],
+        l = this.legs[i]
+      const reach = i ? p.reach.y : p.reach.x
+      a.top.position.copy(this.shoulder[i]).addScaledVector(front, reach)
+      a.solve(i ? p.armR : p.armL, i ? p.poleR : p.poleL, dt, instant || this.first)
+      a.mid.quaternion.multiply(
+        new Q().setFromAxisAngle(a.end.position.clone().normalize(), i ? -p.roll.y : p.roll.x),
+      )
+      l.solve(i ? p.legR : p.legL, i ? p.kneeR : p.kneeL, dt, instant || this.first)
+      absolute(l.end, xyz(i ? p.ankleR : p.ankleL))
+    }
+    const y = p.hip.y + (state.height ?? 0) * 0.81
+    if (this.first || instant) {
+      this.lastY = y
+      this.tip = 0
+      this.tipSpeed = 0
+    }
+    this.tipSpeed += clamp((y - this.lastY) * 9, -0.26, 0.26) - this.tip * 94 * dt
+    this.tipSpeed *= Math.exp(-6 * dt)
+    this.tip = clamp(this.tip + this.tipSpeed * dt, -0.52, 0.5)
+    this.lastY = y
+    const falling = action === 'fall' ? ramp(7, 34, tick) : 0
+    const swing = sin(clock * 4)
+    for (const i of [0, 1, 2, 3, 4]) {
+      const h = clock * 4.7 - i * 0.71
+      b['Tail' + i].rotation.set(
+        0.038 * sin(h) + this.tip * 0.77 + state.forward * 0.035 - 0.32 * falling,
+        0.075 * cos(h) + 0.016 * state.lateral,
+        0.056 * sin(h * 0.92),
+      )
+    }
+    for (const d of [1, -1]) {
+      const side = d === 1 ? 'L' : 'R'
+      b[side + 'Lock'].rotation.set(
+        0.038 * sin(clock * 3.7) + this.tip,
+        0.024 * swing,
+        0.018 * d * cos(clock * 6),
+      )
+      b[side + 'Tassel'].rotation.set(
+        0.093 + state.forward * 0.14 + 0.062 * sin(clock * 4 + d) + this.tip - 0.47 * falling,
+        0,
+        d * (0.042 + 0.08 * swing),
+      )
+      b[side + 'Tip'].rotation.set(
+        0.085 * sin(clock * 4 - 2) + this.tip * 1.25,
+        0.18 * sin(clock * 3 + d),
+        d * 0.11,
+      )
+    }
+    figure.position.copy(position)
+    // If a sidestep beat a locked punch, let the feet turn back into guard
+    // over several pictures. Strike and hit timing stay on the fight clock.
+    if (this.first || instant) this.facing.copy(yaw)
+    else this.facing.rotateTowards(yaw, dt * (isAttack(action) ? 18 : 11))
+    figure.quaternion.copy(this.facing)
+    figure.scale.copy(sc)
+    // Root-space spin keeps the hip, head, legs and accessories coherent.
+    const turn = action === 'wheel' ? 2 * PI * ramp(2.2, moves.wheel.start - 0.25, tick) : 0
+    if (action === 'wheel' || instant || this.first) this.spin = turn
+    else this.spin = Math.atan2(sin(this.spin), cos(this.spin)) * Math.exp(-26 * dt)
+    figure.rotateY(this.spin * sc.x)
+    this.first = false
+    figure.updateMatrixWorld(true)
+  }
+}
