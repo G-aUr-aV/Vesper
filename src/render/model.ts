@@ -1,3 +1,4 @@
+import type { Look } from '../progress'
 import { art } from '../assets'
 import * as T from 'three/webgpu'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -39,10 +40,72 @@ export async function loadRole(id: Who) {
   body.renderOrder = -2
   figure.name = id
   figure.renderOrder = -2
+  const pattern = body.userData.outfit as { base: number; coat: number; color: number[][] }
+  const cuts = new Map<number, T.BufferAttribute>()
+  let selection = 0,
+    dye = 0,
+    level = 1
   const detail = (value: number) => {
-    const index = indices[value]
+    level = value
+    const key = selection * 3 + level
+    let index = cuts.get(key)
+    if (!index) {
+      const all = indices[level]
+      if (selection === 3) index = all
+      else {
+        const list = all.array
+        const chosen: number[] = []
+        for (let j = 0; j < list.length; j += 3) {
+          const vertex = list[j]
+          if (vertex < pattern.base || (vertex < pattern.coat ? selection & 1 : selection & 2))
+            chosen.push(vertex, list[j + 1], list[j + 2])
+        }
+        index = new T.Uint16BufferAttribute(chosen, 1)
+      }
+      cuts.set(key, index)
+    }
     if (geo.index !== index) geo.setIndex(index)
   }
-  return { id, figure, bones, body, material, detail }
+  const outfit = (look: Look) => {
+    selection = (look.coat ? 1 : 0) + (look.charm ? 2 : 0)
+    detail(level)
+    if (dye === look.dye) return
+    dye = look.dye
+    const paint = geo.getAttribute('color') as T.BufferAttribute
+    const bytes = paint.array as Uint8Array
+    // Dye only cloth and enamel. Leave the face, eyes, hair and skin alone.
+    // Painting happens on selection, never in the render loop.
+    const accent = [
+      [1, 1, 1],
+      [0.15, 1, 0.79],
+      [0.843, 0.394, 1],
+      [1, 0.718, 0.139],
+    ][dye]
+    const base = [
+      [1, 1, 1],
+      [0.51, 1.18, 1.09],
+      [1.31, 0.72, 1.25],
+      [1.33, 1.01, 0.73],
+    ][dye]
+    for (const [a, b] of pattern.color)
+      for (let j = a * 4; j < b * 4; j += 4) {
+        const r = ink[j],
+          g = ink[j + 1],
+          b = ink[j + 2]
+        const high = Math.max(r, g, b),
+          low = Math.min(r, g, b)
+        for (let channel = 0; channel < 3; channel++) {
+          const sample = ink[j + channel]
+          const dyed =
+            high - low > high * 0.42 && high > 62
+              ? low * 0.68 + (high - low * 0.68) * accent[channel]
+              : sample * (1 + (base[channel] - 1) * (1 - high / 339))
+          bytes[j + channel] = dye ? Math.min(255, Math.round(dyed)) : sample
+        }
+      }
+    paint.needsUpdate = true
+  }
+  detail(1)
+  return { id, figure, bones, body, material, detail, outfit }
 }
 export type Actor = Awaited<ReturnType<typeof loadRole>>

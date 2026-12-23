@@ -1,0 +1,90 @@
+# Online play
+
+## Play a friend
+
+On the server build, open **Online → Create private room**. Tap the six-character
+code to copy it. On a second device, open the same Site, enter that code in
+**Online** and press **Join**. The host uses the selected fighter and stage.
+The guest plays the other fighter. A room code cannot grant access to a
+private Site. An owner-only playtest works with two devices signed into the
+owner's account. Two ordinary tabs usually share a player ID.
+
+The default **Relay** keeps the players' network addresses private from each
+other. Both players can switch to **Direct** before pairing to reduce delay.
+Direct uses browser WebRTC data channels and Cloudflare STUN. It may reveal
+your IP address to your opponent. Vesper requests neither microphone nor camera.
+A failed direct negotiation or a closed channel falls back to the same room
+over HTTPS. The transport preference lasts for this tab.
+
+Private rooms are unrated. **Find ranked match** pairs waiting players by
+rating proximity, with older searches winning ties. Brand-new players start
+at 1,200. The standings show the top ten after at least one ranked match.
+Conceding a live match gives the other seat the win. Leaving before both
+players are ready cancels the pairing. A stale connection with no resolution
+can close unrated. The leave dialog keeps the match running.
+
+## Storage and trust
+
+- Each browser generates a random ID for this Site. It stays in local storage
+  or, when blocked, in memory for the page lifetime. Clearing the ID starts a
+  new ranked profile. The server stores a hash, generated handle, rating, win
+  count, game count and join time in `fighters`. There is no account recovery.
+- `bouts` contains room membership, stage, fighter, costumes, connection
+  information, the latest relay packets and each player's submitted match
+  inputs. Finalizing a match clears the signals, packets and input tapes.
+  Expired rooms become inaccessible and are removed in batches on subsequent
+  lobby activity. The game does not run scheduled cleanup.
+- A browser sends its own controls. The server simulates the submitted pair
+  of input histories with the same rules and ignores client winner claims.
+  The result and both rating changes share one transaction. Ratings are
+  experimental. Replay validation cannot establish a person's identity,
+  eliminate automation, or prevent players from coordinating.
+- Offline progression, medals and settings stay in local browser storage.
+  No appearance affects reach, damage or health.
+
+## How a match runs
+
+Combat runs in 60 Hz ticks. The two clients send quantized directions, buttons
+and acknowledgments in overlapping packets. Direct play adds two local input
+ticks and keeps twelve rollback ticks. A game that starts on Relay uses five
+and twenty-two respectively. A short prediction can repeat movement or a held
+guard. A new attack always requires a real input. Late packets restore and
+replay the affected frames. Audio and hit effects wait for confirmation.
+When the prediction window fills, the simulation waits for the opponent.
+Actual responsiveness depends on both devices and their network path.
+
+## Build and verify
+
+`npm run dev` serves Vite and an in-memory SQLite implementation of the lobby
+on loopback. Two isolated browser contexts can play each other. Restarting the
+development server discards the local rankings. `npm run preview` serves only
+the static client. The offline HTML works on its own.
+
+`npm run package` produces `release/Vesper-Worker.zip`. Extract it into a fresh
+directory. It contains an ESM fetch handler in `worker/index.js`, all browser
+assets inside that module, and ordered SQL migrations under `drizzle/`. The
+server expects a D1 binding named `DB`. Serve the shell and `/api/arena` at
+the same origin. Only POST is accepted at the lobby. Apply the supplied
+migration before serving traffic. Never edit a migration that has been applied.
+
+For ChatGPT Sites, use an owner-private Worker project. Keep that project's own
+identity in its hosting manifest and add `"d1": "DB"`. Omit the static directory.
+Use the Worker ESM starter, copy the bundled entry into `worker/index.js` and
+keep the migrations in `drizzle/` at the checkout root. Build and validate,
+then package the server output, hosting manifest and ordered migrations with
+the Sites tools. The portable source and release archives contain no private
+project identity or repository credentials.
+
+`npm run check:worker` compares the packaged response for every Vite file and
+verifies ranked scoring against SQLite. `npm run check:online` plays private,
+ranked and direct-to-relay games in two Chromium profiles on loopback.
+If Miniflare 4 is available locally, `node tools/worker-test.mjs workerd browser`
+also serves the exact Worker bytes with a disposable D1 database and plays a
+real private match in two browser contexts. Set `MINIFLARE_PATH` to a local
+Miniflare package directory when installed outside the project.
+
+For a cross-engine match with Playwright WebKit installed, use
+`node tools/worker-test.mjs workerd browser webkit`. The host plays with a
+keyboard in Chromium. The guest joins and kicks on a touch viewport in WebKit.
+This check runs the packaged game on loopback with a disposable database. It
+does not contact the private Site or change live standings.

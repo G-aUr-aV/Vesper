@@ -25,10 +25,12 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: node tools/soak.mjs
-      - name: Verify the offline game and static bundle
+      - name: Verify the offline game and both server bundles
         run: |
           npm run package
           git diff --exit-code -- release/Vesper.html
+          npm run check:worker
+          unzip -tq release/Vesper-Worker.zip
           unzip -tq release/Vesper-Sites.zip
           unzip -tq release/Vesper-Source.zip
       - name: Play offline and test both touch layouts

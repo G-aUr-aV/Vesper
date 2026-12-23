@@ -1,8 +1,12 @@
 import { art } from './assets'
 import { moves, legs } from './sim/moves'
-import type { Cue } from './sim/fight'
+import type { Cue, Fight } from './sim/fight'
 
 const bank = [
+  'kaia-intro',
+  'elara-intro',
+  'round1',
+  'fight',
   'knuckle',
   'boot',
   'parry',
@@ -12,6 +16,24 @@ const bank = [
   'bell',
   'land',
   'swerve',
+  'shatter',
+  'chime',
+  'slam',
+  'surge',
+  'kaia-attack',
+  'kaia-hurt',
+  'kaia-ult',
+  'kaia-win',
+  'elara-attack',
+  'elara-hurt',
+  'elara-ult',
+  'elara-win',
+  'round2',
+  'finalround',
+  'perfect',
+  'knockout',
+  'victory',
+  'defeat',
   'midnight',
 ] as const
 type Clip = (typeof bank)[number]
@@ -23,6 +45,12 @@ export class AudioDesk {
   running = false
   enabled = true
   music = true
+  voices = true
+  speaking?: AudioBufferSourceNode
+  request?: { name: Clip; expires: number; volume: number }
+  lastCry = -1000
+  localSide = 0
+  network = false
   state: 'menu' | 'match' | 'pause' = 'menu'
   blocked = false
   unlock() {
@@ -58,6 +86,8 @@ export class AudioDesk {
       const bytes = await (await fetch(art(name + '.mp3'))).arrayBuffer()
       const buf = await ctx.decodeAudioData(bytes)
       this.assets[name] = buf
+      if (this.request?.name === name && performance.now() < this.request.expires)
+        this.voice(name, this.request.volume)
       if (name === 'midnight') {
         const player = ctx.createBufferSource()
         player.buffer = buf
@@ -79,6 +109,7 @@ export class AudioDesk {
     this.score!.gain.setTargetAtTime(this.music ? gain : 0, t, 0.11)
   }
   set(state: AudioDesk['state']) {
+    if (state !== 'match') this.silence()
     this.state = state
     this.volume()
   }
@@ -99,6 +130,21 @@ export class AudioDesk {
       f.connect(this.bus!)
     } else g.connect(this.bus!)
     s.start(ctx.currentTime + delay)
+    return s
+  }
+  silence() {
+    this.speaking?.stop()
+    this.speaking = undefined
+    this.request = undefined
+  }
+  voice(name: Clip, volume = 1) {
+    this.silence()
+    if (!this.voices || !this.enabled) return
+    if (!this.assets[name] && this.ctx) {
+      this.request = { name, expires: performance.now() + 460, volume }
+      return
+    }
+    this.speaking = this.sample(name, volume)
   }
   beep(f = 573, hz = 992, vol = 0.109, delay = 0) {
     const ctx = this.ctx
@@ -121,16 +167,44 @@ export class AudioDesk {
     this.beep(353, 713, 0.11)
     this.beep(540, 1080, 0.088, 0.042)
   }
-  play(c: Cue) {
+  play(c: Cue, g: Fight) {
+    const fighter = g.players[c.side],
+      other = g.players[1 - c.side]
     const m = c.move ? moves[c.move] : null
     const kick = c.move && (legs as readonly string[]).includes(c.move)
     const pan = c.side === 0 ? -0.198 : 0.198
     const pitch = (c.side === 0 ? 1 : 0.963) * (0.956 + Math.random() * 0.094)
     switch (c.event) {
+      case 'entrance':
+        this.voice(fighter.id === 'kaia' ? 'kaia-intro' : 'elara-intro', 0.93)
+        break
+      case 'announce':
+        this.voice(g.round === 1 ? 'round1' : g.round === 2 ? 'round2' : 'finalround')
+        break
+      case 'salute':
+        if (g.matchOver) this.voice(fighter.id === 'kaia' ? 'kaia-win' : 'elara-win', 0.91)
+        break
+      case 'tech':
+      case 'perfect':
+      case 'parry':
+        this.sample('chime', 0.84, c.event === 'parry' ? 0.86 : 1, pan)
+        break
+      case 'shatter':
+        this.sample('shatter', 0.95, 1, pan)
+        break
+      case 'grab':
+        this.sample('knuckle', 0.42, 0.73, pan)
+        break
+      case 'ultimate':
+        this.sample('surge', 0.74)
+        this.voice(fighter.id === 'kaia' ? 'kaia-ult' : 'elara-ult', 1.04)
+        break
       case 'bell':
+        this.lastCry = -1000
         this.sample('bell', 0.6, 1.16)
         break
       case 'fight':
+        this.voice('fight')
         this.sample('burst', 0.52, 1.12)
         break
       case 'jump':
@@ -141,6 +215,10 @@ export class AudioDesk {
         this.sample('step', 0.53, 0.81 * pitch, pan)
         this.sample('boot', 0.182, 0.658, pan)
         break
+      case 'roll':
+        this.sample('swerve', 0.5, 0.78, pan)
+        this.sample('land', 0.42, 1.3, pan, 0.18)
+        break
       case 'dash':
         this.sample('swerve', 0.264, 1.1, pan)
         break
@@ -148,6 +226,17 @@ export class AudioDesk {
         this.sample('step', 0.186, pitch * 1.13, pan)
         break
       case 'strike':
+        if (
+          this.voices &&
+          m &&
+          m.power >= 90 &&
+          !g.sequence &&
+          !fighter.armed &&
+          g.beat - this.lastCry > 42
+        ) {
+          this.sample(fighter.id === 'kaia' ? 'kaia-attack' : 'elara-attack', 0.47, pitch, pan)
+          this.lastCry = g.beat
+        }
         if (m?.special) {
           this.sample('swerve', 0.636, 0.66, pan)
           this.beep(92, 821, 0.153)
@@ -160,6 +249,11 @@ export class AudioDesk {
         this.sample('swerve', 0.255, 1.15, pan)
         break
       case 'hit':
+        if (c.move === 'clinch') this.sample('slam', 1, 1, -pan)
+        if (this.voices && !g.sequence && c.amount && c.amount > 71 && g.beat - this.lastCry > 23) {
+          this.sample(other.id === 'kaia' ? 'kaia-hurt' : 'elara-hurt', 0.48, pitch, -pan)
+          this.lastCry = g.beat
+        }
         this.sample(
           kick ? 'boot' : 'knuckle',
           m?.special ? 1 : 0.84,
@@ -172,6 +266,7 @@ export class AudioDesk {
         this.sample('parry', 0.71, pitch, pan)
         break
       case 'ko':
+        this.voice(fighter.health === 1000 ? 'perfect' : 'knockout')
         this.sample('burst', 0.98, 0.69)
         this.sample('bell', 0.269, 0.592, 0, 0.1)
         break
@@ -186,6 +281,9 @@ export class AudioDesk {
         this.sample('bell', 0.523, 0.846)
         break
       case 'victory':
+        this.voice(
+          c.side === this.localSide || (g.options.mode === 'duel' && !this.network) ? 'victory' : 'defeat',
+        )
         this.sample('bell', 0.57, 1.42)
         this.sample('burst', 0.56)
         break

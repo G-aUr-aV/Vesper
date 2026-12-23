@@ -512,6 +512,109 @@ function airborne(p: Shape, state: StagePose, k: boolean) {
     move(p.armL, a, 0.437, 1.097, 0.422)
   }
 }
+// Contact poses use the same mirrored IK targets as normal attacks. The
+// break window holds both forearms in reach before the throw commits.
+function grapple(p: Shape, s: StagePose, kaia: boolean) {
+  const t = s.tick
+  if (s.action === 'caught') {
+    const clampIn = ramp(0, 6, t)
+    const lift = bell(11, 30, t)
+    const tip = ramp(14, 31, t)
+    const dir = kaia ? -1 : 1
+    move(p.hip, clampIn, 0.018, 0.817 + 0.197 * lift - 0.555 * tip, 0.101 - 0.219 * tip)
+    move(p.chest, clampIn, 25 - 92 * tip, 6 + 39 * dir * lift, 3 + 33 * dir * lift)
+    move(p.pel, clampIn, 7 - 62 * tip, 39 * dir * lift, 28 * dir * lift)
+    move(p.head, clampIn, 19 - 83 * tip, 21 * dir, 9 * dir)
+    move(p.armL, clampIn, 0.203 + 0.238 * tip, 1.22 + 0.24 * lift - 0.95 * tip, 0.315 - 0.638 * tip)
+    move(p.armR, clampIn, -0.21 - 0.254 * tip, 1.24 + 0.43 * lift - 0.92 * tip, 0.231 - 0.46 * tip)
+    move(p.legL, lift + tip * (1 - lift), 0.266, 0.477 + 0.32 * lift, 0.427)
+    move(p.legR, lift + tip * (1 - lift), -0.212, 0.28 + 0.25 * lift, 0.56)
+    move(p.kneeL, tip, 0.32, 0.94, 0.3)
+    move(p.kneeR, tip, -0.68, 0.88, 0.5)
+    return
+  }
+  const lock = s.action === 'throw'
+  const take = lock ? 1 : ramp(0, 10, t) * (1 - ramp(13, 32, t))
+  const slam = lock ? ramp(13, 30, t) : 0
+  const gather = lock ? bell(10, 27, t) : 0
+  const contact = min(0.792, (s.gap ?? 1) - 0.185)
+  move(p.hip, take, -0.04, 0.777 - 0.097 * gather - 0.146 * slam, 0.136 - 0.078 * gather)
+  move(p.pel, take, -3, -6 - 36 * gather + 44 * slam, 7 * slam)
+  move(p.chest, take, 24 - 18 * gather + 14 * slam, 3 - 43 * gather + 51 * slam, 6 + 10 * gather)
+  move(p.head, take, 17 + 16 * slam, 0, 2)
+  move(
+    p.armL,
+    take,
+    0.173 + 0.234 * gather,
+    1.316 - 0.118 * gather - 0.576 * slam,
+    contact - 0.345 * gather - 0.35 * slam,
+  )
+  move(p.armR, take, -0.195 + 0.293 * slam, 1.331 + 0.16 * gather - 0.834 * slam, contact - 0.17 * gather)
+  move(p.legL, take, 0.201, 0.099, 0.324)
+  move(p.legR, take, -0.181, 0.123, -0.225)
+  if (kaia) {
+    move(p.legR, gather, -0.125, 0.509, 0.25)
+    move(p.kneeR, gather, -0.24, 0.2, 1)
+    move(p.ankleR, gather, 72, -5, 2)
+  } else {
+    const reap = lock ? bell(9, 33, t) : 0
+    move(p.legR, reap, -0.298, 0.242, 0.843)
+    move(p.kneeR, reap, -0.24, 1, 0.18)
+    move(p.ankleR, reap, 18, 29, 59)
+  }
+}
+function defense(p: Shape, s: StagePose) {
+  const t = s.tick
+  if (s.action === 'parry') {
+    const sweep = ramp(0, 7, t) * (1 - ramp(9, 23, t))
+    const drop = s.guardLow ? 0.32 : 0
+    protect(p, !!s.guardLow)
+    move(p.chest, sweep, 11, -45, -7)
+    move(p.armL, sweep, 0.409, 1.42 - 1.52 * drop, 0.491)
+    move(p.armR, sweep, 0.03, 1.335 - drop, 0.411)
+    move(p.poleL, sweep, 0.31, -0.33, 0.79)
+  } else if (s.action === 'stagger') {
+    const recoil = ramp(-2, 5, t) * (1 - ramp(7, s.damage ?? 24, t))
+    move(p.hip, recoil, 0, 0.721, -0.145)
+    move(p.chest, recoil, -17, 14, 15)
+    move(p.head, recoil, -32, 28, 14)
+    move(p.armL, recoil, 0.589, 1.293, -0.044)
+    move(p.armR, recoil, -0.565, 1.041, -0.062)
+    move(p.legR, recoil, -0.189, 0.105, -0.407)
+  } else if (s.action === 'roll') {
+    // Tuck around the shoulders. The whole solved skeleton rotates below.
+    const tuck = ramp(-1, 5, t) * (1 - ramp(16, 23, t))
+    move(p.hip, tuck, 0, 0.383, 0)
+    move(p.pel, tuck, 15, 0, 0)
+    move(p.chest, tuck, 61, 2, -2)
+    move(p.head, tuck, 83, 3, -4)
+    for (const d of [-1, 1]) {
+      move(d > 0 ? p.armL : p.armR, tuck, d * 0.209, 0.419, 0.49)
+      move(d > 0 ? p.legL : p.legR, tuck, d * 0.177, 0.145, 0.012 + 0.093 * d)
+      move(d > 0 ? p.kneeL : p.kneeR, tuck, d * 0.43, 0.54, 0.92)
+      move(d > 0 ? p.ankleL : p.ankleR, tuck, 10, 18 * d, -6)
+    }
+  } else {
+    // Fall on one hip, post with a palm and gather the near leg to rise.
+    const settle = ramp(-1, 6, t) * (1 - ramp(9, 18, t)),
+      recover = bell(7, 19, t)
+    move(p.hip, settle, -0.044, 0.194, -0.195)
+    move(p.pel, settle, -51, -22, 10)
+    move(p.chest, settle, -52, -21, 19)
+    move(p.head, settle, -27, 1, 8)
+    move(p.armL, settle, 0.431, 0.368, 0.057)
+    move(p.armR, settle, -0.327, 0.112, -0.469)
+    move(p.legL, settle, 0.191, 0.098, 0.548)
+    move(p.legR, settle, -0.192, 0.106, 0.177)
+    move(p.kneeL, settle, 0.3, 0.92, 0.26)
+    move(p.kneeR, settle, -0.44, 1, 0.17)
+    move(p.ankleL, settle, -54, 21, 8)
+    move(p.ankleR, settle, -19, -5, 3)
+    move(p.hip, recover, 0, 0.44, -0.091)
+    move(p.chest, recover, 26, -28, -2)
+    move(p.armR, recover, -0.34, 0.153, -0.078)
+  }
+}
 function touchedDown(p: Shape, state: StagePose) {
   const compress = (0.7 + 0.3 * ramp(0, 1.4, state.tick)) * (1 - ramp(1, 6, state.tick))
   add(p.hip, compress, 0, -0.126, 0.044)
@@ -829,6 +932,9 @@ export class Animator {
     if (action === 'jump' || inFlight(action)) airborne(raw, state, k)
     else if (action === 'landing') touchedDown(raw, state)
     else if (action === 'tumble') thrown(raw, state)
+    else if (action === 'clinch' || action === 'caught' || action === 'throw') grapple(raw, state, k)
+    else if (action === 'stagger' || action === 'parry' || action === 'roll' || action === 'down')
+      defense(raw, state)
     else if (isAttack(action)) {
       if ((legs as readonly string[]).includes(action)) kick(raw, action, tick, state.gap, state.defended)
       else punch(raw, action, tick, state.gap, state.defended)
@@ -940,6 +1046,18 @@ export class Animator {
     if (action === 'wheel' || instant || this.first) this.spin = turn
     else this.spin = Math.atan2(sin(this.spin), cos(this.spin)) * Math.exp(-26 * dt)
     figure.rotateY(this.spin * sc.x)
+    if (action === 'roll' && tick >= 3 && tick <= 19) {
+      const across = state.dashSide ?? 0
+      const axis = v(-max(0.18, abs(state.dashForward ?? -1)), 0, -across * sc.x).normalize()
+      // Rotate about the tucked hip, never the scene origin. Keep the body
+      // clear of the floor as the shoulders and then the back take the load.
+      const q = new Q().setFromAxisAngle(axis, 2 * PI * ramp(3, 19, tick))
+      const offset = v(0, 0.393, 0)
+      const shift = offset.clone().sub(offset.applyQuaternion(q))
+      shift.y += bell(4, 16, tick) * 0.123
+      figure.position.add(shift.applyQuaternion(figure.quaternion))
+      figure.quaternion.multiply(q)
+    }
     this.first = false
     figure.updateMatrixWorld(true)
   }

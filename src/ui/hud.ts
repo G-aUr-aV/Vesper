@@ -2,6 +2,7 @@ import { el, botNames, hints, identity, routeKeys } from './screen'
 import { roster, moves, launches, inFlight } from '../sim/moves'
 import { HP } from '../sim/fight'
 import type { Fight, Cue, Combatant } from '../sim/fight'
+import { drills } from '../training'
 import { pad, keys } from '../controls'
 function set(id: string, t: string) {
   const node = el(id)
@@ -34,11 +35,14 @@ export class HUD {
   touch = false
   usingPad = false
   refill = false
+  arenaName = 'Midnight District'
+  seat = 0
   hintsKey = ''
   start(g: Fight, touch: boolean, usingPad: boolean) {
     this.which = 0
     this.opening = true
     this.call = ''
+    el('callout').hidden = true
     this.noteUntil = 0
     this.feedback = ['', '']
     this.ends = [0, 0]
@@ -51,8 +55,7 @@ export class HUD {
     this.update(g, [], true)
   }
   drills(g: Fight) {
-    const f = roster[g.players[0].id]
-    return [f.routes[0], [moves[f.airKick].name, '^D'], ['Air juggle', '>BA'], ...f.routes.slice(1)]
+    return drills(g.players[0].id)
   }
   nextDrill(g: Fight) {
     this.which = (this.which + 1) % this.drills(g).length
@@ -75,6 +78,7 @@ export class HUD {
     }
     set('bot', botNames[g.bot])
     set('route', l.count === route.length ? 'Connected' : name)
+    el('trainer').classList.toggle('long', route.length > 4)
     el('chain').innerHTML = routeKeys(
       route,
       this.touch ? 'touch' : this.usingPad ? 'pad' : 'keyboard',
@@ -86,9 +90,9 @@ export class HUD {
     const ready = p.power >= 100,
       i = p.side
     el('p' + i).classList.toggle('charged', ready)
-    if (!i) el('padX').classList.toggle('ready', ready)
+    if (i === this.seat) el('padX').classList.toggle('ready', ready)
     const key = this.touch ? 'Arts' : this.usingPad ? pad.X : keys.X
-    const prompt = i === 0 ? key : 'Ready'
+    const prompt = i === this.seat ? key : 'Ready'
     set('special' + i, roster[p.id].special + (ready ? ' · ' + prompt : ''))
   }
   shout(line: string, kind = 'round', sub = '') {
@@ -118,7 +122,20 @@ export class HUD {
     const l = this.lesson
     if (l.count === l.route.length && g.beat - l.last < 34) return
     const f = roster[g.players[0].id]
-    if (l.route === '^D') {
+    if (l.route === 'GA' || l.route === 'GX') {
+      if (cue.chain === 'G+A') l.count = l.route === 'GA' ? 2 : 0
+      else if (cue.chain === 'G+X' && l.route === 'GX') l.count = g.sequence ? 1 : 2
+      else l.count = 0
+    } else if (l.route === '^AD') {
+      l.count =
+        cue.event === 'jump'
+          ? 1
+          : l.count === 1 && cue.move === 'hammer'
+            ? 2
+            : l.count === 2 && cue.move === f.airKick
+              ? 3
+              : 0
+    } else if (l.route === '^D') {
       l.count = cue.event === 'jump' ? 1 : cue.move === f.airKick ? 2 : 0
     } else if (!cue.chain) return
     else if (l.route === '>BA') {
@@ -157,6 +174,24 @@ export class HUD {
         }
         break
       }
+      case 'perfect':
+        this.note(g, 'Perfect guard', 32, i)
+        break
+      case 'parry':
+        this.note(g, 'Parry', 32, i)
+        break
+      case 'punish':
+        this.note(g, 'Punish', 26, i)
+        break
+      case 'shatter':
+        this.note(g, 'Guard break', 34, i)
+        break
+      case 'tech':
+        this.note(g, 'Throw escape', 32, i)
+        break
+      case 'grab':
+        this.note(g, roster[p.id].throwName, 28, i)
+        break
       case 'jump':
         this.lessonHit(g, cue)
         break
@@ -164,14 +199,14 @@ export class HUD {
         if (!i) this.note(g, 'Charge your meter', 36)
         break
       case 'strike':
-        if (cue.move && moves[cue.move].special) this.note(g, moves[cue.move].name, 41, i)
+        if (!g.sequence && cue.move && moves[cue.move].special) this.note(g, moves[cue.move].name, 41, i)
         break
       case 'bell':
         this.ends = [0, 0]
         this.noteUntil = 0
         break
       case 'evade':
-        this.note(g, p.airborne ? 'Air evade' : 'Sidestep', 23, i)
+        this.note(g, p.airborne ? 'Air evade' : p.action === 'roll' ? 'Roll' : 'Sidestep', 23, i)
         break
       case 'clash':
         if (p.blocked) this.note(g, 'Guard', 18, 1 - i)
@@ -212,6 +247,15 @@ export class HUD {
           .forEach((q, j) => q.classList.toggle('won', j < p.wins))
       }
     }
+    for (const p of g.players) {
+      const mark = el('guard' + p.side)
+      const level = Math.round(p.strain)
+      if (mark.dataset.level !== String(level)) {
+        mark.dataset.level = String(level)
+        scale('guard' + p.side, level / 100)
+        mark.classList.toggle('warning', level >= 72)
+      }
+    }
     for (let i = 0; i < 2; i++) toggle('combo' + i, this.ends[i] > g.beat && g.phase === 'fight')
     if (g.lab) {
       // Focus and vitality refill automatically between drills.
@@ -232,11 +276,27 @@ export class HUD {
       }
     }
     const { phase, elapsed } = g
-    if (phase === 'intro') {
+    const entry = phase === 'intro' && g.limit > 120 && elapsed < 114
+    const peak = g.sequence?.kind === 'ultimate'
+    const shot = entry || peak
+    toggle('director', shot)
+    el('match').classList.toggle('opening', entry)
+    el('match').classList.toggle('climax', peak)
+    if (shot) {
+      const side = entry ? (elapsed < 56 ? 0 : 1) : g.sequence!.side
+      const p = g.players[side]
+      const meta = roster[p.id]
+      const node = el('director')
+      if (node.dataset.fighter !== p.id) node.dataset.fighter = p.id
+      if (node.dataset.side !== String(side)) node.dataset.side = String(side)
+      set('signatureName', entry ? meta.name : meta.ultimate)
+      set('signatureType', entry ? meta.school + ' / ' + meta.title : meta.name + ' / Ultimate')
+    }
+    if (phase === 'intro' && !entry) {
       this.shout(
         elapsed <= g.limit - 11 ? 'Round ' + g.round : '',
         'round',
-        g.round === 1 ? 'Midnight District' : '',
+        g.round === 1 ? this.arenaName : g.round === 3 ? 'Final round' : '',
       )
     } else if (phase === 'fight' && elapsed < 18 && this.opening && !g.lab) this.shout('Fight', 'fight')
     else if (phase === 'finish' && elapsed >= 5 && elapsed < 62)
@@ -244,7 +304,7 @@ export class HUD {
     else if (phase === 'finish' && !g.matchOver && elapsed >= 65 && elapsed < 112)
       this.shout(g.title, 'win')
     else this.shout('')
-    toggle('notify', this.noteUntil > g.beat && g.phase === 'fight' && !this.call)
+    toggle('notify', this.noteUntil > g.beat && g.phase === 'fight' && !this.call && !shot)
     if (!g.lab)
       el('hints').style.opacity =
         elapsed > 340 && phase === 'fight' ? (g.options.mode === 'duel' ? '0.76' : '0') : '1'

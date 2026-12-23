@@ -254,7 +254,17 @@ class Couturier:
     def export(self, path, atlas):
         from bounce import shade
 
-        shade(self.parts, self.k)
+        # Optional clothing must never paint a shadow on the base costume.
+        if hasattr(self, "outfit"):
+            parts = self.parts["Weave"]
+            bounds = np.cumsum([len(v["POSITION"]) for v, _ in parts])
+            start = 0
+            for stop in [self.outfit["base"], self.outfit["coat"], bounds[-1]]:
+                end = int(np.searchsorted(bounds, stop)) + 1
+                shade({"Weave": parts[start:end]}, self.k)
+                start = end
+        else:
+            shade(self.parts, self.k)
         doc = {
             "asset": {"version": "2.0", "generator": "Vesper studio"},
             "buffers": [],
@@ -378,6 +388,8 @@ class Couturier:
                 material=0, attributes=attr, indices=write(faces.reshape(-1, 1), "<u2")
             )
             mesh = dict(name=group, primitives=[prim])
+            if hasattr(self, "outfit"):
+                mesh["extras"] = {"outfit": self.outfit}
             doc["scenes"][0]["nodes"].append(len(doc["nodes"]))
             doc["nodes"].append(dict(name=group, skin=0, mesh=len(doc["meshes"])))
             doc["meshes"].append(mesh)

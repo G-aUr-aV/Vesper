@@ -1,5 +1,5 @@
 export type Identity = 'kaia' | 'elara'
-export const hands = ['jab', 'cross', 'hook', 'upper', 'body', 'smash', 'hammer'] as const
+export const hands = ['jab', 'cross', 'hook', 'upper', 'body', 'smash', 'hammer', 'clinch'] as const
 export const legs = [
   'low',
   'push',
@@ -18,6 +18,12 @@ export type State =
   | 'ready'
   | 'step'
   | 'jump'
+  | 'roll'
+  | 'parry'
+  | 'throw'
+  | 'caught'
+  | 'down'
+  | 'stagger'
   | 'landing'
   | 'tumble'
   | 'guard'
@@ -60,6 +66,7 @@ function attack(
 }
 // Distances in metres, time in 60 Hz combat ticks.
 export const moves: Record<Strike, Move> = {
+  clinch: attack('Throw', 10, 3, 36, 1.025, 131, 0.113, 'high', 0.23, 24),
   jab: attack('Jab', 7, 3, 19, 1.02, 44, 0.13, 'high', 0.24, 15),
   cross: attack('Cross', 10, 4, 26, 1.085, 72, 0.23, 'high', 0.25),
   hook: attack('Check hook', 11, 4, 27, 0.96, 89, 0.1, 'high', 0.48, 20),
@@ -87,6 +94,8 @@ export const roster = {
     school: 'Kickboxing',
     title: 'The Redshift',
     special: 'Redline',
+    ultimate: 'Scarlet Rush',
+    throwName: 'Cinder drop',
     airKick: 'meteor',
     launcher: 'upper',
     moves: { A: 'jab', B: 'cross', C: 'low', D: 'round', X: 'smash' },
@@ -106,12 +115,18 @@ export const roster = {
       CBA: 'hook',
       ABDX: 'smash',
       AABX: 'smash',
+      AAD: 'knee',
+      AADA: 'cross',
+      AADAB: 'upper',
+      AADABX: 'smash',
     },
     routes: [
       ['Ignition', 'AAB'],
       ['Flare kick', 'ABD'],
       ['Switchback', 'ABC'],
       ['Overdrive', 'ABDX'],
+      ['Afterburn', 'AADAB'],
+      ['Supernova', 'AADABX'],
     ],
   },
   elara: {
@@ -119,6 +134,8 @@ export const roster = {
     school: 'Taekwondo',
     title: 'The Afterglow',
     special: 'Moonfall',
+    ultimate: 'Lunar Eclipse',
+    throwName: 'Silk reaper',
     airKick: 'scissor',
     launcher: 'lift',
     moves: { A: 'jab', B: 'cross', C: 'low', D: 'side', X: 'wheel' },
@@ -140,15 +157,45 @@ export const roster = {
       BDB: 'cross',
       CDDX: 'wheel',
       ACDX: 'wheel',
+      ADA: 'cross',
+      ADAB: 'push',
+      ADABD: 'axe',
+      ADABDX: 'wheel',
     },
     routes: [
       ['Blue hour', 'ACD'],
       ['Crescent', 'CDD'],
       ['High tide', 'ACC'],
       ['Eclipse', 'CDDX'],
+      ['Nightfall', 'ADABD'],
+      ['Blue nova', 'ADABDX'],
     ],
   },
 } as const
+// Captured when a button goes down, so movement during recovery can't
+// change a queued technique. A named string always has priority over a turn.
+export function directional(id: Identity, button: Button, toward: number): Strike | undefined {
+  if (toward > 0.66) {
+    if (button === 'B') return roster[id].launcher
+    if (button === 'D') return id === 'kaia' ? 'knee' : 'axe'
+  } else if (toward < -0.66) {
+    if (button === 'A') return 'hook'
+    if (button === 'C') return 'sweep'
+    if (button === 'D') return 'push'
+  }
+}
+export const finales: Record<Identity, readonly [Strike, number][]> = {
+  kaia: [
+    ['body', 47],
+    ['knee', 64],
+    ['smash', 158],
+  ],
+  elara: [
+    ['side', 47],
+    ['axe', 64],
+    ['wheel', 158],
+  ],
+}
 export function nextStrike(id: Identity, string: string, input: Button): Strike {
   return (roster[id].chain as Partial<Record<string, Strike>>)[string + input] ?? roster[id].moves[input]
 }

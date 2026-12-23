@@ -310,7 +310,7 @@ export class Stage {
       {
         clock,
         action: p.action,
-        tick,
+        tick: p.action === 'intro' && g.limit > 120 ? max(0, tick - (p.side ? 56 : 0)) : tick,
         height: airborne,
         airTime: p.airTime >= prev.airTime ? lerp(prev.airTime, p.airTime, s) : p.airTime,
         jumpDrive: p.airForward,
@@ -331,7 +331,10 @@ export class Stage {
     )
   }
   track(game: Fight, s: number, dt: number, snap: boolean) {
-    const [a, b] = this.pair.map((a) => a.figure.position)
+    const [a, b] = this.pair.map((actor, i) => {
+      const p = game.players[i]
+      return p.action === 'roll' ? p : actor.figure.position
+    })
     const span = Math.hypot(a.x - b.x, a.z - b.z)
     const ratio = this.aspect
     const portrait = ratio < 0.93
@@ -405,16 +408,63 @@ export class Stage {
       elevation,
       bearing,
     }
+    // Character entrances have two controlled camera cuts. The first and
+    // last live frames always use the normal side view for input clarity.
+    if (!this.reduced && game.phase === 'intro' && game.limit > 120 && game.elapsed < 126) {
+      const t = game.elapsed + s,
+        side = t < 56 ? 0 : 1,
+        actor = side ? b : a
+      const dolly = 1 - ease(97, 126, t)
+      const local = t - (side ? 56 : 0)
+      const turn = side ? 1 : -1
+      const angle = PI * 0.5 - game.bearing + turn * (1.25 - 0.32 * ease(0, 58, local))
+      const size = (portrait ? 1.72 : 1.32) + ease(0, 60, local) * 0.174
+      const room = turn * size * ratio * 0.122
+      target.x = lerp(target.x, actor.x + room * cos(angle), dolly)
+      target.z = lerp(target.z, actor.z + room * sin(angle), dolly)
+      target.height = lerp(height, size, dolly)
+      target.center = lerp(center, 1.304, dolly)
+      target.elevation = lerp(elevation, 0.056, dolly)
+      target.bearing = lerp(bearing, angle, dolly)
+      if (t < 2 || Math.abs(t - 56) < 1.1) snap = true
+    }
+    const seq = game.sequence
+    if (seq && !this.reduced) {
+      const t = seq.tick + s
+      const actor = seq.side ? b : a
+      const dir = seq.side ? -1 : 1
+      if (seq.kind === 'ultimate') {
+        const close = ease(0, 7, t) * (1 - ease(16, 31, t))
+        const arc = ease(15, 68, t)
+        const flare = ease(35, 55, t) * (1 - ease(57, 79, t))
+        target.x = lerp(x, actor.x, close * 0.71)
+        target.z = lerp(z, actor.z, close * 0.71)
+        target.height = lerp(portrait ? 2.84 : 2.141, portrait ? 1.82 : 1.19, close) - 0.18 * flare
+        target.center = lerp(1.06, 1.31, close)
+        target.bearing = PI * 0.5 - game.bearing + dir * (-0.72 * close - 0.31 + 0.85 * arc)
+        target.elevation = lerp(-0.28, 0.21, arc) - 0.28 * flare
+      } else {
+        const tilt = ease(8, 24, t)
+        target.height -= tilt * 0.188
+        target.center -= tilt * 0.117
+        target.bearing += dir * 0.34 * tilt
+        target.elevation += tilt * 0.48
+      }
+    }
     const focus = this.focus
     if (snap) Object.assign(focus, target)
     else {
-      const k = blend(dt, 17)
+      const k = blend(dt, seq ? 24 : 17)
       focus.x = lerp(focus.x, target.x, k)
       focus.z = lerp(focus.z, target.z, k)
       focus.bearing += delta(focus.bearing, target.bearing) * blend(dt, 14)
-      focus.height = lerp(focus.height, height, blend(dt, height > focus.height ? 16 : 9))
-      focus.center = lerp(focus.center, center, k)
-      focus.elevation = lerp(focus.elevation, elevation, k)
+      focus.height = lerp(
+        focus.height,
+        target.height,
+        blend(dt, seq ? 23 : target.height > focus.height ? 16 : 9),
+      )
+      focus.center = lerp(focus.center, target.center, k)
+      focus.elevation = lerp(focus.elevation, target.elevation, k)
     }
     this.lens(focus, this.reduced ? 0 : this.fx.intensity)
   }
@@ -463,7 +513,7 @@ export class Stage {
         )
           this.fx.contact(this.pair[c.side], game.players[c.side], c.event)
       }
-      this.track(game, s, dt, changed || this.snapFrame)
+      this.track(game, s, dt, changed || this.snapFrame || cues.some((c) => c.event === 'fight'))
       this.snapFrame = false
       this.env.update(this.pair)
       this.fx.update(

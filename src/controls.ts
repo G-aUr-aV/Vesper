@@ -102,6 +102,13 @@ export class Controls {
   joystick: HTMLElement
   thumb: HTMLElement
   activeButtons: Map<number, HTMLElement> = new Map()
+  private guardSlide: HTMLElement | null = null
+  private previewSlide(target: HTMLElement | null) {
+    if (target === this.guardSlide) return
+    this.guardSlide?.classList.remove('targeted')
+    this.guardSlide = target
+    target?.classList.add('targeted')
+  }
   navigate: (action: Nav) => void
   constructor(navigate: (action: Nav) => void) {
     this.navigate = navigate
@@ -119,6 +126,7 @@ export class Controls {
     this.joystick.removeAttribute?.('data-lift')
     for (const b of this.activeButtons.values()) b.classList.remove('pressed')
     this.activeButtons.clear()
+    this.previewSlide(null)
     this.padAxes.forEach((a) => {
       a.x = 0
       a.z = 0
@@ -138,7 +146,7 @@ export class Controls {
     const q = this.queue[p.side]
     // Remember the direction at the press. A thumb can lift off the stick
     // between the input event and the next simulation tick.
-    if (p.cmd === 'jump' || p.cmd === 'dash' || p.cmd === 'B') this.axes(p.side, q)
+    if (p.cmd === 'jump' || p.cmd === 'dash' || isStrike(p.cmd)) this.axes(p.side, q)
     if (p.cmd === 'jump') {
       q.jump = true
       return
@@ -234,7 +242,25 @@ export class Controls {
         const cmd = button.dataset.game as Command
         this.press('touch' + e.pointerId, { side: 0, cmd })
       })
+      // Guard, Jab and Cross are all under the right thumb. Commit only on
+      // release so passing across Jab on the way to Cross cannot throw.
+      const overStrike = (e: PointerEvent) =>
+        document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('#padA,#padB') ?? null
+      if (button.dataset.game === 'guard')
+        button.addEventListener('pointermove', (e) => {
+          if (this.live && this.activeButtons.get(e.pointerId) === button) this.previewSlide(overStrike(e))
+        })
       const off = (e: PointerEvent) => {
+        if (button.dataset.game === 'guard') {
+          if (this.live && this.activeButtons.get(e.pointerId) === button && e.type === 'pointerup') {
+            const cmd = overStrike(e)?.dataset.game
+            if (cmd === 'A' || cmd === 'B') {
+              this.press('slide', { side: 0, cmd })
+              this.release('slide')
+            }
+          }
+          this.previewSlide(null)
+        }
         this.activeButtons.get(e.pointerId)?.classList.remove('pressed')
         this.activeButtons.delete(e.pointerId)
         this.release('touch' + e.pointerId)

@@ -86,7 +86,7 @@ test('changing guard height uses a blended crouch and the axe kick avoids the kn
 test('the exhibition blends attack transitions and pre-impact frames at both 60 and 120 Hz', async () => {
   const { sampleMotion } = await import('../tools/continuity.mjs')
   for (const hz of [60, 120]) {
-    const frames = sampleMotion(hz)
+    const frames = [...sampleMotion(hz), ...sampleMotion(hz, true)]
     assert.ok(frames.length > 19000)
     for (const { speed, rate, id, now, action } of frames) {
       if (!(rate < 66 && speed < 29))

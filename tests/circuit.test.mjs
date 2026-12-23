@@ -1,0 +1,163 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Fight, idle } from '../src/sim/fight.ts'
+import { drills, demonstrate, duration, Practice, stats } from '../src/training.ts'
+import {
+  begin,
+  bout,
+  Progress,
+  readCareer,
+  careerKey,
+  coatReady,
+  dyeReady,
+  charmReady,
+} from '../src/progress.ts'
+import { venues } from '../src/arenas.ts'
+test('all 22 demonstrations score through the normal input buffer with no health edits', () => {
+  for (const hero of ['kaia', 'elara']) {
+    assert.equal(drills(hero).length, 11)
+    for (const [name, route] of drills(hero)) {
+      const g = new Fight({ hero, mode: 'lab', difficulty: 'rookie', seed: 2026 })
+      const lab = new Practice()
+      for (let i = 0; i < duration(route); i++) {
+        const cmd = demonstrate(route, i)
+        lab.record(cmd, g.beat)
+        g.step(cmd)
+      }
+      assert.ok(g.log.every((h) => h.damage > 0))
+      const hits = route === 'GX' ? 4 : route.length - Number(['G', '>', '^'].includes(route[0]))
+      assert.equal(g.log.length, hits, hero + ' ' + name)
+      assert.equal(g.best, hits, hero + ' ' + name)
+      assert.equal(
+        stats(g).total,
+        g.log.reduce((n, h) => n + h.damage, 0),
+      )
+      assert.ok(lab.history.length)
+      assert.equal(g.sequence, null)
+    }
+  }
+})
+test('arcade visits five arenas and awards a clear exactly once, existing progress survives reload', (t) => {
+  const values = new Map()
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (k) => values.get(k), setItem: (k, v) => values.set(k, v) },
+  })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  const progress = new Progress()
+  progress.run = begin('arcade', 'elara', 'rival')
+  const maps = new Set()
+  for (let i = 0; i < 5; i++) {
+    progress.start()
+    const next = bout(progress.run)
+    maps.add(next.arena)
+    const g = new Fight(next.options)
+    assert.equal(g.options.rounds, 1)
+    g.skipIntro()
+    g.players[1].health = 1
+    g.combatClock = 1
+    for (let j = 0; j < 180; j++) g.step(idle())
+    assert.equal(g.phase, 'result')
+    progress.finish(g)
+    progress.finish(g)
+    assert.equal(progress.run.stage, i + 1)
+  }
+  assert.deepEqual(maps, new Set(venues))
+  assert.equal(progress.run.cleared, true)
+  const saved = readCareer()
+  assert.equal(saved.wins, 5)
+  assert.equal(saved.arcade, 1)
+  assert.ok(charmReady(saved) && coatReady(saved))
+  assert.equal(progress.drill('kaia', 'AAB'), true)
+  assert.equal(progress.drill('kaia', 'AAB'), false)
+  assert.deepEqual(readCareer().drills, ['kaia:AAB'])
+  values.set(
+    careerKey,
+    JSON.stringify({ xp: -29, drills: ['<svg>'], look: { kaia: { coat: true, dye: -3 } } }),
+  )
+  assert.deepEqual(readCareer().look.kaia, { coat: false, charm: false, dye: 0 })
+  assert.deepEqual(readCareer().drills, [])
+})
+test('Survival carries health and power only on wins, heals to cap and records the longest run', () => {
+  const p = new Progress()
+  p.run = begin('survival', 'kaia', 'ace')
+  for (const [win, hp, next] of [
+    [true, 340, 530],
+    [true, 952, 1000],
+    [true, 517, 707],
+    [false, 0, 707],
+  ]) {
+    p.start()
+    const g = new Fight(bout(p.run).options)
+    assert.equal(g.players[0].health, p.run.hp)
+    g.phase = 'result'
+    g.result = win ? 0 : 1
+    g.players[0].health = hp
+    g.players[0].power = 61
+    p.finish(g)
+    assert.equal(p.run.hp, next)
+    assert.equal(p.run.meter, 61)
+  }
+  assert.equal(p.career.survival, 3)
+  assert.ok(dyeReady(p.career, 3))
+  assert.ok(p.run.out)
+})
+test('between-bout saves keep fighters and modes separate, validate data and close a lost Survival run', (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const values = new Map()
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k) => values.get(k),
+      setItem: (k, v) => values.set(k, v),
+    },
+  })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  const stage = (p, win = true) => {
+    p.start()
+    const g = new Fight(bout(p.run).options)
+    g.phase = 'result'
+    g.players[0].health = 422
+    g.players[0].power = 76
+    g.result = win ? 0 : 1
+    p.finish(g)
+  }
+  let p = new Progress()
+  p.run = begin('arcade', 'kaia', 'rookie')
+  stage(p)
+  stage(p)
+  stage(p, false)
+  p.run = begin('survival', 'elara', 'ace')
+  stage(p)
+  p = new Progress()
+  assert.equal(p.resume('arcade', 'elara'), null)
+  assert.equal(p.resume('survival', 'kaia'), null)
+  assert.deepEqual(p.resume('arcade', 'kaia'), { ...begin('arcade', 'kaia', 'rookie'), stage: 2 })
+  const streak = p.resume('survival', 'elara')
+  assert.deepEqual(streak, { ...begin('survival', 'elara', 'ace'), stage: 1, hp: 612, meter: 76 })
+  streak.hp = 1
+  assert.equal(p.resume('survival', 'elara').hp, 612)
+  p.run = streak
+  stage(p, false)
+  assert.equal(new Progress().resume('survival', 'elara'), null)
+  const c = JSON.parse(values.get(careerKey))
+  c.runs['arcade:kaia'].stage = 5
+  c.runs['survival:elara'] = { stage: 4383, hp: -66, meter: 107, level: 'bad' }
+  values.set(careerKey, JSON.stringify(c))
+  assert.deepEqual(readCareer().runs, {})
+})
+test('training rewards only announce new unlocks once per challenge', () => {
+  const p = new Progress()
+  p.start()
+  for (const route of ['AAB', '^D', '>BA']) p.drill('kaia', route)
+  assert.ok(p.rewards.includes('Headpieces'))
+  p.drill('kaia', 'ABD')
+  assert.deepEqual(p.rewards, [])
+})

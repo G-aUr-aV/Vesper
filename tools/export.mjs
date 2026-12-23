@@ -78,6 +78,8 @@ const files = [
   'tsconfig.json',
   'LICENSE',
   'README.md',
+  'CONTRIBUTING.md',
+  'SECURITY.md',
   'index.html',
 ]
 const include = (dir, pattern) => {
@@ -89,12 +91,18 @@ const include = (dir, pattern) => {
   }
 }
 include('src', /\.(ts|js|css)$/)
+include('server', /\.(ts|mjs)$/)
+include('drizzle', /\.sql$/)
 include('tests', /\.mjs$/)
 include('tools', /\.(mjs|py|txt)$/)
 include('docs', /\.(md|jpg)$/)
 include('public', /\.(webp|glb|png|txt|mp3)$/)
 for (const file of [
   '.studio/duo.png',
+  '.studio/shrine.png',
+  '.studio/neon.png',
+  '.studio/summit.png',
+  '.studio/tide.png',
   '.studio/insignia.png',
   '.studio/sunset.png',
   '.studio/nightfall.png',
@@ -109,7 +117,7 @@ execFileSync('unzip', ['-tq', scratch])
 fs.renameSync(scratch, source)
 const movie = path.join(output, 'Vesper-Exhibition.mp4')
 const report =
-  [html, zip, source, movie]
+  [html, zip, path.join(output, 'Vesper-Worker.zip'), source, movie]
     .filter((f) => fs.existsSync(f))
     .map((f) => {
       const content = fs.readFileSync(f)

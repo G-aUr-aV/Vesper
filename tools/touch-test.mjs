@@ -113,6 +113,41 @@ await runStage(
     )
     assert.equal(await page.locator('#touch button.pressed').count(), 0)
     await hit('[data-do=reset]')
+    for (const [key, name] of [
+      ['A', 'clinch'],
+      ['B', 'parry'],
+      ['dash', 'roll'],
+      ['X', 'ultimate'],
+    ]) {
+      await hit('[data-do=reset]')
+      await send('touchStart', guard)
+      await step(2)
+      await send('touchStart', guard, await pos('#pad' + key, 3))
+      await send('touchEnd')
+      await step(name === 'ultimate' ? 25 : 2)
+      if (name === 'ultimate') {
+        assert.equal(await c(() => window.vesper.session.sequence?.kind), 'ultimate')
+        await snap('touch-finisher')
+      } else assert.equal(await action(), name)
+    }
+    for (const key of ['A', 'B']) {
+      await hit('[data-do=reset]')
+      await send('touchStart', guard)
+      await step(2)
+      await send('touchMove', await pos('#padA', 2))
+      if (key === 'B') await send('touchMove', await pos('#padB', 2))
+      assert.equal(await page.locator('#touch .targeted').getAttribute('id'), 'pad' + key)
+      await send('touchEnd')
+      await step(2)
+      assert.equal(await action(), key === 'A' ? 'clinch' : 'parry')
+      assert.equal(await page.locator('#touch .targeted').count(), 0)
+    }
+    await hit('[data-do=reset]')
+    await send('touchStart', guard)
+    await send('touchMove', await pos('#padA', 2))
+    await send('touchCancel')
+    await step(2)
+    assert.equal(await action(), 'ready')
     await hit('[data-do=bot]')
     await step()
     await hit('#padA')

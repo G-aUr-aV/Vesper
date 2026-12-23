@@ -1,0 +1,98 @@
+// Assemble the complete browser game and the same authoritative lobby used
+// in development. The Worker does not depend on an external file service.
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { build } from 'esbuild'
+const release = path.resolve('release')
+const dest = path.resolve('.temp/worker-bundle')
+fs.mkdirSync(release, { recursive: true })
+fs.mkdirSync(path.join(dest, 'worker'), { recursive: true })
+fs.mkdirSync(path.join(dest, 'drizzle'), { recursive: true })
+const types = {
+  html: 'text/html; charset=utf-8',
+  css: 'text/css; charset=utf-8',
+  js: 'text/javascript; charset=utf-8',
+  txt: 'text/plain; charset=utf-8',
+  woff: 'font/woff',
+  woff2: 'font/woff2',
+  glb: 'model/gltf-binary',
+  webp: 'image/webp',
+  mp3: 'audio/mpeg',
+  png: 'image/png',
+}
+const files = {}
+for (const file of fs.readdirSync('dist', { recursive: true }).sort()) {
+  const abs = path.join('dist', file)
+  const info = fs.lstatSync(abs)
+  if (info.isDirectory()) continue
+  assert.ok(
+    info.isFile() && !file.split(path.sep).some((n) => n.startsWith('.')),
+    'Unexpected build input ' + file,
+  )
+  const type = types[path.extname(file).slice(1)]
+  assert.ok(type, 'Unknown content type for ' + file)
+  const data = fs.readFileSync(abs)
+  const gz = gzipSync(data, { level: 9 })
+  const zip = gz.byteLength < data.byteLength * 0.9
+  const etag = '"' + createHash('sha256').update(data).digest('hex').slice(0, 20) + '"'
+  files['/' + file.split(path.sep).join('/')] = [type, zip, etag, (zip ? gz : data).toString('base64')]
+}
+assert.ok(
+  files['/index.html'] && files['/credits.txt'] && files['/art/kaia.glb'] && files['/art/elara.glb'],
+)
+const {
+  outputFiles: [worker],
+} = await build({
+  entryPoints: ['server/worker.ts'],
+  bundle: true,
+  format: 'esm',
+  target: 'es2022',
+  platform: 'browser',
+  minify: true,
+  legalComments: 'inline',
+  write: false,
+})
+const moduleText = 'const RESOURCE_FILES=' + JSON.stringify(files) + ';\n' + worker.text
+const size = gzipSync(moduleText, { level: 9 }).length
+console.log(
+  'Worker bundle',
+  Object.keys(files).length,
+  'files,',
+  Buffer.byteLength(moduleText),
+  'bytes,',
+  size,
+  'gzip bytes',
+)
+assert.ok(size < 10 * 1024 * 1024, 'Worker exceeds the release size budget')
+fs.writeFileSync(path.join(dest, 'worker/index.js'), moduleText)
+const migrations = fs
+  .readdirSync('drizzle')
+  .filter((n) => /^\d+[-_a-z0-9]*\.sql$/i.test(n))
+  .sort()
+  .map((file) => 'drizzle/' + file)
+assert.ok(migrations.length > 0)
+for (const file of migrations) fs.copyFileSync(file, path.join(dest, file))
+fs.writeFileSync(
+  path.join(dest, 'README.md'),
+  `# Vesper Aftershock · Worker
+
+Includes all local gameplay, graphics, sound, fonts and online matchmaking.
+The single module at \`worker/index.js\` exports an ES module fetch handler.
+Bind a D1 database named \`DB\`, then apply each SQL file in \`drizzle/\` in order.
+Keep the audience private for playtests. No access tokens, database IDs or
+Site identity are included. A static web server alone cannot run this backend.
+The client and server share the same origin. See /credits.txt for asset notices.
+`,
+)
+const zip = path.join(release, 'Vesper-Worker.zip'),
+  scratch = zip + '.part.zip'
+assert.ok(!fs.existsSync(scratch), 'An incomplete Worker archive exists at ' + scratch)
+execFileSync('zip', ['-q', '-X', '-9', scratch, 'worker/index.js', ...migrations, 'README.md'], {
+  cwd: dest,
+})
+execFileSync('unzip', ['-tq', scratch])
+fs.renameSync(scratch, zip)

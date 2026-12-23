@@ -1,4 +1,6 @@
 import { icon, emblem, square, wordmark, item } from './art'
+import { venues } from '../arenas'
+import type { Arena } from '../arenas'
 import { art } from '../assets'
 import type { Button, Identity } from '../sim/moves'
 import { roster, moves } from '../sim/moves'
@@ -19,11 +21,13 @@ export type Settings = {
   difficulty: Difficulty
   audio: boolean
   music: boolean
+  voices: boolean
   motion: boolean
   quality: Quality
   input: 'auto' | 'on' | 'off'
   metrics: boolean
   bot: Bot
+  arena: Arena
 }
 export const preference = 'vesper.1'
 export const loadSettings = (): Settings => {
@@ -32,21 +36,24 @@ export const loadSettings = (): Settings => {
     difficulty: 'rival',
     audio: true,
     music: true,
+    voices: true,
     motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
     quality: 'auto',
     input: 'auto',
     metrics: false,
     bot: 'idle',
+    arena: 'panorama',
   }
   try {
     const s = JSON.parse(localStorage.getItem(preference) ?? '{}')
     if (s && typeof s === 'object') {
-      for (const k of ['audio', 'music', 'motion', 'metrics'] as const)
+      for (const k of ['audio', 'music', 'voices', 'motion', 'metrics'] as const)
         if (typeof s[k] === 'boolean') pref[k] = s[k]
       if (order.includes(s.hero)) pref.hero = s.hero
       if (rivals.includes(s.difficulty)) pref.difficulty = s.difficulty
       if (['auto', 'on', 'off'].includes(s.input)) pref.input = s.input
       if (Object.hasOwn(qualityLabels, s.quality)) pref.quality = s.quality
+      if (venues.includes(s.arena)) pref.arena = s.arena
       if (bots.includes(s.bot)) pref.bot = s.bot
     }
   } catch {
@@ -69,7 +76,7 @@ const life = (i: number) => `<div class="player p${i}" id="p${i}">
        <div class="rounds"><i></i><i></i></div>
      </div>
      <div class="hp"><div class="late" id="delay${i}"></div><div class="bar" id="hp${i}"></div></div>
-     <div class="charge"><div class="fuel"><div id="fuel${i}"></div></div><span id="special${i}"></span></div>
+     <div class="strain"><div id="guard${i}"></div></div><div class="charge"><div class="fuel"><div id="fuel${i}"></div></div><span id="special${i}"></span></div>
    </div>
  </div>
  <div class="combo c${i}" id="combo${i}" hidden><small id="counter${i}"></small><div><strong id="hits${i}"></strong> <b id="hitWord${i}"></b></div><em id="damage${i}"></em></div>`
@@ -77,7 +84,7 @@ const press = (cmd: string, label: string, symbol = '') =>
   `<button tabindex="-1" aria-label="${label}" data-game="${cmd}" id="pad${cmd}">${symbol}<span>${label}</span></button>`
 export function mount() {
   el('game').innerHTML = `
-  <div class="vignette"></div>
+  <div class="vignette"></div><div id="snack" hidden role="status"></div>
   <section id="front" aria-label="Main menu">
     <div class="scrim"></div>
     <div class="utilities">
@@ -85,7 +92,7 @@ export function mount() {
     </div>
     <div class="brand">
       <h1 aria-label="Vesper">${wordmark}</h1>
-      <div class="subtitle">Midnight District</div>
+      <div class="subtitle">Aftershock</div>
     </div>
     <nav class="selection" aria-label="Game mode">
       <button class="primary" data-do="versus"><span>Fight</span><small>vs CPU</small>${icon('next')}</button>
@@ -93,8 +100,12 @@ export function mount() {
        <button class="ghost" data-do="lab">${icon('practice')} Practice</button>
        <button class="ghost" data-do="duel">${icon('people')} Local duel</button>
       </div>
+      <div class="pair more">
+       <button class="ghost" data-do="circuit">${icon('cup')} Arcade</button>
+       <button class="ghost" data-do="online">${icon('world')} Online</button>
+      </div>
       <div class="difficulty">
-        <span>Difficulty</span><div><button data-do="prevLevel" aria-label="Easier">${icon('back')}</button><button data-do="level" id="level" title="Change CPU difficulty"></button><button data-do="level" aria-label="Harder">${icon('right')}</button></div>
+        <button class="arenaLink" data-do="arenas" title="Select arena">${icon('vista')}<span id="mapName">Midnight District</span></button><div aria-label="Difficulty"><button data-do="prevLevel" aria-label="Easier">${icon('back')}</button><button data-do="level" id="level" title="Change CPU difficulty"></button><button data-do="level" aria-label="Harder">${icon('right')}</button></div>
       </div>
     </nav>
     <section class="heroPick" aria-label="Select fighter">
@@ -107,8 +118,12 @@ export function mount() {
     <div class="hud">${life(0)}${life(1)}
        <div class="clock"><span id="seconds">60</span><small id="round">Round 1</small></div>
     </div>
+    <button id="labLink" hidden data-do="dojo" aria-label="Open training lab">${icon('practice')}<span>Lab</span></button>
+    <div id="history" hidden></div>
+    <button id="stopWatch" data-do="reset" hidden>Stop demo</button>
     <div class="actions">${square('pause', 'Pause match', 'pause')}</div>
     <div id="callout" class="callout" hidden><div id="shout"></div><span id="sub"></span></div>
+    <span id="sessionInfo" hidden></span><div id="director" hidden><small id="signatureType"></small><b id="signatureName"></b></div>
     <div id="notify" role="status" hidden></div>
     <div id="hints"></div>
     <section id="trainer" aria-label="Practice" hidden>
@@ -158,6 +173,8 @@ export function identity(hero: Identity, mode: Mode) {
     el('combo' + i).hidden = true
   })
   el('trainer').hidden = mode !== 'lab'
+  el('labLink').hidden = mode !== 'lab'
+  el('history').hidden = el('stopWatch').hidden = true
   el('match').dataset.mode = mode
 }
 export function codes(which: 'keyboard' | 'pad' | 'touch' | 'second') {
@@ -170,10 +187,10 @@ export const routeKeys = (route: string, which: keyof typeof controlLabels, acti
     .split('')
     .map(
       (b, i) =>
-        `<kbd class="${i < active ? 'done' : ''} ${b === 'X' ? 'x' : ''}">${b === '^' ? jump : b === '>' ? '→' : labels[b as Button]}</kbd>`,
+        `<kbd class="${i < active ? 'done' : ''} ${b === 'X' ? 'x' : ''}">${b === '^' ? jump : b === '>' ? '→' : b === 'G' ? { keyboard: 'Space', second: '6', pad: 'LT', touch: 'Guard' }[which] : labels[b as Button]}</kbd>`,
     )
     .map((key, i) =>
-      i === 0 ? key : `<span class="arrow">${route[i - 1] === '>' ? '+' : '›'}</span>` + key,
+      i === 0 ? key : `<span class="arrow">${['>', 'G'].includes(route[i - 1]) ? '+' : '›'}</span>` + key,
     )
     .join('')
 }
@@ -194,12 +211,19 @@ export function panel(title: string, body: string, style = '', close = true, sub
 export function pauseScreen(lab: boolean) {
   return panel(
     'Paused',
-    `<div class="menuList">${item('resume', 'Resume', icon('play'))}${item('guide', 'Moves & controls', icon('guide'))}${item('settings', 'Settings', icon('settings'))}${item('again', lab ? 'Restart practice' : 'Restart match', icon('reload'))}${item('home', 'Main menu', emblem)}</div>`,
+    `<div class="menuList">${item('resume', 'Resume', icon('play'))}${lab ? item('dojo', 'Training lab', icon('practice')) : ''}${item('guide', 'Moves & controls', icon('guide'))}${item('settings', 'Settings', icon('settings'))}${item('again', lab ? 'Restart practice' : 'Restart match', icon('reload'))}${item('home', 'Main menu', emblem)}</div>`,
     'paused',
     false,
   )
 }
-export function resultScreen(hero: Identity, winner: 0 | 1, score: number[], hits: number, mode: Mode) {
+export function resultScreen(
+  hero: Identity,
+  winner: 0 | 1,
+  score: number[],
+  hits: number,
+  mode: Mode,
+  arena: string,
+) {
   const name = winner === 0 ? hero : hero === 'kaia' ? 'elara' : 'kaia'
   return panel(
     roster[name].name + ' wins',
@@ -207,11 +231,7 @@ export function resultScreen(hero: Identity, winner: 0 | 1, score: number[], hit
  <div class="menuList">${item('again', 'Rematch', icon('next'))}${item('home', 'Main menu', emblem)}</div>`,
     'result',
     false,
-    mode === 'duel'
-      ? 'Player ' + (winner + 1)
-      : hits > 1
-        ? 'Best string · ' + hits + ' hits'
-        : 'Midnight District',
+    mode === 'duel' ? 'Player ' + (winner + 1) : hits > 1 ? 'Best string · ' + hits + ' hits' : arena,
   )
 }
 export function settingScreen(s: Settings, status: string, inMatch: boolean) {
@@ -227,8 +247,9 @@ export function settingScreen(s: Settings, status: string, inMatch: boolean) {
  ${row('input', 'Touch controls', s.input)}
  ${row('audio', 'Sound', s.audio)}
  ${row('music', 'Music', s.music)}
+ ${row('voices', 'Voices', s.voices)}
  </div>
- <p class="stat" id="device">Ink 0.3 · ${status}</p>
+ <p class="stat" id="device">Aftershock 0.4 · ${status}</p>
  <p class="detail">${{ auto: 'Adjusts resolution and mesh detail for smooth play.', speed: 'Lightest load for older devices.', balanced: 'Detailed illustration at a steady resolution.', ultra: 'Sharpest image. Uses more GPU power.' }[s.quality]}</p>`,
     'settings',
   )
@@ -281,9 +302,28 @@ export function guideScreen(hero: Identity, device: keyof typeof controlLabels, 
  ${meta.routes.map(([label, route]) => `<div class="guideRow"><span>${label}</span><div>${routeKeys(route, device)}</div></div>`).join('')}
  <div class="guideRow"><span>${moves[meta.launcher].name}</span><div>Forward + <kbd>${labels.B}</kbd></div></div>
  <div class="guideRow"><span>${moves[meta.airKick].name}</span><div><kbd>${directions[3]}</kbd> <kbd>${labels.D}</kbd></div></div>
+ <div class="guideRow"><span>Air link</span><div>${routeKeys('^AD', device)}</div></div>
+ <div class="guideRow"><span>Hook</span><div>Back + <kbd>${labels.A}</kbd></div></div>
+ <div class="guideRow"><span>Reap / Teep</span><div>Back + <kbd>${labels.C}</kbd> / <kbd>${labels.D}</kbd></div></div>
+ <div class="guideRow"><span>${player === 'kaia' ? 'Knee' : 'Axe kick'}</span><div>Forward + <kbd>${labels.D}</kbd></div></div>
  <p class="detail">Jump over a low kick. Punch or kick in the air. Launch with forward + cross, then jab to juggle. Chain hits to charge ${meta.special}.</p>
  <p class="detail">${device === 'second' ? 'Use the number row. A second player can also use a connected gamepad.' : device === 'touch' ? 'Push the stick up to jump, or diagonally up to leap left or right. Tap Kick in the air. Hold down and Guard to block a sweep.' : 'Double tap a direction to dash. Sidestep a straight punch, or duck under a high kick with low guard.'}</p>
- </div></div>`,
+ </div></div>
+ <h3>Advanced techniques</h3>
+ ${[
+   ['Throw', labels.A],
+   ['Parry', labels.B],
+   ['Evasive roll', directions[2]],
+   [meta.ultimate, labels.X],
+ ]
+   .map(
+     ([n, v]) =>
+       `<div class="guideRow"><span>${n}</span><div>${directions[4]} + <kbd>${v}</kbd></div></div>`,
+   )
+   .join('')}
+ ${device === 'touch' ? '<p class="detail">One thumb works too. Slide from Guard and release on Jab to throw or Cross to parry.</p>' : ''}
+ <p class="detail">Hold Guard and press the second input. Jab within 12 frames to escape a throw. Parry just before impact and hold down for lows. A timed guard prevents chip damage. Rest your guard before the yellow line fills or it will break.</p>
+ <p class="detail">Dash back to bait a miss. After a knockdown, hold Guard to stand early or tap Dash to roll. Low kicks catch rolls. At full meter, land a grounded Guard + Arts strike to trigger your ultimate.</p>`,
     'guide',
   )
 }
@@ -310,7 +350,7 @@ export function profileScreen(hero: Identity) {
         <button data-do="preview">${icon('play')}${f.special}</button>
         <button data-do="lab">${icon('practice')}Practice</button>
       </div>
-      <button data-do="swap" class="swap">${icon('switch')} View ${other.name}</button>
+      <div class="profileTools"><button data-do="wardrobe" class="swap">${icon('wardrobe')} Outfits</button><button data-do="swap" class="swap">${icon('switch')} View ${other.name}</button></div>
     </div>
   </div>
   <div class="orbitKeys">

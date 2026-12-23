@@ -3,6 +3,7 @@ from mesh import *
 import random
 from sculpt import head, groom
 import couture
+import regalia
 
 skin = "ffdfcd"
 black = "18172a"
@@ -56,6 +57,7 @@ class Fighter(Couturier):
             self.arms(d)
             self.legs(d)
             self.shoes(d)
+        regalia.equip(self)
         self.export("public/art/" + who + ".glb", ".temp/" + who + ".jpg")
 
     def sculpt(self, p):

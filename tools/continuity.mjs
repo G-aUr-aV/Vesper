@@ -3,7 +3,7 @@ import { rig, point } from './rig.mjs'
 import { Fight, delta } from '../src/sim/fight.ts'
 import { tape } from '../src/sim/exhibition.ts'
 import { Quaternion } from 'three/webgpu'
-export const sampleMotion = (hz = 60) => {
+export const sampleMotion = (hz = 60, showcase = false) => {
   const cast = ['kaia', 'elara'].map(rig)
   const bones = [
     'Hips',
@@ -25,7 +25,7 @@ export const sampleMotion = (hz = 60) => {
   const swings = []
   const steps = hz / 60
   const lerp = (a, b, s) => a + (b - a) * s
-  const frames = tape()
+  const frames = tape(showcase)
   for (let i = 0; i < frames.length && g.phase === 'fight'; i++) {
     g.step(...frames[i])
     g.cues.length = 0
