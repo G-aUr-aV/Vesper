@@ -1,10 +1,10 @@
 {
   "name": "vesper",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Vesper · Midnight District",
+  "description": "Vesper · Aftershock",
   "scripts": {
     "dev": "vite",
     "build": "node tools/credits.mjs && tsc --noEmit && vite build",
@@ -14,7 +14,12 @@
     "check:input": "node tools/keyboard-test.mjs && node tools/touch-test.mjs && node tools/touch-test.mjs gl && node tools/layout.mjs",
     "check:release": "node tools/offline.mjs gl && node tools/offline.mjs touch gpu && node tools/site-test.mjs gl && node tools/site-test.mjs gpu complete && node tools/play.mjs",
     "test": "node --experimental-strip-types --test --test-isolation=none tests/*.test.mjs",
-    "package": "npm run build && node tools/export.mjs"
+    "package": "npm run build && node tools/worker.mjs && node tools/export.mjs",
+    "check:balance": "node tools/pressure.mjs && node tools/soak.mjs",
+    "check:online": "node tools/online-test.mjs && node tools/online-test.mjs relay ranked && node tools/online-test.mjs dropout",
+    "check:circuit": "node tools/drills-test.mjs && node tools/circuit-test.mjs && node tools/circuit-test.mjs touch",
+    "build:worker": "npm run build && node tools/worker.mjs",
+    "check:worker": "node tools/worker-test.mjs"
   },
   "dependencies": {
     "@fontsource/anton": "5.3.1",

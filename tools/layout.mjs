@@ -89,6 +89,7 @@ await runStage(
       '#padD',
       '#padguard',
       '#trainer',
+      '#labLink',
       '.actions',
     ]
     const lab = await verify(zones)
@@ -100,7 +101,23 @@ await runStage(
     await press('bot')
     assert.equal(await page.locator('#chain kbd').count(), 4)
     const overdrive = await verify(zones)
-    assert.deepEqual([...home, ...view, ...lab, ...leap, ...juggle, ...overdrive], [])
+    await press('route')
+    const five = await verify(zones)
+    await press('route')
+    assert.equal(await page.locator('#chain kbd').count(), 6)
+    const six = await verify(zones)
+    await press('dojo')
+    await press('trace')
+    await press('retry-drill')
+    for (const key of ['k', 'j', 'i', 'k']) {
+      await page.keyboard.press(key)
+      await step()
+    }
+    const history = await verify([...zones, '#history'])
+    assert.deepEqual(
+      [...home, ...view, ...lab, ...leap, ...juggle, ...overdrive, ...five, ...six, ...history],
+      [],
+    )
   },
   { width: 844, height: 390, quality: 'speed', touch: true, motion: false },
 )

@@ -1,4 +1,4 @@
-import { isAttack, moves, roster, legs, launches, inFlight } from './moves.ts'
+import { isAttack, moves, roster, legs, launches, inFlight, directional, finales } from './moves.ts'
 import type { Button, State, Strike, Identity } from './moves.ts'
 import { Corner } from './opponent.ts'
 
@@ -35,8 +35,19 @@ export const opposite = (s: Side): Side => (s === 1 ? 0 : 1)
 export const progress = (tick: number, start: number) => smooth((tick / start - 0.09) / 0.88)
 const isKick = (a: Strike) => (legs as readonly string[]).includes(a)
 export type Notice =
+  | 'entrance'
+  | 'announce'
+  | 'salute'
   | 'bell'
   | 'fight'
+  | 'perfect'
+  | 'parry'
+  | 'shatter'
+  | 'tech'
+  | 'grab'
+  | 'roll'
+  | 'ultimate'
+  | 'punish'
   | 'dash'
   | 'jump'
   | 'land'
@@ -69,9 +80,29 @@ export type Hit = {
   chain: string
   counter: boolean
   blocked: boolean
+  defense?: 'perfect' | 'parry' | 'shatter'
+  punish?: boolean
 }
-export type Options = { hero: Identity; mode: Mode; difficulty: Difficulty; seed?: number; bot?: Bot }
-type BufferKey = { button: Button; expiry: number; rising: boolean }
+export type Options = {
+  hero: Identity
+  mode: Mode
+  difficulty: Difficulty
+  seed?: number
+  bot?: Bot
+  rounds?: 1 | 2
+  health?: number
+  meter?: number
+  entrance?: boolean
+  style?: 'hunter' | 'sentinel' | 'trickster'
+}
+type BufferKey = { button: Button; expiry: number; opener?: Strike; guard: boolean; low: boolean }
+export type Sequence = {
+  kind: 'throw' | 'ultimate'
+  side: Side
+  tick: number
+  stage: number
+  pending: number
+}
 export class Combatant {
   id: Identity
   side: Side
@@ -90,6 +121,19 @@ export class Combatant {
   jumpZ = 0
   jumpBuffer = 0
   landingDelay = 0
+  strain = 0
+  guardAt = -1000
+  guardEdge = -1000
+  guardHeld = false
+  lastBlock = -1000
+  wake = 0
+  rollInput = false
+  // The next press has its own direction while a step or roll is still moving.
+  queuedX = 0
+  queuedZ = 0
+  armed = false
+  directionMove = false
+  lastJab = -1000
   prev = {
     x: 0,
     z: 0,
@@ -158,6 +202,11 @@ export class Combatant {
     this.connected = false
     this.blocked = false
   }
+  get recovering() {
+    if (this.action === 'parry') return this.tick > 8
+    if (this.action === 'roll') return this.tick > 13
+    return isAttack(this.action) && this.tick >= moves[this.action].start + moves[this.action].active
+  }
   get airborne() {
     return this.height > 0
   }
@@ -185,7 +234,7 @@ export class Combatant {
   }
   route(input: Button) {
     // A directional opener is a launcher, not the first cross of a ground string.
-    if (this.chain === 'B' && launches(this.action)) return
+    if (this.directionMove || this.action === 'clinch') return
     const moveset = roster[this.id].chain as Partial<Record<string, Strike>>
     return moveset[this.chain + input]
   }
@@ -202,6 +251,7 @@ export class Fight {
   options: Options
   phase: Phase = 'intro'
   beat = 0
+  sequence: Sequence | null = null
   elapsed = 0
   combatClock = CLOCK
   round = 1
@@ -222,7 +272,7 @@ export class Fight {
     this.options = o
     this.bot = o.bot ?? 'idle'
     this.seed = o.seed ?? Math.floor(Math.random() * 4294967296)
-    this.cpu = new Corner(o.difficulty)
+    this.cpu = new Corner(o.difficulty, o.style)
     this.players = this.create()
     this.start()
   }
@@ -238,22 +288,31 @@ export class Fight {
     const lab = this.options.mode === 'lab'
     this.phase = lab ? 'fight' : 'intro'
     this.elapsed = 0
+    this.sequence = null
     this.combatClock = CLOCK
     this.freeze = 0
     this.result = null
     this.previousBearing = this.bearing = PI / 2
     this.finishKO = false
-    this.limit = lab ? 0 : this.round === 1 ? 79 : 61
+    this.limit = lab ? 0 : this.round === 1 ? (this.options.entrance ? 176 : 79) : 61
     this.cpu.reset()
     this.players.forEach((p, i) => {
       p.wins = old[i].wins
       p.power = lab ? 100 : this.round === 1 ? 24 : min(74, old[i].power + 12)
+      if (!lab && i === 0 && this.round === 1) {
+        p.health = this.options.health ?? HP
+        p.power = this.options.meter ?? p.power
+      }
       p.x = -p.facing * (lab ? 0.523 : 0.916)
       p.yaw = (p.facing * PI) / 2
       p.enter(lab ? 'ready' : 'intro')
       p.snapshot()
     })
-    if (!lab) this.cue('bell', 0)
+    if (!lab) {
+      this.cue('bell', 0)
+      if (this.limit > 120) this.cue('entrance', 0)
+      else this.cue('announce', 0)
+    }
   }
   cue(event: Notice, side: Side, move?: Strike, amount?: number, counter?: boolean, chain?: string) {
     this.cues.push({ event, side, move, amount, counter, chain, beat: this.beat })
@@ -266,7 +325,7 @@ export class Fight {
     return length(...this.players)
   }
   get matchOver() {
-    return this.players.some((p) => p.wins >= 2)
+    return this.players.some((p) => p.wins >= (this.options.rounds ?? 2))
   }
   get seconds() {
     return Math.ceil(this.combatClock / 60)
@@ -305,18 +364,38 @@ export class Fight {
   // commands survive recovery; holding a button never repeats an attack.
   record(p: Combatant, input: Input) {
     if (this.phase !== 'fight' && !(this.phase === 'intro' && this.limit - this.elapsed < 8)) return
+    if (this.sequence) {
+      if (this.sequence.kind === 'throw' && this.sequence.side !== p.side && input.buttons.includes('A'))
+        p.lastJab = this.beat
+      return
+    }
+    if (input.block && !p.guardHeld && p.ready) {
+      // Tapping repeatedly cannot refresh the perfect guard window.
+      if (this.beat - p.guardEdge >= 15) p.guardAt = this.beat
+      p.guardEdge = this.beat
+    }
+    p.guardHeld = input.block
     for (const button of input.buttons) {
+      if (button === 'A') p.lastJab = this.beat
       if (button === 'X' && p.power < 100) {
         this.cue('empty', p.side)
         continue
       }
-      if (p.buffer.length >= 3) continue
+      if (p.buffer.length >= 4) continue
       const ending = p.buffer[p.buffer.length - 1]?.expiry ?? 0
       const extension = isAttack(p.action) ? clamp(moves[p.action].start - p.tick + 7, 0, 23) : 0
       const expiry = max(this.beat + max(16, extension), ending + 19)
-      p.buffer.push({ button, expiry, rising: button === 'B' && input.x * p.facing > 0.66 })
+      const opener =
+        input.block && button === 'A' ? 'clinch' : directional(p.id, button, input.x * p.facing)
+      p.buffer.push({ button, expiry, opener, guard: input.block, low: input.z < -0.29 })
     }
-    if (input.dash) p.dashBuffer = 8
+    if (input.dash) {
+      p.dashBuffer = 8
+      p.rollInput = input.block || p.action === 'down'
+      const mag = max(0.001, hypot(input.x, input.z))
+      p.queuedX = mag < 0.21 ? (p.rollInput ? -1 : 1) : (p.facing * input.x) / mag
+      p.queuedZ = mag < 0.21 ? 0 : input.z / mag
+    }
     if (input.jump && !p.airborne && p.action !== 'jump') {
       // Resolve the direction at the moment of the press. A thumb can
       // already be off the stick when a hit pause releases the jump.
@@ -340,6 +419,10 @@ export class Fight {
     this.beat++
     this.elapsed++
     if (this.phase === 'intro') {
+      if (this.limit > 120) {
+        if (this.elapsed === 56) this.cue('entrance', 1)
+        if (this.elapsed === 121) this.cue('announce', 0)
+      }
       if (++a.tick >= this.limit) this.skipIntro()
       else b.tick = a.tick
       return
@@ -355,6 +438,11 @@ export class Fight {
           : this.cpu.think(this)
       this.record(b, second)
     }
+    if (this.sequence) {
+      this.perform(this.sequence)
+      if (!this.lab && (a.health <= 0 || b.health <= 0)) this.finish()
+      return
+    }
     if (!this.lab) this.combatClock--
     this.act(a, b, first)
     this.act(b, a, second)
@@ -363,14 +451,18 @@ export class Fight {
     // Detect both attacks from the same positions so a trade has no P1 bias.
     const aHit = this.detect(a, b),
       bHit = this.detect(b, a)
-    if (aHit) this.resolve(aHit)
-    if (bHit) this.resolve(bHit)
+    if (aHit?.move === 'clinch' && bHit?.move === 'clinch') this.escape()
+    else {
+      // A clean hit stuffs a grab. If both strikes land, resolve a trade.
+      if (aHit && (!bHit || aHit.move !== 'clinch')) this.resolve(aHit, !!bHit)
+      if (bHit && (!aHit || bHit.move !== 'clinch')) this.resolve(bHit, !!aHit)
+    }
     if (this.lab) {
       for (const p of this.players) {
         if (this.beat - p.lastHurt >= 115) p.health = HP
         if (this.beat - p.lastAction >= 60 && !isAttack(p.action)) p.power = 100
       }
-    } else if (a.health <= 0 || b.health <= 0 || this.combatClock <= 0) {
+    } else if (a.health <= 0 || b.health <= 0 || (!this.sequence && this.combatClock <= 0)) {
       this.finish()
     }
   }
@@ -388,6 +480,9 @@ export class Fight {
         next.expiry = max(next.expiry, this.beat + moves[key].start + 10)
     }
     p.enter(key)
+    p.armed = false
+    p.directionMove = !!opener && !route && !inFlight(key)
+    p.wake = 0
     if (moves[key].special) p.power = 0
     p.yaw = aim(p, q)
     p.chain = chain
@@ -423,8 +518,8 @@ export class Fight {
       p.juggle = p.airTime = p.velocity = 0
       p.airForward = p.airSide = 0
       if (!end) {
-        p.landingDelay = knocked ? 10 : p.usedAirMove && !p.airContact ? 7 : 4
-        p.enter('landing')
+        p.landingDelay = p.usedAirMove && !p.airContact ? 7 : 4
+        p.enter(knocked ? 'down' : 'landing')
       } else if (p.action === 'jump' || p.action === 'tumble') p.enter('ready')
       this.cue('land', p.side)
       return
@@ -442,28 +537,55 @@ export class Fight {
     if (isAttack(was) && !p.connected && p.tick === moves[was].start + moves[was].active - 1)
       p.buffer.length = 0
     p.tick++
+    p.wake = max(0, p.wake - 1)
+    if (this.beat - p.lastBlock > 64) p.strain = max(0, p.strain - (p.guarding ? 0.22 : 0.73))
+    if (was === 'down') {
+      // Every landing has a safe recovery. Guard rises early, Dash rolls out.
+      if (p.tick >= 17 || (p.tick >= 8 && (input.block || p.dashBuffer))) {
+        p.enter('ready')
+        p.wake = 5
+        if (p.dashBuffer) p.dashWait = 0
+      }
+    }
     if (p.dashWait > 0) p.dashWait--
     p.dashBuffer = max(0, p.dashBuffer - 1)
     p.jumpBuffer = max(0, p.jumpBuffer - 1)
     if (
       isAttack(was)
-        ? p.tick >= moves[was].end
-        : was === 'step'
-          ? p.tick >= 14
-          : was === 'landing'
-            ? p.tick >= p.landingDelay
-            : (was === 'hurt' || was === 'block') && p.tick >= p.damage
+        ? p.tick >= moves[was].end + (!p.connected ? 4 : 0)
+        : was === 'roll'
+          ? p.tick >= 23
+          : was === 'parry'
+            ? p.tick >= 25
+            : was === 'step'
+              ? p.tick >= 14
+              : was === 'landing'
+                ? p.tick >= p.landingDelay
+                : (was === 'hurt' || was === 'block' || was === 'stagger') && p.tick >= p.damage
     )
       p.enter(p.airborne ? 'jump' : 'ready')
     while (p.buffer.length && p.buffer[0].expiry < this.beat) p.buffer.shift()
     const pending = p.buffer[0]
-    const route = pending ? p.route(pending.button) : undefined
+    const route = pending && !pending.guard ? p.route(pending.button) : undefined
     const canExit =
       (p.action === 'step' && p.tick >= 7) ||
       (p.action === 'landing' && p.landingDelay === 4 && p.tick >= 2)
     const follow = p.canChain && !p.blocked && launches(p.action)
     const control = p.ready || canExit
-    if (p.jumpBuffer && (control || follow)) this.jump(p, q)
+    if (p.dashBuffer && p.rollInput && !p.dashWait && control) {
+      p.enter('roll')
+      p.dashBuffer = p.jumpBuffer = p.sprint = 0
+      p.dashWait = 38
+      p.dashX = -Math.max(0.22, Math.abs(p.queuedX))
+      p.dashZ = p.queuedZ
+      p.yaw = aim(p, q)
+      this.cue('roll', p.side)
+    } else if (pending?.guard && pending.button === 'B' && control) {
+      p.buffer.shift()
+      p.enter('parry')
+      p.guardLow = pending.low
+      p.dashBuffer = p.jumpBuffer = 0
+    } else if (p.jumpBuffer && (control || follow)) this.jump(p, q)
     else if (pending && (control || (p.canChain && route) || follow)) {
       p.buffer.shift()
       this.startAttack(
@@ -471,8 +593,9 @@ export class Fight {
         q,
         pending.button,
         p.canChain ? route : undefined,
-        pending.rising && !follow ? roster[p.id].launcher : undefined,
+        !follow ? pending.opener : undefined,
       )
+      p.armed = pending.guard && pending.button === 'X' && p.power === 0 && !follow
     } else if (p.ready || (canExit && input.block)) {
       if (input.block) {
         if (p.action !== 'guard') p.enter('guard')
@@ -480,24 +603,34 @@ export class Fight {
         p.dashBuffer = 0
       } else if (p.dashBuffer > 0 && !p.dashWait) {
         p.enter('step')
+        p.dashX = p.queuedX
+        p.dashZ = p.queuedZ
         p.dashBuffer = 0
         p.dashWait = 20
         p.sprint = 0
-        const mag = max(0.001, hypot(input.x, input.z))
-        p.dashX = mag < 0.21 ? 1 : (p.facing * input.x) / mag
-        p.dashZ = mag < 0.21 ? 0 : input.z / mag
         this.cue('dash', p.side)
       } else if (p.action === 'guard') p.enter('ready')
     }
     if (p.action === 'jump' && !p.airborne && p.tick >= 2) p.velocity = p.id === 'elara' ? 0.091 : 0.087
     if (p.airborne || p.velocity > 0) {
       this.flight(p, q)
-      if (p.action === 'jump' && p.airTime >= 2 && !p.usedAirMove && pending && pending.button !== 'X') {
+      const link =
+        p.action === 'hammer' &&
+        p.airContact &&
+        !p.blocked &&
+        p.tick >= moves.hammer.start + 2 &&
+        (pending?.button === 'C' || pending?.button === 'D')
+      if (
+        ((p.action === 'jump' && p.airTime >= 2 && !p.usedAirMove) || link) &&
+        pending &&
+        pending.button !== 'X'
+      ) {
         const key = pending.button === 'A' || pending.button === 'B' ? 'hammer' : roster[p.id].airKick
         // A very late press should be the first grounded command on touchdown.
         if (p.velocity > 0 || p.height + p.velocity * moves[key].start > 0.002825 * moves[key].start ** 2) {
           p.buffer.shift()
           p.usedAirMove = true
+          if (link) p.airForward = max(p.airForward, 2.18)
           this.startAttack(p, q, pending.button, undefined, key)
         }
       }
@@ -522,6 +655,12 @@ export class Fight {
       dx = p.forward * STEP
       dz = p.lateral * STEP
       p.walk += hypot(dx, dz * 1.24) / 0.987
+    } else if (action === 'roll') {
+      const speed = smooth((p.tick + 1) / 20) - smooth(p.tick / 20)
+      dx = p.dashX * speed * 1.19
+      dz = p.dashZ * speed * 1.26
+      p.forward = p.lateral = 0
+      p.yaw += direction * 0.42
     } else if (action === 'step') {
       const speed = smooth((p.tick + 1) / 13) - smooth(p.tick / 13)
       dx = p.dashX * speed * (p.dashX >= 0 ? 1.075 : 0.926)
@@ -578,13 +717,19 @@ export class Fight {
     }
   }
   detect(p: Combatant, q: Combatant): Impact | undefined {
-    if (!p.active || !isAttack(p.action)) return
+    if (!p.active || !isAttack(p.action) || q.action === 'down' || q.wake > 0) return
+    if (
+      p.action === 'clinch' &&
+      (q.airborne || q.action === 'block' || q.action === 'hurt' || q.action === 'jump')
+    )
+      return
     const m = moves[p.action]
     const dist = length(p, q),
       yaw = aim(p, q)
     const offAxis = abs(sin(yaw - p.yaw)) * dist
     const evade =
-      q.action === 'step' && abs(q.dashZ) > 0.57 && q.tick >= 2 && q.tick <= 10 && m.tracking < 0.39
+      (q.action === 'step' && abs(q.dashZ) > 0.57 && q.tick >= 2 && q.tick <= 10 && m.tracking < 0.39) ||
+      (q.action === 'roll' && q.tick >= 2 && q.tick <= 13 && m.level !== 'low' && m.tracking <= 0.48)
     const over =
       q.airborne &&
       (m.level === 'low'
@@ -600,21 +745,74 @@ export class Fight {
       if (p.tick === m.start && dist <= m.range + 0.06 && !duck) this.cue('evade', q.side, p.action)
       return
     }
-    const blocked = q.guarding && (q.guardLow ? m.level === 'low' : m.level !== 'low')
+    const blocked =
+      p.action !== 'clinch' && q.guarding && (q.guardLow ? m.level === 'low' : m.level !== 'low')
     const counter = !q.airborne && isAttack(q.action) && q.tick < moves[q.action].start
     return { side: p.side, move: p.action, dir: yaw, blocked, counter, chain: p.chain }
   }
-  resolve(hit: Impact) {
+  resolve(hit: Impact, trade = false) {
     const { side, move, dir, blocked, counter, chain } = hit
     const p = this.players[side],
       q = this.players[opposite(side)],
       m = moves[move]
-    const chainable = this.beat - p.lastAt < 46 && p.lastHurt < p.lastAt
+    if (move === 'clinch') {
+      this.sequence = { kind: 'throw', side, tick: 0, stage: 0, pending: 0 }
+      p.enter('throw')
+      q.enter('caught')
+      for (const f of this.players) {
+        f.yaw = aim(f, this.players[opposite(f.side)])
+        f.buffer.length = 0
+        f.jumpBuffer = f.dashBuffer = f.pushX = f.pushZ = 0
+      }
+      this.cue('grab', side, move)
+      return
+    }
+    const parried =
+      q.action === 'parry' &&
+      q.tick >= 2 &&
+      q.tick <= 8 &&
+      (q.guardLow ? m.level === 'low' : m.level !== 'low')
+    const perfect = blocked && this.beat - q.guardAt <= 4
+    if (perfect || parried) {
+      p.enter('stagger')
+      p.damage = parried ? 29 : 15
+      p.buffer.length = 0
+      q.enter('block')
+      q.damage = parried ? 5 : 3
+      q.strain = max(0, q.strain - (parried ? 56 : 30))
+      q.guardAt = -1000
+      q.power = min(100, q.power + (parried ? 24 : 12))
+      p.hits = 0
+      this.freeze = parried ? 6 : 3
+      const defense = parried ? 'parry' : 'perfect'
+      this.cue('clash', side, move, 0)
+      this.cue(defense, q.side, move)
+      this.log.push({
+        side,
+        move,
+        tick: this.beat,
+        damage: 0,
+        counter: false,
+        blocked: true,
+        chain,
+        defense,
+      })
+      if (this.log.length > 100) this.log.shift()
+      return
+    }
+    const punish = !trade && !blocked && (q.recovering || q.action === 'stagger')
+    if (blocked) {
+      q.strain = min(100, q.strain + (m.special ? 48 : Math.ceil(11 + m.power * 0.14)))
+      q.lastBlock = this.beat
+    }
+    const broken = blocked && q.strain >= 100
+    const cinema = !trade && !blocked && m.special && p.armed && !q.airborne
+    const chainable = p.hits > 0 && this.beat - p.lastAt < 46 && p.lastHurt < p.lastAt
     const count = chainable ? p.hits + 1 : 1
     const raw = Math.round(
       m.power * (q.juggle ? 0.79 : 1) * (counter ? 1.21 : 1) * max(0.7, 1 - 0.055 * (count - 1)),
     )
-    const damage = blocked ? (m.special ? 25 : 0) : raw
+    const damage = blocked ? (m.special ? 25 : 0) : cinema ? min(52, q.health - 1) : raw
     const kick = isKick(move)
     if (!m.special) p.power = min(100, p.power + Math.ceil((blocked ? 0.06 : 0.165) * raw) + 1)
     q.power = min(100, q.power + (blocked ? 4 : Math.ceil(0.104 * raw)))
@@ -644,6 +842,14 @@ export class Fight {
       q.airTime = 0
       q.airSide = q.airForward = 0
       q.juggle++
+    } else if (broken) {
+      q.enter('stagger')
+      q.strain = 0
+      q.damage = 43
+      q.buffer.length = 0
+      this.cue('shatter', side, move)
+    } else if (!blocked && !cinema && (m.special || move === 'sweep')) {
+      q.enter('down')
     } else q.enter(blocked ? 'block' : 'hurt')
     if (!blocked) q.buffer.length = 0
     q.jumpBuffer = q.dashBuffer = 0
@@ -654,7 +860,113 @@ export class Fight {
     q.pushZ = cos(dir) * force * 0.215
     this.freeze = max(this.freeze, blocked ? 1 : m.special ? 6 : m.power >= 95 ? 3 : 2)
     this.cue(blocked ? 'clash' : 'hit', side, move, damage, counter, chain)
-    this.log.push({ side, move, tick: this.beat, damage, counter, blocked, chain })
+    if (punish) this.cue('punish', side, move)
+    if (cinema) {
+      this.sequence = { kind: 'ultimate', side, tick: 0, stage: -1, pending: 52 - damage }
+      this.cue('ultimate', side, move)
+      p.armed = false
+      q.pushX = q.pushZ = 0
+      for (const f of this.players) {
+        f.buffer.length = 0
+        f.jumpBuffer = f.dashBuffer = f.forward = f.lateral = 0
+      }
+    }
+    this.log.push({
+      side,
+      move,
+      tick: this.beat,
+      damage,
+      counter,
+      blocked,
+      chain,
+      punish,
+      defense: broken ? 'shatter' : undefined,
+    })
+    if (this.log.length > 100) this.log.shift()
+  }
+  escape() {
+    this.sequence = null
+    for (const f of this.players) {
+      const away = aim(this.players[opposite(f.side)], f)
+      f.pushX = sin(away) * 0.073
+      f.pushZ = cos(away) * 0.073
+      f.enter('stagger')
+      f.damage = 15
+      f.buffer.length = 0
+      f.hits = 0
+    }
+    this.freeze = 4
+    this.cue('tech', 0, 'clinch')
+  }
+  // Both players share this short, tick-driven choreography. No browser
+  // timers, random poses or damage from the renderer can affect a replay.
+  perform(sequence: Sequence) {
+    const { side, kind } = sequence
+    const p = this.players[side],
+      q = this.players[opposite(side)]
+    const t = ++sequence.tick
+    p.tick++
+    q.tick++
+    if (kind === 'throw') {
+      if (t <= 12 && this.beat - q.lastJab <= 5) {
+        this.escape()
+        return
+      }
+      if (t === 31) {
+        this.sequenceHit(sequence, 'clinch', moves.clinch.power, true)
+        p.enter('landing')
+        p.landingDelay = 13
+        p.power = min(100, p.power + 17)
+      }
+      return
+    }
+    const parts = finales[p.id]
+    if (sequence.stage === -1 && t < 20) return
+    if (sequence.stage === -1 || p.tick >= moves[p.action as Strike].start + 6) {
+      const [key] = parts[++sequence.stage]
+      p.enter(key)
+      p.count++
+      p.lastAction = this.beat
+      this.cue('strike', side, key)
+    }
+    const [key, power] = parts[sequence.stage]
+    const m = moves[key]
+    const gap = this.distance
+    const dx = max(0, gap - 0.934) * 0.21
+    p.x += sin(p.yaw) * dx
+    p.z += cos(p.yaw) * dx
+    p.constrain()
+    if (p.tick === m.start - 4) this.cue('miss', side, key)
+    if (p.tick === m.start) this.sequenceHit(sequence, key, power, sequence.stage === parts.length - 1)
+  }
+  sequenceHit(sequence: Sequence, key: Strike, amount: number, final: boolean) {
+    const { side } = sequence
+    const p = this.players[side],
+      q = this.players[opposite(side)]
+    const throwHit = key === 'clinch'
+    const damage = final ? amount + sequence.pending : min(amount, q.health - 1)
+    if (!final) sequence.pending += amount - damage
+    q.health = max(this.lab ? 1 : 0, q.health - damage)
+    this.scored[side] += damage
+    q.lastHurt = p.lastAt = this.beat
+    p.hits = throwHit ? 1 : p.hits + 1
+    p.total = throwHit ? damage : p.total + damage
+    q.hits = 0
+    q.lowHit = false
+    q.power = min(100, q.power + Math.ceil(0.104 * damage))
+    if (!side) this.best = max(this.best, p.hits)
+    p.connected = true
+    this.freeze = final ? 7 : 3
+    q.enter(final ? 'down' : 'hurt')
+    q.damage = 23
+    if (final) {
+      this.sequence = null
+      q.pushX = sin(p.yaw) * 0.17
+      q.pushZ = cos(p.yaw) * 0.17
+    }
+    const chain = throwHit ? 'G+A' : 'G+X'
+    this.cue('hit', side, key, damage, false, chain)
+    this.log.push({ side, move: key, tick: this.beat, damage, counter: false, blocked: false, chain })
     if (this.log.length > 100) this.log.shift()
   }
   finish() {
@@ -679,6 +991,7 @@ export class Fight {
       if (p.action === 'fall' && p.tick === 31) this.cue('fall', p.side)
       if (isAttack(p.action) && p.tick >= moves[p.action].end) p.enter(p.airborne ? 'jump' : 'ready')
       if (this.elapsed === 42 && p.side === this.result) p.enter('win')
+      if (this.elapsed === 68 && p.side === this.result) this.cue('salute', p.side)
       p.forward *= 0.7
       p.lateral *= 0.7
     }

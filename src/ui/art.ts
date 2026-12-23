@@ -11,6 +11,13 @@ export const wordmark = `<svg viewBox="0 0 636 116" aria-hidden="true" class="wo
 <path fill-rule="evenodd" d="M519 0H593L610 17V52L595 67H583L607 106H573L551 68H548V106H519ZM548 23V46H578L581 43V26L578 23Z"/>
 </g></svg>`
 const marks = {
+  copy: '<rect x="8" y="8" width="13" height="13" rx="1"/><path d="M16 5V3H3V16H5"/>',
+  cup: '<path d="M6 4h12v5a6 6 0 0 1-12 0zM6 6H2q0 7 6 7m10-7h4q0 7-6 7M12 15v5M7 21h10"/>',
+  world:
+    '<circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.5" ry="9.5"/><path d="M3 12h18M5 6q7 3 14 0M5 18q7-3 14 0"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
+  wardrobe: '<path d="M8 3 2 7l3 5 2-2v11h10V10l2 2 3-5-6-4q-4 6-8 0Z"/>',
+  vista: '<path d="m2 19 7-11 4 6 3-4 6 9ZM8 12l2 1 1-2"/><circle cx="16" cy="5" r="2"/>',
   pause: '<path stroke-width="4" d="M8 5V19M16 5V19"/>',
   sound: '<path d="M4 9h3l5-4v14l-5-4H4zM15.2 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
   mute: '<path d="M3 9h3l5-4v14l-5-4H3zM16 9l5 6m0-6-5 6"/>',

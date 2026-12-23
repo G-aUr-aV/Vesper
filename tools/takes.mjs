@@ -10,18 +10,23 @@ const folder = process.env.LOCATION || '.temp/takes'
 const api = process.argv.includes('gpu') ? 'gpu' : 'gl'
 const mobile = process.argv.includes('touch')
 const width = Number(process.env.W || (mobile ? 852 : 910))
-const end = Number(process.env.END || 1035)
-const start = Number(process.env.START ?? -79)
+const end = Number(process.env.END || 1278)
+const start = Number(process.env.START ?? -176)
 const stride = Number(process.env.EVERY || 1)
 const height = Number(process.env.H || (mobile ? 393 : Math.round((width * 9) / 16)))
 mkdirSync(folder, { recursive: true })
-const label = (t) => folder + '/f' + String(t + 79).padStart(4, '0') + '.jpg'
+const label = (t) => folder + '/f' + String(t + 176).padStart(4, '0') + '.jpg'
 await runStage(
   async ({ page, c }) => {
+    await page.waitForFunction(() => !window.vesper.loading)
+    const arena = process.env.ARENA || 'panorama'
+    await page.evaluate(async (id) => {
+      if (!(await window.vesper.map(id))) throw Error('Could not load capture stage')
+    }, arena)
     await page.evaluate(() => {
       const a = window.vesper
       const s = a.stage
-      window.showcase = { render: s.env.render, events: [], frame: -79, capture: new Map() }
+      window.showcase = { render: s.env.render, events: [], frame: -176, capture: new Map() }
       const take = window.showcase
       let seed = 1278
       Math.random = () => {
@@ -31,8 +36,18 @@ await runStage(
       // Index audio events and animations by simulation frame, so a slow
       // software renderer cannot change the rhythm of the captured performance.
       a.sound.unlock = () => {}
-      for (const k of ['sample', 'beep']) a.sound[k] = (...args) => take.events.push([take.frame, k, args])
+      for (const k of ['sample', 'beep'])
+        a.sound[k] = (...args) => {
+          const sample = [take.frame, k, args, null]
+          take.events.push(sample)
+          return {
+            stop: () => {
+              sample[3] ??= take.frame
+            },
+          }
+        }
       a.start('duel', true)
+      if (a.session.limit !== 176) throw Error('Capture requires the full entrance')
       document.querySelector('#wipe').hidden = true
       window.film = (t) => {
         while (take.frame <= t) {
@@ -73,6 +88,7 @@ await runStage(
           const a = window.vesper
           return {
             audio: window.showcase.events,
+            intro: 176,
             score: a.session.players.map((p) => p.health),
             finished: a.session.phase,
           }

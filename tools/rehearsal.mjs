@@ -64,10 +64,15 @@ export const runStage = async (
     await step(1)
   }
   try {
-    await page.addInitScript((config) => localStorage.setItem('vesper.1', JSON.stringify(config)), {
-      quality,
-      motion,
-    })
+    await page.addInitScript(
+      (config) => {
+        if (!localStorage.getItem('vesper.1')) localStorage.setItem('vesper.1', JSON.stringify(config))
+      },
+      {
+        quality,
+        motion,
+      },
+    )
     await page.goto(url + '?rehearse&' + api, { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => window.vesper || !document.querySelector('#failure').hidden, null, {
       timeout: 30000,

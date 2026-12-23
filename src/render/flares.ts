@@ -16,6 +16,7 @@ const gold = color(0xffbc46),
 const clip = (n: number) => max(0, min(n, 1))
 const pick = (a: number, b: number) => a + (b - a) * Math.random()
 const hand: Record<Strike, string> = {
+  clinch: 'RHand',
   jab: 'LHand',
   cross: 'RHand',
   hook: 'LHand',

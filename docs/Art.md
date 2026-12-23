@@ -1,6 +1,6 @@
-# Vesper Ink artwork
+# Vesper artwork
 
-The four original images below were generated with the built-in image tool. Its prompts are reproduced here for the art handoff. The source archive includes the actual images. Running the game does not call an image service.
+The original images below were generated with the built-in image tool. Its prompts are reproduced here for the art handoff. The source archive includes the actual images. Running the game does not call an image service.
 
 The faces in `duo.png` supply textures for three-dimensional heads. Each head has separate modeled hair, earrings and accessories. The other atlas combines a tiger, a crane, flame panels and feathers. `tools/atlas.mjs` packs these images, the custom hair panels and boot tread. The sunset and nightfall pictures become a single wraparound panorama in `tools/district.mjs`. See [Development](Development.md) for regeneration steps.
 
@@ -34,4 +34,46 @@ An extremely wide 3:1 panorama of a vibrant modern original Japanese illustrated
 
 ```text
 EXTRA WIDE 3:1 Panoramic background painting of a cityscape in the just-after-sunset blue hour. Gorgeous vibrant premium Japanese anime scenery in the style of a high-end 2D animated film, graphic hand painted dark ink edges and bold cel colors. Fully original. Looking out from a very high rooftop over a distant enormous futuristic Tokyo-inspired CITY and harbor. At 50 percent distance from the top, quiet pastel violet-pink band of light separates the electric purple darkening indigo sky lit by a small paper-thin warm ivory crescent moon at middle x=52%, y=40%, and the low far mountains, a thin line 60% of the way down. Hot pink sunset light still along the sides and lower clouds, crisp dark periwinkle and violet clouds rimmed with bright fuchsia and streaks of pink. A glowing cable-stayed bridge with two very graphic tall spires lit up in icy blue across the distant bay, surrounded by luminous windows of navy-blue high rises and a distant sparkling skyline. Several groups of medium towers rising on the left and right sides of the picture, with delicate lilac accents, hints of neon cyan offices and white night lights. Far buildings recede into the pink haze, feeling of speed and romance. Gorgeous line art. The sky is clean behind the moon. Precise horizontal level camera and horizon. No foreground surface at all, the bottom edge of the picture is the dark indigo city buildings with only small window lights. No text, logos, sun, people or UI. No floor or foreground at any point. No bright flares or effects. 2D illustrated game environment art, no 3D or realism.
+```
+
+## Additional arenas
+
+Each of these four original paintings came from one request to the built-in image tool. Each request combined the shared opening, the corresponding landscape brief and the shared closing below. The PNG files in `.studio/` are the production masters.
+
+After installing the project dependencies, run `node tools/horizons.mjs` from the repository root. It builds each 724-pixel-tall WebP panorama in `public/art/` and all five 360 × 144 arena thumbnails, including the original sunset view. The script chooses a path of similar colors through the overlapping edges and feathers the join. The per-image overlap preserves the linework of nearby branches and architecture. The renderer can wrap the resulting texture in either direction.
+
+### Shared opening
+
+```text
+Create ONE original, full-bleed 3:1 ULTRAWIDE horizontal landscape artwork as wide as possible, a single cinematic vista wallpaper. Premium contemporary anime feature-film hand-painted background plate for a beautiful cel-shaded 3D fighting game, looking outward from an elevated arena at the scenery BEYOND it. No arena visible. Crisp ink edges and refined sculpted cel-paint shapes with subtle gradients, exquisite tiny details gathered into large readable forms, dramatic atmospheric depth and luminous color, confident refined production background painting, absolutely sharp and clean at game resolution.
+```
+
+### .studio/shrine.png
+
+```text
+A violet moonlit lakeside shrine, seen from up high across a mirror-calm flooded valley. Hero motif: a crisp perfectly round silvery glowing FULL MOON centered exactly in the middle of the image (x 50%, y 47%), diameter 29% of the image height, casting a lunar path over a misty lavender lake. One stately vermilion torii gate with a traditional dark curved cap and braided rope rises out of the water slightly left (x 31%); a small jewel-like five story pagoda with warm lit windows nestled among purple pine ridges at x 68%, receding mountain islands. Dainty groups of floating amber paper lanterns with long warm reflected highlights skim the bottom of the lake. A few petals. Delicate lavender-pink sakura boughs and dark foliage near the outer quarters frame the lake, far edges recede into dark indigo pine shapes. Cinematic violet and indigo skies with cobalt brush-shaped clouds crossing below the moon, pinprick stars. Magical, cool and quietly electric chiaroscuro. Preserve calm luminous negative space near center.
+```
+
+### .studio/neon.png
+
+```text
+Deep midnight adjacent city block viewed from a high urban rooftop across the street. Immersive anime rail district after rain, cobalt shadows, electric cyan highlights with vivid hot pink and a few tangerine lights. One graceful elevated rail viaduct with a sleek teal commuter train and tiny warmly lit windows curves panoramically across the lower center into the city's depth, at about y 60% from top. Punchy, sharply inked, irregular low-rise buildings bundled in cables and neon pictogram signs in the outer quarters at left and right. One enormous vivid pink circular koi fish silhouette sign at x 30%, y 48% and one small electric cyan diamond shaped lightning sign on an opposing rooftop. Distant center skyline of taller ultramodern glass towers fading into a quieter luminous blue atmospheric haze with an elegant softly glowing central spire and streaks of stylized indigo clouds. An original neon city that feels alive. Signs are pure graphic icons ONLY. No alphabet or lettering. Edges fade towards deep ultramarine building silhouettes. Keep the middle airy and legible.
+```
+
+### .studio/summit.png
+
+```text
+A crisp late-winter dawn in an alpine mountain monastery high above an ocean of billowing low-altitude clouds. Breathtaking, pristine blue-sky panorama. The hero is a bold sculptural snow-covered, craggy pyramidal peak just left of center (x 46%, summit y 35%), gilded with a streak of peach sunlight on one side while the broader face is in luminous glacier-blue shadow. Atmospheric layered rows of smaller white distant peaks standing clear against a bright azure sky streaked with slender, elegant, windswept cirrus clouds. In the right third (x 68%, y 53%) an exquisite vermilion mountain temple of stacked roofs and sculpted dark teal upturned eaves laden with thick snow, perched on the edge of a rocky isolated cliff with a handful of snow-tipped pines, warm yellow windows, a pair of windswept red streamers. Dark icy blue snow-draped fir silhouettes only in lower outer quarters. Sharp crystalline air, premium painterly anime background, quiet scale and a feeling of altitude. The lower center is a serene misty blue cloud bank.
+```
+
+### .studio/tide.png
+
+```text
+A tropical crescent cove, warm golden-hour evening seen from a raised bluff overlooking a brilliantly turquoise, jade and aquamarine ocean. The hero motif is a blazing warm ivory setting sun at x 52%, y 44% (diameter 17% of the frame height) descending towards a perfectly level sea horizon at y 54%, making a dazzling path of dancing short broken pale-gold highlights on the lagoon. Huge dramatic apricot and flamingo billowing cumulus clouds kissed with lilac shadows towering in a luminous sky of honey, tangerine and soft mint. A pair of palm-covered turquoise volcanic islets, one at x 34%, spatially layered further into the mist. Two tiny elegant lateen sailboats silhouetted in peach haze. Silky pale aqua breakers with fine white foam rolling towards a small ivory sand cove on the lower right. Gracefully arching dark teal coconut palms bending into the image from the outer quarters (around x 23% & 77%) frame the scene. Lush broad leaf flora in the very bottom corners. Bright summer air, warm and alive. Clean open center, graphic clarity.
+```
+
+### Shared closing
+
+```text
+Wide, level, straight-on view. The hero motif sits in the MIDDLE of the total image, leaving generous sky above, because the upper strip and extreme left and right get cropped during gameplay. Keep leftmost and rightmost 6 percent similar in color and horizon with subdued detail for panoramic tiling. Only the seamless scenery, extending to all four edges. No human figures or fighters, no text or lettering of any kind, no signature, logo, label, border, black bars, no HUD, no game interface, no montage, no arena platform or stage floor, no nearby ground or railing, no lens flare. This is a single original landscape, aspect ratio 3:1.
 ```

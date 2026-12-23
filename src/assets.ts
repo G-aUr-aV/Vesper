@@ -5,5 +5,5 @@ declare global {
   }
 }
 export function art(name: string) {
-  return window.vesperArt?.[name] ?? './art/' + name + '?v=3'
+  return window.vesperArt?.[name] ?? './art/' + name + '?v=4'
 }

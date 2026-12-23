@@ -1,21 +1,26 @@
-# Vesper · Midnight District
+# Vesper · Aftershock
 
-**[Download the offline game](https://github.com/G-aUr-aV/Vesper/raw/refs/heads/main/release/Vesper.html)** · [Controls](#play) · [Build and test](#build) · [Contributing](CONTRIBUTING.md)
+**[Offline game](release/Vesper.html)** · [Controls](#play) · [Build and test](#build) · [Contributing](CONTRIBUTING.md)
 
 [![CI](https://github.com/G-aUr-aV/Vesper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/G-aUr-aV/Vesper/actions/workflows/ci.yml)
 
 ![Kaia lands a roundhouse during the in-engine exhibition](docs/Roundhouse.jpg)
 
-Two former sparring partners, one rooftop in Tokyo and an unpaid dinner bet. Jump a sweep, launch your rival and follow her into the air. **Ink 0.3** brings illustrated faces, custom jacket and sash artwork and a wraparound Tokyo skyline to this 3D duel. Kaia fights in a compact kickboxing guard. Elara controls the distance with long kicks from a wider stance.
+For five years, Kaia and Elara sparred on a rooftop in Tokyo. The loser bought noodles. Elara returns from three years on the circuit with a silver medal. Kaia still has the receipt.
+
+**Aftershock 0.4** is a 3D fighting game for keyboard, controller and touch. Kaia closes the distance with short punches and driving knees. Elara controls space with high kicks and spinning counters. Take their rivalry through [five arenas](docs/Arenas.jpg), learn both styles in the [training lab](docs/Lab.jpg) or fight another player.
 
 ## Play
 
-Open `release/Vesper.html` in a recent desktop browser. Everything is inside that file, including the two fighters, music, fonts and credits. For a phone, [build the site](#build) and serve the static files over HTTPS. Turn the phone sideways for more room.
+Open `release/Vesper.html` in a recent desktop browser. Everything is inside that file, including the two fighters, music, fonts and credits. On phones, use the [web build](#build) over HTTPS. Turn sideways for a wider view. The [online lobby](docs/Online.md) requires the server build.
 
-- **Watch demo** runs a short fight through the real combat simulation. Select **Fight** during playback to take on the CPU with your selected fighter.
+- **Watch demo** plays a 24-second fight through the real combat simulation, including both ultimates. Select **Fight** during playback to take on the CPU with your selected fighter.
 - Select **Kaia** or **Elara** with the portraits. Select the fighter’s **name** to read her story, drag to orbit and play her signature at half speed.
 - **Fight** is first to two rounds. Choose Rookie, Rival or Ace. Each round lasts 60 seconds on the combat clock. Ties replay.
-- **Practice** starts in range with a full meter. Tap the combo name to cycle through six drills and the opponent to cycle between standing, high guard, low guard and sparring. Reset to bring both fighters back to the centre.
+- **Practice** starts in range with a full meter. Select **Lab** to watch any of 11 challenges per fighter at half speed. **Try this combo** puts you in control. Inspect the last hit, total damage, frame data and input history. Tap the opponent to cycle through standing, high guard, low guard and sparring.
+- **Arcade** opens the Circuit. Fight from Solstice Bay through Cloudbreak, Koi Express and Moon Gate to Midnight District. **Survival** carries your health and meter between fights, restoring 190 HP per win. A loss ends your streak. Return with the same fighter to resume between bouts.
+- **Outfits & colors** lets you try on either cut, headgear and four colors. Clear Arcade or earn 240 XP for the Ceremony coat. A first win or three completed drills unlocks the accessories. View your seven medals under **Arcade → Medals**. Progress stays in this browser.
+- **Online** offers a six-character private room code, ranked matchmaking and standings. In a private playtest both devices need access to the same Site and separate browser storage. Relay is the default. Direct is optional for trusted opponents.
 - **Local duel** supports two players on one device. One connected gamepad controls P2. With two, the first controls P1 and the second controls P2. For shared keys, see the table below.
 
 | Action                   | Keyboard  | Second player | Standard controller | Touch               |
@@ -32,6 +37,23 @@ Open `release/Vesper.html` in a recent desktop browser. Everything is inside tha
 
 Push the joystick diagonally up to jump toward or away from your opponent. Lower it before your next jump. Holding it up through a landing gives one jump. Double-tap left or right to dash. Enter skips a round introduction. An opening dash, jump or attack also starts the round and performs the move. Escape or P pauses, and R resets Practice. A standard controller uses Xbox button positions. A keyboard may limit how many keys register at once.
 
+## Advanced techniques
+
+| Try                             | Input                                                                                                    |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Check hook, sweep or teep       | Hold away and tap Jab, Low or Kick                                                                       |
+| Rising fist or Sky arc          | Hold toward the opponent and tap Cross                                                                   |
+| Kaia’s knee or Elara’s axe kick | Hold toward the opponent and tap Kick                                                                    |
+| Throw                           | Guard + Jab at close range. Jab within 12 frames to escape.                                              |
+| Parry                           | Guard + Cross just before impact. Hold down against a low.                                               |
+| Evasive roll                    | Guard + Dash. After a knockdown, tap Dash to roll or hold Guard to stand earlier.                        |
+| Perfect guard                   | Start guarding within four ticks of contact. Holding guard through repeated strikes risks a guard break. |
+| Scarlet Rush or Lunar Eclipse   | At full meter, land a grounded Guard + Arts attack. Arts alone performs your signature.                  |
+
+On a phone, you can slide a single thumb from Guard and release on Jab or Cross. Try a backdash to draw out a slow kick, then close the gap before your opponent recovers. Ace remembers repeated attacks between rounds.
+
+![Elara lands Lunar Eclipse on the Koi Express platform](docs/Eclipse.jpg)
+
 ## Try an air combo
 
 ![Kaia lands Tiger Knee in a phone-sized Practice session](docs/TigerKnee.jpg)
@@ -44,11 +66,11 @@ Push the joystick diagonally up to jump toward or away from your opponent. Lower
 
 ![Kaia in the 3D fighter viewer](docs/Kaia.jpg)
 
-**Kaia** fights close with a kickboxer’s guard. Tap **J → J → K** to land Ignition. For Overdrive, connect **J → K → I → L** with a full meter. Redline can beat a low guard.
+**Kaia** fights close with a kickboxer’s guard. Tap **J → J → K** to land Ignition. For Overdrive, connect **J → K → I → L** with a full meter. Redline can beat a low guard. Supernova is **J → J → I → J → K → L**.
 
 ![Elara demonstrating Moonfall](docs/Moonfall.jpg)
 
-**Elara** uses a wider taekwondo stance. Tap **J → U → I** for Blue Hour. Try **U → I → I → L** for Eclipse. Moonfall tracks a sidestep but can be ducked.
+**Elara** uses a wider taekwondo stance. Tap **J → U → I** for Blue Hour. Try **U → I → I → L** for Eclipse. Moonfall tracks a sidestep but can be ducked. Blue Nova is **J → I → J → K → I → L**.
 
 Press the next button as the previous hit lands. A miss breaks the string. Block high to catch mid attacks, then shift into low guard to avoid a high punch or stop a sweep.
 
@@ -81,13 +103,14 @@ See [Development and verification](docs/Development.md) to rebuild the original 
 | `dist/index.html` with its sibling assets | Static hosting at a root or subpath                                         |
 | `release/Vesper.html`                     | Self-contained desktop file                                                 |
 | `release/Vesper-Sites.zip`                | The contents of `dist/` with `index.html` at the archive root               |
+| `release/Vesper-Worker.zip`               | Game, online match server and ordered D1 migration, without a Site identity |
 | `release/Vesper-Exhibition.mp4`           | Optional 1080p recording rendered by the film tools                         |
 | `release/Vesper-Source.zip`               | Editable project, tests, tools and art inputs when present                  |
 | `release/SHA256SUMS`                      | Integrity checks for the exported files and the exhibition movie if present |
 
-For ChatGPT Sites, use the static output in `dist`. The ZIP contains the same payload. The game needs no runtime server, account, database or external file host.
+For matchmaking, package the Worker with a D1 binding named `DB` and the migration in `drizzle/`. See [Online play and deployment](docs/Online.md). The static ZIP and standalone HTML include solo play and same-device duels. They can run without a backend.
 
-See [verification and asset notes](docs/Development.md) for browser checks, the art pipeline and film capture. View [Kaia](docs/Title.jpg) and [Elara](docs/Second.jpg), the [landscape controls](docs/PhonePractice.jpg), [portrait controls](docs/Starfall.jpg), [a fight in nine frames](docs/Framing.jpg), [original artwork](docs/Art.md) and [third-party notices](public/credits.txt).
+See [verification and asset notes](docs/Development.md) for browser checks, the art pipeline and film capture. View [Kaia](docs/Title.jpg) and [Elara](docs/Second.jpg), the [landscape controls](docs/PhonePractice.jpg), [portrait controls](docs/Starfall.jpg), [a fight in nine frames](docs/Framing.jpg), [original artwork](docs/Art.md), [audio notes](docs/Voices.md) and [third-party notices](public/credits.txt).
 
 ## License
 

@@ -1,0 +1,135 @@
+// Exercise the shipped bytes in Node, or with the optional Miniflare CLI flag
+// against real workerd with a disposable local D1 binding.
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import assert from 'node:assert/strict'
+import { database } from '../server/sqlite.mjs'
+import { wireVersion } from '../src/net/protocol.ts'
+import { encode, onlineFight, netStep } from '../src/net/rollback.ts'
+import { idle } from '../src/sim/fight.ts'
+
+const origin = 'https://play.test'
+const entry = '.temp/worker-bundle/worker/index.js'
+const content = execFileSync('unzip', ['-p', 'release/Vesper-Worker.zip', 'worker/index.js'], {
+  maxBuffer: 32 * 1024 * 1024,
+})
+assert.equal(hash(content), hash(readFileSync(entry)))
+function hash(bytes) {
+  return createHash('sha256').update(bytes).digest('hex')
+}
+async function start() {
+  if (process.argv.includes('workerd')) {
+    const require = createRequire(import.meta.url)
+    const { Miniflare } = require(process.env.MINIFLARE_PATH || 'miniflare')
+    const mf = new Miniflare({
+      modules: true,
+      host: '127.0.0.1',
+      port: 0,
+      compatibilityDate: '2026-01-15',
+      scriptPath: path.resolve(entry),
+      d1Databases: { DB: 'vesper-local' },
+      outboundService: () => new Response('No external network', { status: 403 }),
+    })
+    try {
+      const db = await mf.getD1Database('DB')
+      for (const file of readdirSync('drizzle')
+        .filter((f) => f.endsWith('.sql'))
+        .sort()) {
+        const migration = execFileSync('unzip', ['-p', 'release/Vesper-Worker.zip', 'drizzle/' + file], {
+          encoding: 'utf8',
+        })
+        assert.equal(migration, readFileSync('drizzle/' + file, 'utf8'))
+        const steps = migration
+          .split('--> statement-breakpoint')
+          .map((x) => x.trim())
+          .filter(Boolean)
+        await db.batch(steps.map((x) => db.prepare(x)))
+      }
+      return {
+        close: () => mf.dispose(),
+        get: (url, init) => mf.dispatchFetch(origin + url, init),
+        url: String(await mf.ready),
+      }
+    } catch (error) {
+      await mf.dispose()
+      throw error
+    }
+  }
+  const local = database()
+  const { default: worker } = await import('../' + entry)
+  return {
+    close: () => local.close(),
+    get: (url, init) => worker.fetch(new Request(origin + url, init), { DB: local }),
+  }
+}
+const instance = await start()
+try {
+  const { get } = instance
+  let checked = 0
+  for (const file of readdirSync('dist', { recursive: true })) {
+    const p = path.join('dist', file)
+    if (!statSync(p).isFile()) continue
+    const key = file === 'index.html' ? '/' : '/' + file.split(path.sep).join('/') + '?v=4'
+    const res = await get(key)
+    assert.equal(res.status, 200, file)
+    assert.ok(res.headers.has('content-type'), file)
+    assert.equal(hash(Buffer.from(await res.arrayBuffer())), hash(readFileSync(p)), file)
+    if (file === 'index.html') {
+      const etag = res.headers.get('etag')
+      assert.ok(etag)
+      assert.equal((await get('/', { headers: { 'if-none-match': etag } })).status, 304)
+    }
+    checked++
+  }
+  assert.equal((await get('/.openai/hosting.json')).status, 404)
+  assert.equal((await get('/index.html', { method: 'POST' })).status, 405)
+  assert.equal((await get('/art/kaia.glb', { method: 'HEAD' })).status, 200)
+  assert.equal((await get('/api/arena')).status, 405)
+  console.log('Served', checked, 'files byte for byte. Missing files, methods and cache validation passed.')
+  const send = async (actor, action, msg = {}) => {
+    const response = await get('/api/arena', {
+      method: 'POST',
+      headers: { origin: origin, 'content-type': 'application/json', 'x-vesper-player': actor.repeat(48) },
+      body: JSON.stringify({ action, version: wireVersion, ...msg }),
+    })
+    const data = await response.json()
+    assert.equal(response.status, 200, action + ' ' + JSON.stringify(data).slice(0, 160))
+    return data
+  }
+  const code = (await send('c', 'queue', { arena: 'tide', hero: 'elara' })).code
+  assert.equal((await send('d', 'queue')).code, code)
+  await send('c', 'sync', { code, connected: true })
+  assert.equal((await send('d', 'sync', { code, connected: true })).status, 'ready')
+  const match = onlineFight('elara'),
+    one = [],
+    two = []
+  for (let k = 0; k < 14400 && match.phase !== 'result'; k++) {
+    const word = encode({ ...idle(), x: 1, buttons: k % 17 === 0 ? ['D'] : [] })
+    one.push(word)
+    two.push(0)
+    netStep(match, word, 0)
+  }
+  assert.equal(match.result, 0)
+  await send('c', 'report', { code, tape: one })
+  const result = await send('d', 'report', { code, tape: two })
+  assert.deepEqual([result.status, result.winner, result.change], ['done', 0, 16])
+  assert.deepEqual(
+    (await send('c', 'rank')).leaders.map((p) => p.rating),
+    [1216, 1184],
+  )
+  console.log(
+    'Ranked matchmaking, replay and score passed for',
+    one.length,
+    'frames in',
+    instance.url ? 'workerd with local D1' : 'Node with SQLite',
+  )
+  if (instance.url && process.argv.includes('browser')) {
+    const { playWorker } = await import('./worker-play.mjs')
+    await playWorker(instance.url)
+  }
+} finally {
+  await instance.close()
+}

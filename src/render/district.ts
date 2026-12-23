@@ -1,5 +1,7 @@
 import * as T from 'three/webgpu'
 import { art } from '../assets'
+import { arenas } from '../arenas'
+import type { Arena } from '../arenas'
 import type { Actor } from './model'
 
 // Six flat ellipses are printed under the players in one tiny batch.
@@ -103,7 +105,7 @@ function roof(map: T.Texture) {
 
 export async function district(scene: T.Scene) {
   const load = new T.TextureLoader()
-  const [skyline, floor] = await Promise.all(
+  let [skyline, floor] = await Promise.all(
     ['panorama', 'mat'].map((id) => load.loadAsync(art(id + '.webp'))),
   )
   skyline.wrapS = T.RepeatWrapping
@@ -116,6 +118,27 @@ export async function district(scene: T.Scene) {
   sky.renderOrder = 5
   sky.frustumCulled = false
   const deck = roof(floor)
+  // Hold only one arena on the GPU. Browser caching makes revisits cheap.
+  // Commit the two textures together so a slow previous selection cannot win.
+  let current: Arena = 'panorama'
+  let request = 0
+  async function choose(venue: Arena) {
+    const token = ++request
+    if (venue === current) return
+    const names = [venue, venue === 'panorama' ? 'mat' : venue + '-mat']
+    const [view, mat] = await Promise.all(names.map((n) => load.loadAsync(art(n + '.webp'))))
+    if (request !== token) {
+      view.dispose()
+      mat.dispose()
+      return
+    }
+    view.wrapS = T.RepeatWrapping
+    current = venue
+    skyline.dispose()
+    floor.dispose()
+    sky.material.map = skyline = view
+    deck.material.map = floor = mat
+  }
   const contacts = marks()
   deck.add(contacts.group)
   scene.add(sky, deck)
@@ -131,18 +154,31 @@ export async function district(scene: T.Scene) {
     sky.quaternion.copy(camera.quaternion)
     sky.position.copy(camera.position).addScaledVector(forward, 80)
     sky.scale.set(h * camera.aspect * 1.002, h * 1.002, 1)
-    const height = 0.85,
-      w = (height * camera.aspect * 724) / 4096
+    const roof = current === 'panorama',
+      origin = arenas[current]
+    const height = roof ? 0.85 : 0.93,
+      w = (height * camera.aspect * skyline.image.height) / skyline.image.width
     skyline.repeat.set(w, height)
     skyline.offset.set(
-      0.2535 + a / (2 * Math.PI) + side * 0.006 - w * 0.5,
-      0.418 +
-        Math.max(-0.087, Math.min(0.11, forward.y * 0.95)) -
-        (deck.visible ? 0.085 : 0) -
-        height * 0.5,
+      origin.u + a / (2 * Math.PI) + side * 0.006 - w * 0.5,
+      roof
+        ? 0.418 +
+            Math.max(-0.087, Math.min(0.11, forward.y * 0.95)) -
+            (deck.visible ? 0.085 : 0) -
+            height * 0.5
+        : Math.max(0, Math.min(1 - height, origin.v + 0.21 * (forward.y + 0.045))),
     )
     gl.render(scene, camera)
   }
-  return { update, render, deck, sky }
+  return {
+    update,
+    render,
+    deck,
+    sky,
+    choose,
+    get current() {
+      return current
+    },
+  }
 }
 export type District = Awaited<ReturnType<typeof district>>

@@ -1,15 +1,17 @@
-import { isAttack, moves, roster } from './moves.ts'
-import type { Button } from './moves.ts'
+import { isAttack, launches, moves, roster } from './moves.ts'
+import type { Button, Strike } from './moves.ts'
 import type { Fight, Input, Difficulty } from './fight.ts'
 
 const style = {
-  rookie: { delay: 19, think: 22, aggression: 0.6, defend: 0.19, spacing: 0.85, combo: 0.34 },
-  rival: { delay: 9, think: 12, aggression: 0.75, defend: 0.47, spacing: 0.96, combo: 0.62 },
-  ace: { delay: 6, think: 8, aggression: 0.87, defend: 0.74, spacing: 1, combo: 0.9 },
+  rookie: { delay: 18, think: 23, aggression: 0.52, defend: 0.21, spacing: 0.85, combo: 0.28 },
+  rival: { delay: 10, think: 13, aggression: 0.71, defend: 0.49, spacing: 0.96, combo: 0.58 },
+  ace: { delay: 7, think: 8, aggression: 0.85, defend: 0.72, spacing: 1, combo: 0.87 },
 }
 type Intention = 'in' | 'out' | 'hold' | 'low' | 'left' | 'right' | 'wait'
+export type Style = 'hunter' | 'sentinel' | 'trickster'
 export class Corner {
   policy: typeof style.rival
+  personality?: Style
   intent: Intention = 'in'
   until = 0
   pressure = 0
@@ -17,17 +19,27 @@ export class Corner {
   seen = -1
   answerAt = 0
   reaction: Intention = 'wait'
-  constructor(d: Difficulty) {
+  history: Strike[] = []
+  expect: Strike | null = null
+  breakAt = 0
+  counterUntil = 0
+  constructor(d: Difficulty, personality?: Style) {
     this.policy = style[d]
+    this.personality = personality
   }
   reset() {
     this.intent = 'in'
-    this.until = 0
-    this.pressure = 0
+    this.until = this.pressure = this.answerAt = this.counterUntil = this.breakAt = 0
     this.string = ''
     this.seen = -1
-    this.answerAt = 0
     this.reaction = 'wait'
+    // Keep observations between rounds of the same match.
+  }
+  observe(move: Strike) {
+    this.history.push(move)
+    if (this.history.length > 7) this.history.shift()
+    const repeats = this.history.filter((s) => s === move).length
+    this.expect = repeats >= (this.policy === style.ace ? 3 : 4) ? move : null
   }
   think(game: Fight): Input {
     const io: Input = { x: 0, z: 0, block: false, dash: false, buttons: [] }
@@ -35,105 +47,182 @@ export class Corner {
     const p = this.policy,
       t = game.beat,
       d = game.distance
+    const ace = p === style.ace
+    const plan = this.personality ?? (self.id === 'kaia' ? 'hunter' : 'sentinel')
+    const rush = plan === 'hunter',
+      trap = plan === 'sentinel',
+      tricky = plan === 'trickster'
     const r = () => game.random()
     const pick = <T>(a: readonly T[]) => a[Math.floor(r() * a.length)]
     const set = (intent: Intention, ticks: number) => {
       this.intent = intent
       this.until = t + Math.floor(ticks)
     }
-    if (self.action === 'jump') {
-      if (self.airTime >= 4 && !self.usedAirMove && d < 1.65)
-        io.buttons.push(this.string[0] === 'A' ? 'A' : 'D')
+    const send = (chain: string, forward = false, guard = false) => {
+      this.string = chain.slice(1)
+      io.buttons.push(chain[0] as Button)
+      io.x = forward ? -1 : 0
+      io.block = guard
+      this.pressure = t + p.think * 1.8 + 20
+      this.counterUntil = 0
+      set('wait', p.think)
       return io
     }
-    if (self.action === 'hurt' || self.action === 'tumble') {
-      this.string = ''
-      this.until = t + 4
-      this.intent = r() < p.defend ? 'hold' : 'wait'
+    if (game.sequence) {
+      if (game.sequence.kind === 'throw' && self.action === 'caught' && !this.breakAt)
+        this.breakAt = r() < p.defend * 0.79 ? t + p.delay + Math.floor(r() * 4) : -1
+      if (this.breakAt === t) io.buttons.push('A')
       return io
     }
-    if (isAttack(self.action)) {
-      if (
-        self.canChain &&
-        this.string &&
-        (self.route(this.string[0] as Button) || self.action === 'lift' || self.action === 'upper') &&
-        !self.buffer.length &&
-        (!self.blocked || r() < 0.64)
-      ) {
-        io.buttons.push(this.string[0] as Button)
-        this.string = this.string.slice(1)
-        this.pressure = t + p.think + 22
-      }
-      return io
-    }
-    // Read visible windup once, then wait the chosen human reaction delay.
+    this.breakAt = 0
+    // Observe the public pose only. Never inspect the other player's inputs,
+    // buffer, or chosen follow-up. A pattern can inform the *next* read.
     if (isAttack(opponent.action) && this.seen !== opponent.count) {
       this.seen = opponent.count
       const move = moves[opponent.action]
-      const likely = d < move.range + move.travel + 0.25 && r() < (move.special ? p.defend + 0.1 : p.defend)
+      const repeat = this.expect === opponent.action && p !== style.rookie
+      const likely =
+        d < move.range + move.travel + 0.25 &&
+        r() < p.defend + (move.special ? 0.15 : 0) + (repeat ? 0.21 : 0)
       this.answerAt = likely ? t + p.delay + Math.floor(r() * 4) : 0
       this.reaction =
-        move.level === 'low'
+        move.level === 'low' || opponent.action === 'clinch'
           ? 'low'
-          : move.tracking < 0.37 && r() < 0.38
+          : move.tracking < 0.37 && r() < (tricky ? 0.46 : 0.2)
             ? pick(['left', 'right'] as const)
             : 'hold'
+      this.observe(opponent.action)
     }
+    const read = this.expect && p !== style.rookie ? this.expect : null
+    const danger =
+      isAttack(opponent.action) &&
+      !opponent.connected &&
+      opponent.tick < moves[opponent.action].start + moves[opponent.action].active
+    if (self.action === 'jump') {
+      if (self.airTime >= 4 && !self.usedAirMove && d < 1.62)
+        io.buttons.push(this.string[0] === 'A' ? 'A' : 'D')
+      return io
+    }
+    if (self.action === 'down') {
+      this.string = ''
+      if (self.tick === 6 && r() < p.defend) {
+        io.block = io.dash = true
+        io.z = r() < 0.5 ? -1 : 1
+      } else io.block = self.tick >= 7 && p !== style.rookie
+      set('hold', 5)
+      return io
+    }
+    if (self.action === 'hurt' || self.action === 'tumble' || self.action === 'stagger') {
+      this.string = ''
+      set(r() < p.defend || read ? (read && moves[read].level === 'low' ? 'low' : 'hold') : 'wait', 6)
+      return io
+    }
+    if (isAttack(self.action)) {
+      if (self.action === 'hammer' && self.airContact && self.tick === 8 && r() < p.combo)
+        io.buttons.push('D')
+      if (
+        self.canChain &&
+        this.string &&
+        (self.route(this.string[0] as Button) || launches(self.action)) &&
+        !self.buffer.length &&
+        (!self.blocked || r() < 0.24)
+      ) {
+        io.buttons.push(this.string[0] as Button)
+        this.string = this.string.slice(1)
+        this.pressure = t + p.think + 16
+      }
+      return io
+    }
+    if (self.action === 'block') {
+      if (self.tick === 0 && r() < p.aggression + (trap ? 0.1 : 0)) this.counterUntil = t + self.damage + 7
+      io.block = true
+      io.z = self.guardLow ? -1 : 0
+      return io
+    }
+    if (!self.ready) return io
     if (this.answerAt && t >= this.answerAt) {
       this.answerAt = 0
-      if (isAttack(opponent.action) && opponent.tick < moves[opponent.action].start + 2) {
-        set(this.reaction, 11 + r() * 11)
+      if (danger && isAttack(opponent.action)) {
+        const remaining = moves[opponent.action].start - opponent.tick
+        if (
+          ace &&
+          opponent.action !== 'clinch' &&
+          remaining >= 2 &&
+          remaining <= 7 &&
+          r() < (trap ? 0.35 : 0.19)
+        ) {
+          io.z = moves[opponent.action].level === 'low' ? -1 : 0
+          return send('B', false, true)
+        }
+        set(this.reaction, Math.max(5, remaining + 5))
         if (this.intent === 'left' || this.intent === 'right') io.dash = true
       }
     }
-    if (t >= this.until && self.ready) {
-      const delay = p.think * (0.68 + r() * 0.69)
-      const inRange = d < (self.id === 'elara' ? 1.51 : 1.37)
+    const exposed = opponent.action === 'stagger' || opponent.recovering
+    const bait = read && d < 1.65 && t >= this.until && r() < (ace ? 0.85 : 0.56)
+    if (
+      !danger &&
+      d < 1.47 &&
+      (this.counterUntil > t || (exposed && (ace || (t >= this.until && r() < p.defend))))
+    ) {
+      const close = d < 1.11
+      if (self.power === 100 && opponent.action === 'stagger' && opponent.damage - opponent.tick > 19)
+        return send('X', false, true)
+      if (close)
+        return send(
+          r() < p.combo
+            ? self.id === 'kaia'
+              ? pick(['AAB', 'ABD', 'AADAB'])
+              : pick(['ACD', 'ADABD', 'AD'])
+            : 'A',
+        )
+      if (d < 1.31 && r() < 0.66) return send('BAD', true)
+      return send(self.id === 'kaia' ? 'D' : 'DD')
+    }
+    if (bait) {
+      set(moves[read].level !== 'mid' ? 'low' : 'hold', 9 + r() * 10)
+      if (ace && r() < 0.24 && read !== 'clinch') {
+        io.z = moves[read].level === 'low' ? -1 : 0
+        return send('B', false, true)
+      }
+    }
+    if (t >= this.until) {
+      const delay = p.think * (0.72 + r() * 0.78)
+      const inRange = d < (self.id === 'elara' ? 1.5 : 1.36)
       const atEdge = Math.hypot(self.x, self.z) > 3.79
-      const punish = isAttack(opponent.action) && opponent.tick > moves[opponent.action].start + 2
       const ready = t >= this.pressure
-      if (ready && d > 1.36 && d < 2.76 && r() < 0.24 && !opponent.airborne) {
+      if (opponent.action === 'down') {
+        set(d < 1.02 ? 'out' : 'in', 6)
+      } else if (ready && d > 1.41 && d < 2.76 && r() < (tricky ? 0.29 : 0.14) && !opponent.airborne) {
         io.jump = true
-        io.x = -1
-        this.string = r() < 0.24 ? 'A' : 'D'
+        this.string = r() < 0.37 ? 'A' : 'D'
         this.pressure = t + 43
         set('in', 12)
-      } else if (d > 1.65 && !atEdge && r() < 0.12) {
+      } else if (d > 1.65 && !atEdge && r() < 0.1) {
         set(r() < 0.5 ? 'left' : 'right', delay * 1.4)
       } else if (!inRange) {
-        set('in', Math.min(delay, 14))
-        io.dash = ready && d > 2.02 && r() < 0.35
-      } else if (ready && r() < (punish ? p.aggression + 0.2 : p.aggression)) {
-        const strings = roster[self.id].routes.map((route) => route[1])
+        set('in', Math.min(delay, 13))
+        io.dash = ready && d > 2.02 && r() < (rush ? 0.41 : 0.19)
+      } else if (ready && r() < p.aggression + (rush ? 0.06 : 0)) {
         const charge = self.power === 100
-        const opener = d < 1.16 ? pick(['A', 'A', 'B', 'C', 'D', 'B']) : pick(['B', 'D', 'D', 'C'])
-        const first = opponent.guarding && !opponent.guardLow && r() < 0.72 ? 'C' : opener
-        const route = pick(strings.filter((s) => s.startsWith(first) && (s.length < 4 || charge)))
+        if (d < 1.069 && !opponent.guardLow && !opponent.airborne && r() < (opponent.guarding ? 0.55 : 0.1))
+          return send('A', false, true)
+        if (charge && r() < 0.46 && !opponent.guarding) return send('X', false, r() < 0.6)
+        const opener = d < 1.145 ? pick(['A', 'A', 'B', 'C', 'D', 'B']) : pick(['B', 'D', 'D', 'C'])
+        const first = opponent.guarding ? (opponent.guardLow ? 'B' : 'C') : opener
+        if (first === 'B' && d < 1.278 && (opponent.guardLow || r() < 0.36)) return send('BAD', true)
+        const strings = roster[self.id].routes
+          .map((route) => route[1])
+          .filter((s) => s.startsWith(first) && (charge || !s.includes('X')) && (ace || s.length < 5))
         const fallback =
           self.id === 'kaia'
             ? { A: 'AB', B: 'BA', C: 'CB', D: 'D' }
             : { A: 'AD', B: 'BD', C: 'CD', D: 'DC' }
-        const next = route ?? fallback[first as keyof typeof fallback]
-        this.string = charge && r() < 0.53 ? 'X' : r() < p.combo ? next : first
-        if (first === 'B' && d < 1.278 && r() < 0.34) {
-          this.string = 'BAD'
-          io.x = -1
-        }
-        io.buttons.push(this.string[0] as Button)
-        this.string = this.string.slice(1)
-        this.pressure = t + delay * 1.41 + 18
-        set('wait', delay)
+        const next = pick(strings) ?? fallback[first as keyof typeof fallback]
+        return send(r() < p.combo ? next : first)
       } else {
-        const action = pick<Intention>([
-          'left',
-          'right',
-          'hold',
-          'hold',
-          'out',
-          'wait',
-          atEdge ? 'in' : 'out',
-        ])
-        set(action, delay)
+        set(pick<Intention>(['left', 'right', 'hold', 'hold', 'out', 'wait', atEdge ? 'in' : 'out']), delay)
+        if (this.intent === 'out' && !atEdge && r() < (tricky ? 0.62 : 0.21)) io.dash = true
       }
     }
     switch (this.intent) {

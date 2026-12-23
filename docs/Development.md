@@ -10,7 +10,7 @@ npm test
 npm run dev
 ```
 
-Run `npm run package` to type-check, build and export the site, single-file game and source archive. Preview the production build with `npm run preview`. Run `(cd release && sha256sum -c SHA256SUMS)` on Linux or `(cd release && shasum -a 256 -c SHA256SUMS)` on macOS. The ZIP intended for static hosting has `index.html` at its root. Leave the other files alongside it. The source ZIP and movie are separate downloads.
+Run `npm run package` to type-check, build and export the static site, single-file game, Worker and source archive. Preview the production build with `npm run preview`. Run `(cd release && sha256sum -c SHA256SUMS)` on Linux or `(cd release && shasum -a 256 -c SHA256SUMS)` on macOS. The ZIP intended for static hosting has `index.html` at its root. Leave the other files alongside it. The source ZIP and movie are separate downloads.
 
 ## How the game runs
 
@@ -19,7 +19,10 @@ Run `npm run package` to type-check, build and export the site, single-file game
 - **Motion.** `src/render/pose.ts` interpolates movement between combat ticks. A planted foot stays anchored as the hip turns. Dash poses load the rear leg, drive forward and catch the landing. Both fighters have separate guards and attack targets. The hair and sash follow the skeleton. Hit pause intentionally holds contact for a few simulation ticks.
 - **Fighters.** Each fighter has a skinned mesh, one atlas and three index sets. At reduced detail the body keeps its UVs, rig and motion. The illustrated face follows a shaped head with a fixed expression. Colors are prepared offline. See [art direction and prompts](Art.md).
 - **Rendering.** Three.js uses hardware WebGPU when available and supports WebGL 2. The loader rehearses a hit to prepare both rigs, the mat and effects. The panorama pans with the camera. The mat, panorama, contact marks and two fighters take five draw calls in ordinary play. Trails and hits share one more. There are no live lights, mirror pass, shadow maps, weather simulation or full-screen postprocessing.
-- **Interface and audio.** The browser draws the HUD and touch controls at the display's own resolution. Web Audio starts after a gesture. Preferences use local storage when available. The release requires no remote services.
+- **Interface and audio.** The browser draws the HUD and touch controls at the display's own resolution. Web Audio starts after a gesture. Preferences use local storage when available. Solo and same-device play run offline. The [online lobby](Online.md) uses a same-origin Worker and D1. See [Voices](Voices.md) for the optional audio generator.
+- **Progression.** `src/progress.ts` records matches and unique drill clears in `vesper.career.1`. Between fights, Arcade and Survival store separate checkpoints per character. Practice demonstrations and online matches give no campaign XP.
+- **Training.** `src/training.ts` drives lessons through the ordinary input buffer at half speed. The lab shows frame timing, damage and recent commands. The one-thumb Guard gesture commits only when released over Jab or Cross.
+- **Arenas.** `src/arenas.ts` chooses from five prepainted scenes. The stage loads the selected panorama and mat together, and disposes of the previous textures after a successful switch.
 
 ## Quality and measurement
 
@@ -39,7 +42,10 @@ npm run check:input
 npm run check:render
 npm run check:release
 npm run check:performance
-node tools/soak.mjs
+npm run check:balance
+npm run check:circuit
+npm run check:worker
+npm run check:online
 ```
 
 - **Input** checks shared keys, simultaneous touches, both guards, stick jumps, dash, sidestep, air combos, pause, rotation and control bounds across the layout matrix. Use `DPR=3 node tools/touch-test.mjs gl` to repeat the controls check with a high-density screen.
@@ -47,10 +53,12 @@ node tools/soak.mjs
 - **Release** opens the standalone HTML with networking disabled, serves the extracted site at a nested path, checks two simultaneous touches in landscape and portrait at 3× pixel density, follows a CPU match through two KOs, then checks a rematch and return to the title.
 - **Performance** starts the player-facing test in the offline export and compares it with independent frame timings. For an old and new comparison, run `node tools/compare.mjs /path/to/previous/Vesper.html` on an idle machine. It opens fresh browsers in old, new, new, old order. Set `QUALITY=balanced` for a fixed-detail comparison. The raw intervals are saved under `.temp/`.
 - **Combat** runs 180 seeded matches with `node tools/soak.mjs`. Inspect foot travel with `node tools/footwork.mjs` and joint speed with `HZ=120 node tools/continuity.mjs`. The controller tests simulate standard gamepads. For another browser engine, install Playwright WebKit with its system libraries and run `node tools/webkit.mjs file` and `node tools/webkit.mjs touch`.
+- **Balance** repeats the original advancing attack issue over 200 seeds per fighter and input. **Circuit** checks the 22 demonstrations, re-enters every move on a keyboard, then exercises progression at desktop and touch sizes. The Circuit flow forces only the end-of-round clock and remaining health to check retries and unlocks quickly. The separate release check lets the actual CPU play to the result.
+- **Worker and online** cover packaged asset integrity, input replay, scoring, lobby matching and a dropped data channel. The optional full Worker runtime test is in [Online](Online.md).
 
 ## Rebuild the artwork
 
-The base body and rig adapt VRoid Project’s CC0 HairSample_Female. See the [credits](../public/credits.txt). The SHA-256 of `.studio/hair-sample-female.vrm` is `d9ef39f04e54b3684d31a8db47efe4c2537b80f1bc15dedce3ae3d1d2acebda2`. The four PNG inputs in `.studio/` supply faces, jacket and sash artwork and the two ends of the skyline. The static site excludes these raw sources.
+The base body and rig adapt VRoid Project’s CC0 HairSample_Female. See the [credits](../public/credits.txt). The SHA-256 of `.studio/hair-sample-female.vrm` is `d9ef39f04e54b3684d31a8db47efe4c2537b80f1bc15dedce3ae3d1d2acebda2`. Eight PNG inputs in `.studio/` supply faces, costume prints, the rooftop skyline and four additional landscapes. The static site excludes these raw sources.
 
 Use Python 3.12 in a virtual environment with `python -m pip install -r tools/requirements.txt`, Chrome and DejaVu Sans. Run the steps in order in a working copy. They replace the generated models and artwork. The first two steps prepare temporary texture atlases and normals for the detail pass. The shipped models use unlit materials and keep only the vertex attributes needed at runtime.
 
@@ -60,18 +68,20 @@ python tools/fighters.py
 node tools/detail.mjs
 node tools/portraits.mjs
 node tools/district.mjs
+node tools/horizons.mjs
+node tools/decks.mjs
 npm test
 npm run package
 ```
 
-The music and combat effects are included. To regenerate them separately run `python tools/score.py` before packaging. To capture new menu and practice stills use `node tools/preview.mjs` and `node tools/preview.mjs touch`.
+The music and combat effects are included. See [Voices](Voices.md) for the voice and additional impact samples. To regenerate them separately run `python tools/score.py` before packaging. To capture new menu and practice stills use `node tools/preview.mjs` and `node tools/preview.mjs touch`.
 
 ## Exhibition film
 
 Start with an unused `.temp/reel` directory. The capture script renders each frame of the actual demonstration and records combat cues. The encoder mixes these cues and the music at the corresponding simulation times. The movie's 60 fps cadence comes from offline encoding. Use the in-game test to measure interactive performance.
 
 ```sh
-W=1920 LOCATION=.temp/reel node tools/takes.mjs reel
+W=1920 ARENA=neon LOCATION=.temp/reel node tools/takes.mjs reel
 python tools/movie.py
 npm run package
 ```

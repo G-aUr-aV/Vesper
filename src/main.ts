@@ -1,4 +1,5 @@
 import './ui/base.css'
+import './ui/aftershock.css'
 import { Stage } from './render/stage'
 import { Game } from './game'
 import { mount, el, loadSettings } from './ui/screen'

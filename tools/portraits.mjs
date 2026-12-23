@@ -36,6 +36,8 @@ try {
     const out = []
     for (const id of ['kaia', 'elara']) {
       const actor = await loadRole(id)
+      // The stills ship at full mesh detail, independent of the gameplay preset.
+      actor.detail(2)
       const hero = actor.figure
       s.add(hero)
       hero.rotation.y = id === 'elara' ? 0.25 : 0.56

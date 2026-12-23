@@ -65,8 +65,26 @@ await runStage(
       [store.audio, store.metrics, store.hero, store.motion, store.quality],
       [false, true, 'elara', false, 'ultra'],
     )
+    await press('lab')
+    await step()
+    for (const [key, name] of [
+      ['j', 'clinch'],
+      ['k', 'parry'],
+      ['Shift', 'roll'],
+      ['l', 'ultimate'],
+    ]) {
+      await press('reset')
+      await down('Space')
+      await tap(key)
+      await up('Space')
+      await step(name === 'ultimate' ? 24 : 1)
+      assert.equal(
+        await c(() => window.vesper.session.sequence?.kind || window.vesper.session.players[0].action),
+        name,
+      )
+    }
     console.log(
-      'Shared keyboard, cross-block, P2 kick, pause, guide, live graphics change, focus loss and preferences OK',
+      'Guard chords, shared keyboard, cross-block, P2 kick, pause, guide, live graphics change, focus loss and preferences OK',
     )
   },
   { width: 970, height: 540, api: 'gl', quality: 'balanced' },

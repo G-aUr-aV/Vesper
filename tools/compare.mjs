@@ -37,8 +37,8 @@ for (const which of ['previous', 'current', 'current', 'previous']) {
     await hit('settings')
     const info = await page.textContent('#device')
     assert.match(info, /WebGL 2/)
-    await hit('back')
-    await hit('demo')
+    await hit('test')
+    await page.locator('#testGauge').waitFor({ state: 'visible' })
     const sample = await page.evaluate(async () => {
       const next = () => new Promise((cb) => requestAnimationFrame(cb))
       let t = await next()

@@ -2,9 +2,9 @@
 // the exact controls available to a player. No health, meter or pose edits.
 import type { Input } from './fight.ts'
 import type { Button } from './moves.ts'
-export function tape() {
+export function tape(showcase = false) {
   type Side = 0 | 1
-  const frames: Input[][] = Array.from({ length: 930 }, () =>
+  const frames: Input[][] = Array.from({ length: showcase ? 1280 : 930 }, () =>
     [0, 1].map(() => ({ x: 0, z: 0, dash: false, block: false, buttons: [] })),
   )
   const move = (who: Side, start: number, end: number, x = 0, z = 0, block = false) => {
@@ -57,6 +57,29 @@ export function tape() {
   hit(r, 494, 'D')
   // Release both arts from neutral, using meter earned above.
   move(l, 539, 563, 1, -0.33)
+  if (showcase) {
+    // The last exchange is different in Watch demo. Keep the original
+    // benchmark tape intact for comparable device measurements.
+    const chord = (side: Side, t: number, button: Button) => {
+      guard(side, t, t + 2)
+      hit(side, t, button)
+    }
+    hit(l, 563, 'B')
+    chord(r, 569, 'B')
+    chord(r, 592, 'X')
+    guard(l, 744, 748)
+    frames[744][l].dash = true
+    move(r, 759, 787, 1, 0.43)
+    move(l, 767, 787, 0.86, -0.6)
+    hit(r, 790, 'D')
+    chord(l, 796, 'B')
+    chord(l, 820, 'A')
+    move(l, 897, 913, 1)
+    hit(l, 914, 'D')
+    move(r, 970, 985, 1)
+    chord(l, 994, 'X')
+    return frames
+  }
   hit(l, 566, 'X')
   step(r, 630, 1)
   hit(r, 651, 'X')

@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict'
+import { browserFor, serve } from './headless.mjs'
+
+const relay = process.argv.includes('relay')
+const ranked = process.argv.includes('ranked')
+const dropout = process.argv.includes('dropout')
+const { url, server } = await serve()
+const browser = await browserFor('gl')
+const errors = []
+const click = (p, id) =>
+  p
+    .locator('[data-do="' + id + '"]:visible')
+    .first()
+    .click({ timeout: 12000 })
+const idle = async (p) =>
+  p.waitForFunction(() => window.vesper?.connection?.status === 'idle', {}, { timeout: 11000 })
+const pair = await Promise.all(
+  [0, 1].map(async (i) => {
+    const p = await browser.newPage({ viewport: { width: 700, height: 399 } })
+    p.on('pageerror', (e) => {
+      errors.push(e.message)
+      console.log('page error', e.message.slice(0, 200))
+    })
+    p.on('console', (m) => {
+      if (m.type() === 'error') console.log('console', m.text().slice(0, 160))
+    })
+    await p.addInitScript(() =>
+      localStorage.setItem('vesper.1', JSON.stringify({ motion: false, quality: 'speed', audio: false })),
+    )
+    await p.goto(url + '?gl&rehearse', { waitUntil: 'domcontentloaded' })
+    await p.waitForFunction(() => window.vesper)
+    await click(p, 'online')
+    await idle(p)
+    if (!relay) await click(p, 'transport')
+    if (i === 0) await p.screenshot({ path: '.temp/lobby.jpg' })
+    return p
+  }),
+)
+const [a, b] = pair
+try {
+  await click(a, ranked ? 'queue' : 'room')
+  await a.waitForFunction(() => window.vesper.connection.room?.status === 'open')
+  if (!ranked) await b.locator('#roomInput').fill(await a.textContent('#roomCode'))
+  await click(b, ranked ? 'queue' : 'join')
+  await Promise.all(
+    pair.map((p) => p.waitForFunction(() => window.vesper.connection?.played, {}, { timeout: 20000 })),
+  )
+  console.log(
+    'Room joined',
+    await Promise.all(
+      pair.map((p) =>
+        p.evaluate(() => {
+          const g = window.vesper
+          return [g.sound.localSide, g.connection.direct, g.connection.room.status, g.session.players[0].id]
+        }),
+      ),
+    ),
+  )
+  for (const p of pair) assert.equal(await p.evaluate(() => window.vesper.connection.direct), !relay)
+  // Drive both real animation/simulation loops at 60 ticks. Keyboard presses
+  // come through the game's own bindings. The second player joins and blocks.
+  await Promise.all(
+    pair.map(async (p, i) => {
+      await p.evaluate((side) => {
+        const g = window.vesper
+        let last = performance.now(),
+          step = 0
+        window.onlineTick = setInterval(() => {
+          const now = performance.now()
+          const s = g.connection?.match
+          if (!s || g.scene === 'netResult') return clearInterval(window.onlineTick)
+          if (!side) {
+            g.controls.down('KeyD')
+            if (step++ % 6 === 0) {
+              g.controls.down('KeyI')
+              g.controls.release('KeyI')
+            }
+          } else if (s.head < 115) {
+            g.controls.down('Space')
+          } else g.controls.release('Space')
+          g.tick(Math.min(0.067, (now - last) / 1000))
+          last = now
+        }, 32)
+      }, i)
+    }),
+  )
+  await b.waitForFunction(() => window.vesper.connection.match.head > 130)
+  if (dropout) {
+    await b.evaluate(() => window.vesper.connection.channel.close())
+    await Promise.all(
+      pair.map((p) =>
+        p.waitForFunction(
+          () => window.vesper.connection.room.direct === false && !window.vesper.connection.direct,
+        ),
+      ),
+    )
+    console.log('Both peers fell back to relay in place after a data channel disconnect.')
+  }
+  await b.screenshot({ path: '.temp/online-' + (relay ? 'relay' : 'direct') + '.jpg' })
+  await Promise.all(
+    pair.map((p) => p.waitForFunction(() => window.vesper.scene === 'netResult', {}, { timeout: 96000 })),
+  )
+  const final = await Promise.all(
+    pair.map((p) =>
+      p.evaluate(() => {
+        const link = window.vesper.connection
+        return {
+          title: document.querySelector('#panelTitle').textContent,
+          done: link.match.done,
+          rolls: link.match.rollbacks,
+          frames: link.match.head,
+          result: link.match.game.result,
+          rating: link.room.change,
+          log: JSON.stringify(link.match.game.log).length,
+        }
+      }),
+    ),
+  )
+  console.log('Result', JSON.stringify(final))
+  assert.equal(final[0].title, 'Victory')
+  assert.equal(final[1].title, 'Defeat')
+  assert.equal(final[0].frames, final[1].frames)
+  assert.equal(final[0].log, final[1].log)
+  assert.ok(final.every((r) => r.done && r.result === 0))
+  assert.equal(final[0].rating, ranked ? 16 : 0)
+  if (ranked) {
+    await click(a, 'online')
+    await idle(a)
+    assert.equal(await a.evaluate(() => window.vesper.connection.listing.profile.rating), 1216)
+  }
+  assert.deepEqual(errors, [])
+} catch (error) {
+  for (const p of pair)
+    console.log(
+      await p
+        .evaluate(() => {
+          const g = window.vesper,
+            link = g?.connection,
+            s = link?.match
+          return {
+            scene: g.scene,
+            message: link?.error,
+            status: link?.status,
+            head: s?.head,
+            rx: s?.received,
+            ack: s?.peerAck,
+            room: link?.room?.status,
+            mode: link?.direct,
+            phase: s?.game.phase,
+            hp: s?.game.players.map((p) => p.health),
+          }
+        })
+        .catch(() => {}),
+    )
+  throw error
+} finally {
+  await browser.close()
+  await server.close()
+}
