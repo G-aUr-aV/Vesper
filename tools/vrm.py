@@ -1,5 +1,7 @@
 import struct, json, io
-from PIL import Image
+from fractions import Fraction
+
+import av
 import numpy as np
 
 
@@ -25,10 +27,18 @@ class Vrm:
         st = v.get("byteOffset", 0)
         return self.data[st : st + v["byteLength"]]
 
-    def tex(self, i):
-        return Image.open(
-            io.BytesIO(self.span(self.j["images"][i]["bufferView"]))
-        ).convert("RGBA")
+    def thumbnail(self, index, path):
+        data = self.span(self.j["images"][index]["bufferView"])
+        with av.open(io.BytesIO(data)) as src:
+            frame = next(src.decode(video=0))
+        encoder = av.CodecContext.create("png", "w")
+        encoder.width = encoder.height = 315
+        encoder.pix_fmt = "rgba"
+        encoder.time_base = Fraction(1, 1)
+        image = frame.reformat(width=315, height=315, format="rgba")
+        with open(path, "wb") as out:
+            for packet in encoder.encode(image) + encoder.encode(None):
+                out.write(bytes(packet))
 
     def read(self, i):
         a = self.j["accessors"][i]
@@ -59,7 +69,7 @@ class Vrm:
 
 if __name__ == "__main__":
     v = Vrm(".studio/hair-sample-female.vrm")
-    v.tex(24).resize((315, 315)).save(".temp/thumb.png")
+    v.thumbnail(24, ".temp/thumb.png")
     for i in range(2):
         xyz, n, uv, j, w, groups = v.mesh(i)
         for mat, g in groups:

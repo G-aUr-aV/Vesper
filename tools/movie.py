@@ -6,7 +6,6 @@ from fractions import Fraction
 from pathlib import Path
 import sys
 import numpy as np
-from PIL import Image
 
 R = 44100
 rate = 60
@@ -68,6 +67,11 @@ def sound():
     return np.ascontiguousarray(song, np.float32)
 
 
+def read_frame(path):
+    with av.open(str(path), format="mjpeg") as source_file:
+        return next(source_file.decode(video=0)).reformat(format="rgb24")
+
+
 def export():
     track = sound()
     with av.open(str(filename), "w", options={"movflags": "+faststart"}) as mux:
@@ -76,8 +80,8 @@ def export():
             "In-engine exhibition. Deterministic frame capture at 60 Hz."
         )
         video = mux.add_stream("libx264", rate=rate)
-        with Image.open(frames[0]) as image:
-            video.cctx.width, video.cctx.height = image.size
+        first = read_frame(frames[0])
+        video.cctx.width, video.cctx.height = first.width, first.height
         video.cctx.pix_fmt = "yuv420p"
         video.cctx.options = {
             "preset": "fast",
@@ -91,8 +95,8 @@ def export():
         sound_stream.cctx.bit_rate = 176000
         pos = 0
         for i, path in enumerate(frames):
-            with Image.open(path) as image:
-                picture = av.VideoFrame.from_image(image)
+            picture = first if i == 0 else read_frame(path)
+            picture.pict_type = av.video.frame.PictureType.NONE
             picture.pts = i
             picture.time_base = Fraction(1, rate)
             for packet in video.encode(picture):

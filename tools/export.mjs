@@ -36,11 +36,17 @@ doc = doc.replace(/<link rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g, (_, file) 
     )
   return '<style>' + css + '</style>'
 })
-let script = ''
-doc = doc.replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g, (_, file) => {
-  script += fs.readFileSync(path.join('dist', file), 'utf8')
-  return ''
-})
+// Vite produces one module for this single-page build. Fail closed if the
+// entry format changes instead of trying to strip arbitrary HTML tags.
+const entries = fs.readdirSync('dist/assets').filter((name) => /^index-[a-zA-Z0-9_-]+\.js$/.test(name))
+assert.equal(entries.length, 1, 'Expected one Vite entry point')
+const entry = entries[0]
+const tag = `<script type="module" crossorigin src="./assets/${entry}"></script>`
+const parts = doc.split(tag)
+assert.equal(parts.length, 2, 'Unexpected Vite module tag')
+doc = parts.join('')
+assert.ok(!doc.toLowerCase().includes('<script'), 'Unexpected additional script')
+const script = fs.readFileSync(path.join('dist/assets', entry), 'utf8')
 assert.ok(script.length > 10000)
 assert.ok(doc.includes('data:font/woff2;base64,'))
 assert.ok(!doc.includes('src="./assets/'))
