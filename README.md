@@ -88,3 +88,7 @@ See [Development and verification](docs/Development.md) to rebuild the original 
 For ChatGPT Sites, use the static output in `dist`. The ZIP contains the same payload. The game needs no runtime server, account, database or external file host.
 
 See [verification and asset notes](docs/Development.md) for browser checks, the art pipeline and film capture. View [Kaia](docs/Title.jpg) and [Elara](docs/Second.jpg), the [landscape controls](docs/PhonePractice.jpg), [portrait controls](docs/Starfall.jpg), [a fight in nine frames](docs/Framing.jpg), [original artwork](docs/Art.md) and [third-party notices](public/credits.txt).
+
+## License
+
+Vesper is available under the [MIT License](LICENSE). The VRoid base model, Three.js and fonts retain their [third-party licenses and notices](public/credits.txt).

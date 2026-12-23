@@ -9,6 +9,8 @@ const head = [
   'fighting platform and animation are authored for Vesper. The game',
   'uses a single unlit material per fighter.',
   '',
+  readFileSync('LICENSE', 'utf8').trim(),
+  '',
   'The rigged fighters adapt body geometry and skeleton proportions from',
   'HairSample_Female by VRoid Project (pixiv Inc.). The source file lists',
   'CC0. Both characters were restyled, resculpted, outfitted, rigged and',

@@ -76,6 +76,7 @@ const files = [
   'package-lock.json',
   'vite.config.ts',
   'tsconfig.json',
+  'LICENSE',
   'README.md',
   'index.html',
 ]

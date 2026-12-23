@@ -2,6 +2,7 @@
   "name": "vesper",
   "version": "0.3.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Vesper · Midnight District",
   "scripts": {
