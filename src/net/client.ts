@@ -35,8 +35,10 @@ export class Link {
   room: LobbyData | null = null
   listing?: Listing
   error = ''
-  // Relay is the default. Direct is a deliberate choice in this tab.
-  fast = false
+  // A private code connects friends. Never inherit that choice in matchmaking.
+  privateDirect = typeof RTCPeerConnection === 'function'
+  rankedDirect = false
+  private preferDirect = false
   match: Rollback | null = null
   played = false
   private handlers: Handlers
@@ -45,11 +47,16 @@ export class Link {
   private channel?: RTCDataChannel
   private running = true
   private busy = false
+  private urgent = false
+  private pingAt = 0
+  private slowSamples = 0
   private handle = 0
   private signal?: string
   private started = 0
   private loaded = false
   private lastRx = 0
+  private lastTick = 0
+  private waitingMs = 0
   private lastApi = 0
   private sendAt = 0
   private negotiating = false
@@ -61,22 +68,36 @@ export class Link {
   constructor(handlers: Handlers) {
     this.handlers = handlers
     try {
-      this.fast =
-        typeof RTCPeerConnection !== 'undefined' && sessionStorage.getItem('vesper.direct') === '1'
+      this.rankedDirect = this.privateDirect && sessionStorage.getItem('vesper.rankedDirect') === '1'
+      this.privateDirect &&= sessionStorage.getItem('vesper.direct') !== '0'
     } catch {
-      /* Relay without storage */
+      /* Keep the defaults if session storage is unavailable. */
     }
   }
-  switchTransport() {
-    this.fast = !this.fast
+  switchTransport(ranked = false) {
+    if (typeof RTCPeerConnection !== 'function' || this.status !== 'idle') return
+    const field = ranked ? 'rankedDirect' : 'privateDirect'
+    this[field] = !this[field]
     try {
-      sessionStorage.setItem('vesper.direct', this.fast ? '1' : '0')
+      sessionStorage.setItem(ranked ? 'vesper.rankedDirect' : 'vesper.direct', this[field] ? '1' : '0')
     } catch {
       /* Current match only */
     }
   }
   get direct() {
     return !this.relay && this.channel?.readyState === 'open'
+  }
+  get route() {
+    if (this.direct) return 'Direct'
+    if (this.relay && this.preferDirect) return 'Relay fallback'
+    return !this.preferDirect || this.relay ? 'Relay' : 'Trying Direct'
+  }
+  // The ready responses can arrive many frames apart. Catch up to inputs
+  // already in hand, instead of predicting a dozen frames for the whole round.
+  get catchUp() {
+    const sim = this.match
+    if (!this.direct || !sim || sim.done || sim.game.rate !== 1) return 0
+    return Math.max(0, Math.min(2, sim.received - sim.head - sim.delay - 1))
   }
   private async api<T>(msg: RequestData, leave = false): Promise<T> {
     if (location.protocol === 'file:') throw Error(offlineMessage)
@@ -91,7 +112,9 @@ export class Link {
         body: JSON.stringify({ version: wireVersion, ...msg }),
         cache: 'no-store',
         keepalive: leave,
-        signal: leave ? undefined : AbortSignal.timeout(8500),
+        signal: leave
+          ? undefined
+          : AbortSignal.timeout(this.direct && this.played && msg.action === 'sync' ? 2500 : 8500),
       })
     } catch {
       throw Error('Connection interrupted. Try again.')
@@ -113,11 +136,12 @@ export class Link {
   }
   async find(action: 'queue' | 'join' | 'create', options: Find) {
     if (!this.running || this.status !== 'idle') return
+    this.preferDirect = action === 'queue' ? this.rankedDirect : this.privateDirect
     this.status = 'searching'
     this.error = ''
     this.handlers.update()
     try {
-      const room = await this.api<LobbyData>({ action, ...options, direct: this.fast })
+      const room = await this.api<LobbyData>({ action, ...options, direct: this.preferDirect })
       if (!this.running) {
         void this.api({ action: 'leave', code: room.code }, true).catch(() => {})
         return
@@ -132,6 +156,11 @@ export class Link {
     }
   }
   private timer(ms = 0) {
+    // Never lose a readiness, report or fallback event to an in-flight poll.
+    if (this.busy) {
+      this.urgent = true
+      return
+    }
     window.clearTimeout(this.handle)
     if (this.running) this.handle = window.setTimeout(() => void this.sync(), ms)
   }
@@ -149,7 +178,13 @@ export class Link {
         const now = performance.now()
         if (Number.isFinite(packet.echo)) {
           const sample = now - packet.echo!
-          if (sample > 0 && sample < 5000) this.rtt = Math.round(sample)
+          if (sample > 0 && sample < 5000) {
+            this.rtt = Math.max(1, Math.round(sample))
+            // One frame on fast links. Keep the larger buffer for distant
+            // peers without penalizing a single scheduling hiccup.
+            this.slowSamples = sample > 32 ? this.slowSamples + 1 : 0
+            if (this.slowSamples >= 3) this.match?.bufferFor(2)
+          }
           return
         }
         if (this.match?.receive(packet)) {
@@ -169,8 +204,10 @@ export class Link {
   private fallback() {
     if (!this.running || this.relay) return
     this.relay = true
+    this.match?.bufferFor(5)
     this.rtt = 0
     this.shutdownRTC()
+    if (!this.played) this.handlers.update()
     this.timer()
   }
   private shutdownRTC() {
@@ -196,6 +233,9 @@ export class Link {
           ? []
           : [{ urls: 'stun:stun.cloudflare.com:3478' }],
       }))
+      pc.onconnectionstatechange = () => {
+        if (this.pc === pc && pc.connectionState === 'failed') this.fallback()
+      }
       if (data.seat === 0) {
         this.hook(pc.createDataChannel('inputs', { ordered: false, maxRetransmits: 0 }))
         this.awaitingAnswer = true
@@ -228,6 +268,7 @@ export class Link {
     if (!this.running || !this.room || this.busy) return
     const now = performance.now()
     this.busy = true
+    this.urgent = false
     const { code } = this.room
     const reporting = this.match?.done && !this.sentReport
     const msg: RequestData = reporting
@@ -237,8 +278,13 @@ export class Link {
           code,
           signal: this.signal,
           connected: this.loaded && (this.relay || this.direct),
-          direct: !this.relay && this.fast,
-          packet: this.relay && this.played ? this.match?.packet() : undefined,
+          direct: !this.relay && this.preferDirect,
+          // The other peer may close its channel after receiving the final
+          // verdict. Check the room before relaying any last unconfirmed input.
+          packet:
+            this.relay && this.played && !(this.match?.done && this.room.direct)
+              ? this.match?.packet()
+              : undefined,
         }
     if (reporting) this.status = 'settling'
     try {
@@ -249,7 +295,7 @@ export class Link {
       this.failures = 0
       if (reporting) this.sentReport = true
       if (msg.signal) this.signal = undefined
-      if (this.relay) this.rtt = Math.round(time - now)
+      if (this.relay && msg.direct === false) this.rtt = Math.round(time - now)
       const changed = room.status !== this.room.status
       this.room = room
       if (room.status === 'closed' || room.status === 'done') {
@@ -277,7 +323,8 @@ export class Link {
             },
           )
         }
-        if (!room.direct || !this.fast || (!this.direct && time - this.started > 6100)) this.fallback()
+        if (!room.direct || !this.preferDirect || (!this.direct && time - this.started > 6100))
+          this.fallback()
         else if (!this.direct) void this.negotiate(room)
       }
       if (room.status === 'ready' && this.loaded) {
@@ -294,23 +341,27 @@ export class Link {
     } catch (e) {
       if (!this.running) return
       this.failures++
-      if (this.failures >= 4 || (this.lastApi && performance.now() - this.lastApi > 23500)) {
+      // A short outage of the lobby should not stop two healthy peers.
+      // Stay below the server's 30 s inactivity limit and keep results authoritative.
+      const healthy =
+        this.direct && this.played && (this.match?.done || performance.now() - this.lastRx < 1000)
+      if ((!healthy && this.failures >= 4) || (this.lastApi && performance.now() - this.lastApi > 23500)) {
         this.end(null, message(e))
         return
       }
     } finally {
       this.busy = false
     }
-    const cadence = this.failures
-      ? 750
-      : !this.started
-        ? 1050
-        : !this.played
-          ? 220
-          : this.direct
-            ? 1750
-            : 74
-    this.timer(Math.max(12, cadence - (performance.now() - now)))
+    this.timer(this.urgent ? 0 : Math.max(12, this.interval() - (performance.now() - now)))
+  }
+  private interval() {
+    if (this.failures) return this.direct && this.played ? 1750 : 750
+    if (!this.started) return this.room?.ranked ? 1050 : 650
+    if (!this.played) return 140
+    if (!this.direct) return 74
+    // The data channel carries all live inputs. Only check on the room,
+    // or poll briefly while waiting for the second player's final report.
+    return this.match?.done ? 350 : 5000
   }
   tick(read: () => Input) {
     const sim = this.match
@@ -322,14 +373,21 @@ export class Link {
       return false
     }
     if (this.direct && this.channel) {
-      if (now - this.lastRx > 1900) {
+      // Count only time actively waiting for inputs. A long first paint or
+      // suspended tab can hold both RTC events and rendering in the queue.
+      // Give the other device extra time to draw its first arena frame.
+      this.waitingMs = sim.waiting ? this.waitingMs + Math.min(100, now - this.lastTick) : 0
+      this.lastTick = now
+      if (this.waitingMs > (sim.head < 60 ? 3500 : 900)) {
         this.fallback()
       } else if (advanced || now - this.sendAt > 48) {
         try {
-          const ping = sim.head % 45 === 1 ? now : undefined
-          if (this.channel.bufferedAmount < 24576)
+          if (this.channel.bufferedAmount < 4096) {
+            const ping = now >= this.pingAt ? now : undefined
             this.channel.send(JSON.stringify({ ...sim.packet(), ping }))
-          this.sendAt = now
+            if (ping !== undefined) this.pingAt = now + (sim.head < 120 ? 200 : 750)
+            this.sendAt = now
+          }
         } catch {
           this.fallback()
         }

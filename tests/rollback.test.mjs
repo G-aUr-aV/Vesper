@@ -103,3 +103,54 @@ test('direct and relayed matches converge after jitter, duplicates, delay and pa
       assert.equal(verifyTape(hero, a.inputs.slice(0, -1), b.inputs, rival), null)
     }
 })
+
+test('Direct samples the next tick and resends unacknowledged inputs even after a long loss burst', () => {
+  const a = new Rollback('tara', 0)
+  assert.equal(a.delay, 1)
+  a.advance(() => ({ ...idle(), jump: true }))
+  assert.equal(decode(a.local[1]).jump, true)
+  for (let i = 0; i < 9; i++) a.advance(idle)
+  assert.equal(a.packet().start, 0)
+  assert.deepEqual(a.packet().inputs, a.local)
+  assert.ok(a.receive({ start: 0, inputs: a.local, ack: 9 }))
+  assert.equal(a.packet().inputs.length, 3)
+  assert.ok(a.receive({ start: 0, inputs: a.local, ack: 4 }))
+  assert.equal(a.packet().inputs.length, 3)
+})
+
+test('buffer growth never duplicates a pressed edge or invalidates pending checkpoints', () => {
+  const a = new Rollback('zuri', 0)
+  const b = new Rollback('zuri', 1)
+  for (let i = 0; i < 108; i++) {
+    a.advance(idle)
+    b.advance(idle)
+    a.receive(b.packet())
+    b.receive(a.packet())
+  }
+  const input = { ...idle(), x: 1, block: true, jump: true, dash: true, buttons: ['A'] }
+  for (let i = 0; i < 12; i++) {
+    a.advance(() => input)
+    b.advance(() => ({ ...idle(), x: -1 }))
+  }
+  const sampled = a.local.slice()
+  a.bufferFor(2)
+  a.bufferFor(5)
+  a.bufferFor(5)
+  assert.equal(a.delay, 5)
+  assert.equal(a.window, 22)
+  assert.deepEqual(a.local.slice(0, sampled.length), sampled)
+  assert.deepEqual(a.local.slice(sampled.length), Array(4).fill(encode({ ...idle(), x: 1, block: true })))
+  b.bufferFor(5)
+  for (let i = 0; i < 45; i++) {
+    a.receive(b.packet())
+    b.receive(a.packet())
+    a.advance(idle)
+    b.advance(idle)
+  }
+  assert.ok(a.rollbacks && b.rollbacks)
+  assert.deepEqual(a.game.players, b.game.players)
+  assert.deepEqual(a.takeCues(), b.takeCues())
+  const ref = onlineFight('zuri')
+  for (let i = 0; i < a.head; i++) netStep(ref, a.local[i], b.local[i])
+  assert.deepEqual(a.game.players, ref.players)
+})

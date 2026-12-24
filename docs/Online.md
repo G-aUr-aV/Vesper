@@ -11,12 +11,24 @@ the same fighter, the second wears a contrasting color. A room code cannot grant
 private Site. An owner-only playtest works with two devices signed into the
 owner's account. Two ordinary tabs usually share a player ID.
 
-The default **Relay** keeps the players' network addresses private from each
-other. Both players can switch to **Direct** before pairing to reduce delay.
-Direct uses browser WebRTC data channels and Cloudflare STUN. It may reveal
-your IP address to your opponent. Vesper requests neither microphone nor camera.
-A failed direct negotiation or a closed channel falls back to the same room
-over HTTPS. The transport preference lasts for this tab.
+**Private rooms try Direct first.** Both players can leave the private link
+on **Direct**, including when sharing Wi-Fi. Check the label below the timer.
+**Direct** means the browsers exchange controls over a WebRTC data channel.
+A direct path can also cross the internet. The label does not certify a LAN path.
+If either browser cannot connect, or the data channel fails during a fight,
+both players switch to **Relay** in the same room. A player who requested Direct
+will see **Relay fallback**. Isolated guest Wi-Fi can prevent a direct link.
+
+**Ranked matches default to Relay.** The private and ranked switches are
+independent and apply to this tab. Choosing Relay on either device keeps both
+on Relay. Direct uses Cloudflare STUN and may reveal your IP address to your
+opponent. Choose Relay for privacy. No camera or microphone is needed.
+
+A Direct match still needs the server for pairing, room status and scoring.
+While the peer link is healthy, the lobby checks in about once every five
+seconds without a live input packet. A brief server interruption can pass
+without stopping play. An extended outage can still close the match. Both
+players send their input histories for verification at the end.
 
 Private rooms are unrated. **Find ranked match** pairs waiting players by
 rating proximity, with older searches winning ties. Brand-new players start
@@ -47,9 +59,13 @@ can close unrated. The leave dialog keeps the match running.
 ## How a match runs
 
 Combat runs in 60 Hz ticks. The two clients send quantized directions, buttons
-and acknowledgments in overlapping packets. Direct play adds two local input
-ticks and keeps twelve rollback ticks. A game that starts on Relay uses five
-and twenty-two respectively. A short prediction can repeat movement or a held
+and acknowledgments in overlapping packets. Fast Direct play buffers one input tick
+(about 17 ms) with a twelve-tick rollback window. Three consecutive round-trip
+samples over 32 ms increase the input buffer to two ticks for that match.
+A client that starts late can catch up by up to two extra ticks per rendered
+frame using received inputs. Relay uses five ticks of delay and twenty-two
+rollback ticks, including after a switch. Extra buffered frames carry held
+directions and guard without repeating a press. A short prediction can repeat movement or a held
 guard. A new attack always requires a real input. Late packets restore and
 replay the affected frames. Audio and hit effects wait for confirmation.
 When the prediction window fills, the simulation waits for the opponent.
@@ -87,6 +103,10 @@ project identity or repository credentials.
 `npm run check:worker` compares the packaged response for every Vite file and
 verifies ranked scoring against SQLite. `npm run check:online` plays private,
 ranked and direct-to-relay games in two Chromium profiles on loopback.
+Run `node tools/online-test.mjs` with one of `blocked`, `no-rtc`, `relay`,
+`silence` or `outage` to check denied setup, missing WebRTC, a guest opting
+out, one-way peer loss or an interrupted lobby. The outage test deliberately
+fails requests only in its local browser contexts.
 If Miniflare 4 is available locally, `node tools/worker-test.mjs workerd browser`
 also serves the exact Worker bytes with a disposable D1 database and plays a
 real private match in two browser contexts. Set `MINIFLARE_PATH` to a local

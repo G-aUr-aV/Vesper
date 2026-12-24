@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict'
 import { browserFor, serve } from './headless.mjs'
 
-const relay = process.argv.includes('relay')
 const ranked = process.argv.includes('ranked')
+const manual = process.argv.includes('relay') && !ranked
+const blocked = process.argv.includes('blocked')
+const noRTC = process.argv.includes('no-rtc')
+const relay = manual || ranked || blocked || noRTC
+const outage = process.argv.includes('outage')
+const silence = process.argv.includes('silence')
+let missed = 0
 const dropout = process.argv.includes('dropout')
 const { url, server } = await serve()
 const browser = await browserFor('gl')
@@ -28,13 +34,29 @@ const pair = await Promise.all(
     await p.addInitScript(() =>
       localStorage.setItem('vesper.1', JSON.stringify({ motion: false, quality: 'speed', audio: false })),
     )
+    if (i && noRTC)
+      await p.addInitScript(() => {
+        Object.defineProperty(window, 'RTCPeerConnection', { value: undefined })
+      })
+    if (i && blocked)
+      await p.addInitScript(() => {
+        window.RTCPeerConnection = class {
+          constructor() {
+            throw new Error('WebRTC disabled')
+          }
+        }
+      })
     await p.goto(url + '?gl&rehearse', { waitUntil: 'domcontentloaded' })
     await p.waitForFunction(() => window.vesper)
     await click(p, picks[i])
     await p.locator('#stage[aria-busy]').waitFor({ state: 'hidden' })
     await click(p, 'online')
     await idle(p)
-    if (!relay) await click(p, 'transport')
+    if (!(i && noRTC)) {
+      assert.match(await p.textContent('[data-do=transport]'), /Direct/)
+      assert.match(await p.textContent('[data-do=ranked-transport]'), /Relay/)
+    } else assert.equal(await p.locator('[data-do=transport]').count(), 0)
+    if (manual && i) await click(p, 'transport')
     if (i === 0) await p.screenshot({ path: '.temp/lobby.jpg' })
     return p
   }),
@@ -61,6 +83,9 @@ try {
   )
   for (const p of pair) {
     assert.equal(await p.evaluate(() => window.vesper.connection.direct), !relay)
+    assert.equal(await p.evaluate(() => window.vesper.connection.match.delay), relay ? 5 : 1)
+    if (!ranked && relay && p === a)
+      assert.equal(await p.evaluate(() => window.vesper.connection.route), 'Relay fallback')
     assert.deepEqual(await p.evaluate(() => window.vesper.session.players.map((f) => f.id)), picks)
     assert.deepEqual(await p.evaluate(() => window.vesper.stage.pair.map((f) => f.id)), picks)
   }
@@ -92,8 +117,40 @@ try {
     }),
   )
   await b.waitForFunction(() => window.vesper.connection.match.head > 130)
-  if (dropout) {
-    await b.evaluate(() => window.vesper.connection.channel.close())
+  if (outage) {
+    const requests = []
+    await Promise.all(
+      pair.map((p) =>
+        p.route('**/api/arena', async (route) => {
+          const msg = route.request().postDataJSON()
+          if (msg.action === 'sync') {
+            requests.push(msg)
+            missed++
+            return route.abort()
+          }
+          return route.continue()
+        }),
+      ),
+    )
+    await a.waitForTimeout(11200)
+    await Promise.all(pair.map((p) => p.unroute('**/api/arena')))
+    assert.ok(missed >= 8)
+    assert.ok(requests.every((r) => !r.packet))
+    for (const p of pair) {
+      assert.ok(
+        await p.evaluate(
+          () => window.vesper.connection.direct && window.vesper.connection.match.head > 500,
+        ),
+      )
+    }
+    console.log('Direct play sustained through', missed, 'failed API check-ins')
+  }
+  if (dropout || silence) {
+    await b.evaluate((silent) => {
+      const channel = window.vesper.connection.channel
+      if (silent) channel.send = () => {}
+      else channel.close()
+    }, silence)
     await Promise.all(
       pair.map((p) =>
         p.waitForFunction(
@@ -101,7 +158,18 @@ try {
         ),
       ),
     )
-    console.log('Both peers fell back to relay in place after a data channel disconnect.')
+    for (const p of pair)
+      assert.deepEqual(
+        await p.evaluate(() => {
+          const { match, route } = window.vesper.connection
+          return [route, match.delay, match.window]
+        }),
+        ['Relay fallback', 5, 22],
+      )
+    console.log(
+      'Both peers fell back to relay in place after',
+      silence ? 'one-way data loss' : 'a data channel disconnect',
+    )
   }
   await b.screenshot({ path: '.temp/online-' + (relay ? 'relay' : 'direct') + '.jpg' })
   await Promise.all(
