@@ -29,7 +29,11 @@ export function decode(bits: number): Input {
   }
 }
 export function validWord(w: unknown): w is number {
-  return typeof w === 'number' && Number.isInteger(w) && w >= 0 && w < 67108864 && encode(decode(w)) === w
+  if (typeof w !== 'number' || !Number.isInteger(w) || w < 0 || w >= 67108864) return false
+  // Axes never encode -64 and a button sequence has no empty slots in the middle.
+  if ((w & 127) === 64 || ((w >> 7) & 127) === 64) return false
+  for (let keys = w >> 17; keys; keys >>= 3) if (!(keys & 7) || (keys & 7) > 5) return false
+  return true
 }
 export const MAX_FRAMES = 14400
 export type Packet = { start: number; inputs: number[]; ack: number }
@@ -146,7 +150,7 @@ export function verifyTape(
 }
 // Keep ring indices stable if a live Direct match has to switch to Relay.
 const RELAY_WINDOW = 22
-type Entry = { frame: number; save: ReturnType<typeof snapshot>; prediction: number; events: Cue[] }
+type Entry = { frame: number; save?: ReturnType<typeof snapshot>; prediction: number; events: Cue[] }
 export class Rollback {
   game: Fight
   side: Side
@@ -154,6 +158,9 @@ export class Rollback {
   received = 0
   peerAck = 0
   rollbacks = 0
+  replayed = 0
+  deepest = 0
+  late = 0
   waiting = false
   delay: number
   window: number
@@ -163,19 +170,29 @@ export class Rollback {
   private played = 0
   private dirty = MAX_FRAMES
   private events: Cue[] = []
-  constructor(hero: Identity, seat: Side, relay = false, rival: Identity = counterpart(hero)) {
+  constructor(hero: Identity, seat: Side, relay = false, rival: Identity = counterpart(hero), delay = 1) {
     this.game = onlineFight(hero, rival)
     this.side = seat
-    this.delay = relay ? 5 : 1
+    this.delay = relay ? 5 : delay
     this.window = relay ? RELAY_WINDOW : 12
     this.events = this.game.cues.splice(0)
     for (let i = 0; i < this.delay; i++) this.local.push(0)
   }
   // Never rewrite or skip a sampled input. When adding buffer, carry only
   // held axes and guard through the gap, never a jump, dash or attack.
+  // On a reduction, drain the previously sent sample in advance() before
+  // consuming the controller queue again. No duplicated or rewritten edges.
+  adapt(delay: number) {
+    if (this.window === RELAY_WINDOW || !Number.isInteger(delay) || delay < 0 || delay > 5) return
+    if (delay < this.delay) this.delay--
+    else this.pad(delay)
+  }
   bufferFor(delay: 2 | 5) {
-    if (delay <= this.delay) return
     if (delay === 5) this.window = RELAY_WINDOW
+    this.pad(delay)
+  }
+  private pad(delay: number) {
+    if (delay <= this.delay) return
     const held = (this.local.at(-1) ?? 0) & 32767
     while (this.local.length < Math.min(MAX_FRAMES, this.head + delay)) this.local.push(held)
     this.delay = delay
@@ -212,6 +229,7 @@ export class Rollback {
         v = msg.inputs[j]
       if (this.remote[i] !== undefined) continue
       this.remote[i] = v
+      if (i < this.head) this.late++
       const row = this.ring[i % RELAY_WINDOW]
       if (i < this.head && row?.frame === i && row.prediction !== v) this.dirty = Math.min(this.dirty, i)
     }
@@ -224,20 +242,30 @@ export class Rollback {
     while (old >= 0 && this.remote[old] === undefined && i - old <= 6) old--
     // Carry held directions/guard briefly. Never predict a fresh button edge.
     const remote = this.remote[i] ?? (i - old <= 6 ? (this.remote[old] ?? 0) & 32767 : 0)
-    const save = snapshot(this.game)
+    // A confirmed prefix can never be rewound. Reuse the slot and its
+    // event list even when replaying the same frame several times.
+    const slot = i % RELAY_WINDOW
+    const row = (this.ring[slot] ??= { frame: i, prediction: 0, events: [] })
+    row.frame = i
+    row.prediction = remote
+    row.save = i >= this.received ? snapshot(this.game) : undefined
     const local = this.local[i] ?? 0
     netStep(this.game, this.side ? remote : local, this.side ? local : remote)
-    this.ring[i % RELAY_WINDOW] = { frame: i, save, prediction: remote, events: this.game.cues.splice(0) }
+    row.events.length = 0
+    for (const cue of this.game.cues) row.events.push(cue)
+    this.game.cues.length = 0
   }
   private reconcile() {
     if (this.dirty >= this.head) return
     const end = this.head,
       row = this.ring[this.dirty % RELAY_WINDOW]
-    if (!row || row.frame !== this.dirty) throw Error('Late input outside rollback window')
+    if (!row?.save || row.frame !== this.dirty) throw Error('Late input outside rollback window')
     this.head = this.dirty
     this.dirty = MAX_FRAMES
     restore(this.game, row.save)
     this.rollbacks++
+    this.deepest = Math.max(this.deepest, end - this.head)
+    this.replayed += end - this.head
     while (this.head < end && this.game.phase !== 'result') this.simulate()
   }
   advance(read: () => Input) {
@@ -250,7 +278,8 @@ export class Rollback {
     }
     this.waiting = this.lag >= this.window || (this.game.phase === 'result' && !this.done)
     if (this.waiting || this.expired || this.done) return false
-    if (this.head + this.delay < MAX_FRAMES) this.local[this.head + this.delay] = encode(read())
+    const index = this.head + this.delay
+    if (index < MAX_FRAMES && index >= this.local.length) this.local[index] = encode(read())
     this.simulate()
     return true
   }

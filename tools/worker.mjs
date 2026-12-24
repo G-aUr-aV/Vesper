@@ -97,7 +97,7 @@ fs.writeFileSync(
 Includes all local gameplay, graphics, sound, fonts and online matchmaking.
 The single module at \`worker/index.js\` exports an ES module fetch handler.
 Bind a D1 database named \`DB\`, then apply pending migrations in \`drizzle/\` in order.
-For a database already on 0001, apply only 0002_guest_fighter.sql. Have both
+For a database on 0002, apply only 0003_series.sql. Have both
 players reload after the upgrade so the clients use the same protocol.
 Keep the audience private for playtests. No access tokens, database IDs or
 Site identity are included. A static web server alone cannot run this backend.

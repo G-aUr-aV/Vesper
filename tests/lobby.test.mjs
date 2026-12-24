@@ -149,3 +149,169 @@ test('pairing preserves both choices, guest dyes and legacy defaults and rejects
   const automatic = await call('d', 'join', { code: another.code })
   assert.equal(automatic.rival, 'veyra')
 })
+
+test('private series retains seats, changes fighters and host arena, isolates late messages and resets both votes', async (t) => {
+  const { call, db, skip } = server(t)
+  const { code, trace } = await call('a', 'create', { hero: 'kaia', direct: true })
+  await call('b', 'join', { code, hero: 'elara', direct: true })
+  const complete = async (game, hero, direct) => {
+    const request = { code, game, connected: true, direct }
+    await call('a', 'sync', request)
+    const joined = await call('b', 'sync', request)
+    assert.equal(joined.status, 'ready')
+    const [a, b] = replay(hero)
+    await call('a', 'report', { code, game, tape: a })
+    return call('b', 'report', { code, game, tape: b })
+  }
+  const first = await complete(1, 'kaia', true)
+  assert.deepEqual(first.series.wins, [1, 0])
+  assert.equal(first.trace, trace)
+  const host = {
+    code,
+    game: 1,
+    hero: 'elara',
+    arena: 'summit',
+    ready: true,
+    direct: true,
+    look: { dye: 2 },
+  }
+  const guest = {
+    code,
+    game: 1,
+    hero: 'kaia',
+    arena: 'neon',
+    ready: true,
+    direct: false,
+    look: { charm: true },
+  }
+  await call('c', 'next', guest, 400)
+  await call('b', 'next', { ...guest, hero: 'invalid' }, 400)
+  await call('a', 'next', { ...host, arena: 'invalid' }, 400)
+  await call('b', 'next', guest)
+  await call('b', 'next', { ...guest, ready: false })
+  const waiting = await call('a', 'next', host)
+  assert.equal(waiting.status, 'done')
+  assert.equal(waiting.series.choices[1].ready, false)
+  assert.equal(waiting.hero, 'kaia')
+  assert.equal(waiting.series.choices[0].hero, 'elara')
+  for (let i = 0; i < 4; i++) {
+    skip(65000)
+    for (const id of ['a', 'b']) assert.equal((await call(id, 'sync', { code })).status, 'done')
+  }
+  const second = await call('b', 'next', guest)
+  assert.deepEqual(
+    [
+      second.seat,
+      second.code,
+      second.game,
+      second.status,
+      second.arena,
+      second.hero,
+      second.rival,
+      second.direct,
+    ],
+    [1, code, 2, 'paired', 'summit', 'elara', 'kaia', false],
+  )
+  assert.equal(second.looks[1].charm, true)
+  assert.equal(second.looks[0].dye, 2)
+  assert.notEqual(second.trace, trace)
+  await call('a', 'next', host)
+  await call('a', 'report', { code, game: 1, tape: Array(300).fill(0) })
+  await call('b', 'leave', { code })
+  await call('a', 'sync', { code, game: 1, packet: { start: 0, inputs: [1], ack: 0 }, connected: true })
+  const after = await call('b', 'sync', { code, game: 2 })
+  assert.equal(after.status, 'paired')
+  assert.equal(after.packet, undefined)
+  assert.equal(after.winner, null)
+  const again = await complete(2, 'elara', false)
+  assert.deepEqual(again.series.wins, [2, 0])
+  assert.deepEqual(again.series.choices, [null, null])
+  const both = await Promise.all([
+    call('a', 'next', { ...host, game: 2 }),
+    call('b', 'next', { ...guest, direct: true, game: 2 }),
+  ])
+  // Either seat may win the race to commit the second vote.
+  assert.equal(Math.max(...both.map((r) => r.game)), 3)
+  assert.equal((await call('b', 'sync', { code, game: 2 })).game, 3)
+  const third = await call('a', 'sync', { code, game: 3 })
+  assert.equal(third.status, 'paired')
+  assert.equal(third.direct, true)
+  const end = await complete(3, 'elara', true)
+  assert.deepEqual(end.series.wins, [3, 0])
+  await call('b', 'leave', { code, game: 3 })
+  assert.equal((await call('a', 'next', { ...host, game: 3 })).series.departed, true)
+  assert.equal((await call('a', 'rank')).profile.played, 0)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM match_stats').first().n, 3)
+})
+
+test('both reports and a mid-fight switch survive room cleanup without storing room codes, handles or arbitrary text', async (t) => {
+  const { call, db, skip } = server(t)
+  const { code, trace } = await call('a', 'create', { direct: true })
+  await call('b', 'join', { code, direct: true })
+  for (const player of ['a', 'b']) await call(player, 'sync', { code, connected: true })
+  skip(42000)
+  assert.equal((await call('a', 'sync', { code })).status, 'ready')
+  await call('b', 'sync', { code })
+  await call('a', 'sync', { code, direct: false, fallback: { ms: 42100, reason: 'silent' } })
+  const read = () => db.prepare('SELECT * FROM match_stats WHERE trace=?').bind(trace).first()
+  assert.equal(read().switch_at, 42100)
+  await call('b', 'sync', { code, direct: false, fallback: { ms: 43000, reason: 'peer' } })
+  const [a, b] = replay('kaia')
+  const summary = {
+    startedDirect: true,
+    endedDirect: false,
+    reason: 'silent',
+    switchedMs: 42100,
+    path: 'host',
+    fps: 59.7,
+    rollbacks: 21,
+    secret: 'do-not-persist',
+    timeline: [{ fps: 55, gap: 125, secret: 'do-not-persist' }],
+  }
+  await call('a', 'report', { code, tape: a, summary })
+  const result = await call('b', 'report', {
+    code,
+    tape: b,
+    summary: { ...summary, reason: 'do-not-persist', backend: 'do-not-persist', fps: -1 },
+  })
+  assert.equal(result.status, 'done')
+  assert.equal(result.summary, undefined)
+  const row = read()
+  assert.equal(row.switch_reason, 'silent')
+  assert.equal(row.winner, 0)
+  assert.equal(row.rounds_a, 2)
+  assert.equal(row.finish, 'replay')
+  assert.ok(!JSON.stringify(row).includes('do-not-persist'))
+  assert.ok(!Object.hasOwn(row, 'code') && !Object.hasOwn(row, 'pid'))
+  assert.equal(JSON.parse(row.summary_a).timeline[0].gap, 125)
+  assert.equal(JSON.parse(row.summary_b).fps, 0)
+  skip(130000)
+  await call('a', 'rank')
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM bouts').first().n, 0)
+  assert.deepEqual(read(), row)
+  skip(7 * 86400000)
+  await call('a', 'rank')
+  assert.equal(read(), null)
+})
+
+test('a private Direct peer can miss lobby check-ins and resume but ranked expires despite a live hint', async (t) => {
+  const { call, skip } = server(t)
+  for (const ranked of [false, true]) {
+    const { code } = await call('a', ranked ? 'queue' : 'create', { direct: true })
+    await call('b', ranked ? 'queue' : 'join', { code, direct: true })
+    for (const id of ['a', 'b']) await call(id, 'sync', { code, connected: true })
+    for (let i = 0; i < 6; i++) {
+      skip(20000)
+      const r = await call('a', 'sync', { code, peerLive: true })
+      if (ranked && i === 1) {
+        assert.equal(r.status, 'closed')
+        break
+      }
+      assert.equal(r.status, 'ready')
+    }
+    if (!ranked) {
+      assert.equal((await call('b', 'sync', { code })).status, 'ready')
+      await call('b', 'leave', { code })
+    }
+  }
+})

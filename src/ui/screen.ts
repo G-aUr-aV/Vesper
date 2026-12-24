@@ -1,3 +1,4 @@
+import { version } from '../../package.json'
 import { icon, emblem, square, wordmark, item } from './art'
 import { venues } from '../arenas'
 import type { Arena } from '../arenas'
@@ -285,7 +286,7 @@ export function settingScreen(s: Settings, status: string, inMatch: boolean) {
  ${row('music', 'Music', s.music)}
  ${row('voices', 'Voices', s.voices)}
  </div>
- <p class="stat" id="device">Aftershock 0.5 · ${status}</p>
+ <p class="stat" id="device">Aftershock ${version.replace(/\.0$/, '')} · ${status}</p>
  <p class="detail">${{ auto: 'Adjusts resolution and mesh detail for smooth play.', speed: 'Lightest load for older devices.', balanced: 'Detailed illustration at a steady resolution.', ultra: 'Sharpest image. Uses more GPU power.' }[s.quality]}</p>`,
     'settings',
   )

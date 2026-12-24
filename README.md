@@ -6,7 +6,7 @@
 
 ![Rumi, Zuri, Veyra and Tara entering the ring in Vesper](docs/Challengers.jpg)
 
-**Aftershock 0.5** brings six fighters to [five arenas](docs/Arenas.jpg). Pick a fighter, learn her timing in the Lab and take her through the Circuit. Play with a keyboard, controller or touch.
+**Aftershock 0.6** keeps you and a friend in the same private room. Change fighters, switch between [five arenas](docs/Arenas.jpg) and see who takes the series. Pick a fighter, learn her timing in the Lab and take her through the Circuit. Play with a keyboard, controller or touch.
 
 Three rivalries end on the same rooftop. Kaia still has the receipt from her last bet with Elara. Rumi wants Zuri to play one more song. Veyra has one empty page in her book of a thousand techniques, and Tara has put a price on it.
 
@@ -21,7 +21,7 @@ Open `release/Vesper.html` in a recent desktop browser. Everything is inside tha
 - **Practice** starts in range with a full meter. Select **Lab** to watch any of 12 challenges per fighter at half speed. **Try this combo** puts you in control. Inspect the last hit, total damage, frame data and input history. Tap the opponent to cycle through standing, high guard, low guard and sparring.
 - **Arcade** opens the Circuit. Fight all five opponents from Solstice Bay through Cloudbreak, Koi Express and Moon Gate to Midnight District. Defeat your rival on the roof to see your ending. **Survival** carries your health and meter between fights, restoring 190 HP per win. A loss ends your streak. Return with the same fighter to resume between bouts.
 - **Outfits & colors** lets you try on either cut, headgear and four colors. Clear Arcade or earn 240 XP for the Ceremony coat. A first win or three completed drills unlocks the accessories. View your seven medals under **Arcade → Medals**. Progress stays in this browser.
-- **Online** lets each player bring their own fighter. It offers a six-character private room code, ranked matchmaking and standings. In a private playtest both devices need access to the same Site and separate browser storage. Private rooms try Direct first and automatically fall back to Relay. Ranked matches default to Relay. Direct may reveal your IP address to your opponent.
+- **Online** lets each player bring their own fighter. It offers a six-character private room code, ranked matchmaking and standings. In a private playtest both devices need access to the same Site and separate browser storage. Private rooms try Direct first and automatically fall back to Relay. Tap **Fight again** on both devices to continue. The host can change arenas. **Recent fights** shows connection changes and performance for this browser. Ranked matches default to Relay. Direct may reveal your IP address to your opponent.
 - **Local duel** supports two players on one device. One connected gamepad controls P2. With two, the first controls P1 and the second controls P2. For shared keys, see the table below.
 
 | Action                   | Keyboard  | Second player | Standard controller | Touch               |

@@ -3,13 +3,19 @@ import type { Identity } from '../sim/moves.ts'
 import type { Look } from '../progress.ts'
 import type { Side } from '../sim/fight.ts'
 import type { Packet } from './rollback.ts'
-export const wireVersion = 5
+import type { Summary, Reason } from './diagnostics.ts'
+export const wireVersion = 6
+export type Choice = { hero: Identity; look: Look; arena: Arena; ready: boolean; direct: boolean }
+export type Series = { wins: [number, number]; choices: [Choice | null, Choice | null]; departed: boolean }
 export const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 export const codePattern = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/
 export type Rank = { handle: string; rating: number; wins: number; played: number }
 export type Listing = { profile: Rank; leaders: Rank[] }
 export type LobbyData = {
   code: string
+  game: number
+  trace: string
+  series?: Series
   seat: Side
   arena: Arena
   hero: Identity
@@ -25,7 +31,11 @@ export type LobbyData = {
   change: number | null
 }
 export type RequestData = {
-  action: 'rank' | 'create' | 'queue' | 'join' | 'sync' | 'leave' | 'report'
+  action: 'rank' | 'create' | 'queue' | 'join' | 'sync' | 'leave' | 'report' | 'next' | 'stats'
+  game?: number
+  ready?: boolean
+  summary?: Summary
+  fallback?: { reason: Reason; ms: number }
   hero?: Identity
   arena?: Arena
   look?: Look
@@ -35,4 +45,5 @@ export type RequestData = {
   packet?: Packet
   tape?: number[]
   connected?: boolean
+  peerLive?: boolean
 }

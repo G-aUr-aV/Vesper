@@ -10,6 +10,7 @@ const outage = process.argv.includes('outage')
 const silence = process.argv.includes('silence')
 let missed = 0
 const dropout = process.argv.includes('dropout')
+const series = process.argv.includes('series')
 const { url, server } = await serve()
 const browser = await browserFor('gl')
 const errors = []
@@ -83,7 +84,9 @@ try {
   )
   for (const p of pair) {
     assert.equal(await p.evaluate(() => window.vesper.connection.direct), !relay)
-    assert.equal(await p.evaluate(() => window.vesper.connection.match.delay), relay ? 5 : 1)
+    const delay = await p.evaluate(() => window.vesper.connection.match.delay)
+    if (relay) assert.equal(delay, 5)
+    else assert.ok(delay >= 0 && delay <= 5)
     if (!ranked && relay && p === a)
       assert.equal(await p.evaluate(() => window.vesper.connection.route), 'Relay fallback')
     assert.deepEqual(await p.evaluate(() => window.vesper.session.players.map((f) => f.id)), picks)
@@ -132,6 +135,8 @@ try {
         }),
       ),
     )
+    // Force the first check-in now instead of waiting 20 seconds.
+    await Promise.all(pair.map((p) => p.evaluate(() => window.vesper.connection.timer())))
     await a.waitForTimeout(11200)
     await Promise.all(pair.map((p) => p.unroute('**/api/arena')))
     assert.ok(missed >= 8)
@@ -198,6 +203,81 @@ try {
   assert.equal(final[0].log, final[1].log)
   assert.ok(final.every((r) => r.done && r.result === 0))
   assert.equal(final[0].rating, ranked ? 16 : 0)
+  const reports = await Promise.all(pair.map((p) => p.evaluate(() => window.vesper.connection.summary)))
+  assert.ok(reports.every((r) => r.fps > 0 && r.timeline.length && r.ticks > 0))
+  for (const r of reports) {
+    assert.equal(r.startedDirect, !relay)
+    assert.equal(r.endedDirect, !relay && !dropout && !silence)
+    if (dropout || silence) assert.ok(r.switchedMs > 0 && r.switchedTick > 0 && r.reason !== 'none')
+  }
+  console.log(
+    'Reports',
+    reports.map((r) => [
+      r.reason,
+      r.switchedTick,
+      r.minDelay,
+      r.maxDelay,
+      r.ticks,
+      r.depth,
+      r.late,
+      r.waitMs,
+    ]),
+  )
+  if (series) {
+    const code = await a.evaluate(() => window.vesper.connection.room.code)
+    const snapshot = async (p, name) => p.screenshot({ path: '.temp/series-' + name + '.jpg', quality: 93 })
+    await snapshot(a, 'result')
+    await click(b, 'rematch')
+    await a.waitForFunction(() => document.querySelector('.seriesStatus .locked'))
+    await click(b, 'rematch')
+    await a.waitForFunction(() => !document.querySelector('.seriesStatus .locked'))
+    await click(a, 'pick-tara')
+    await click(b, 'pick-elara')
+    await click(a, 'next-arena')
+    await b.waitForFunction(() => document.querySelector('.seriesArena')?.textContent.includes('Moon Gate'))
+    assert.equal(await b.locator('[data-do=next-arena]').count(), 0)
+    await click(a, 'rematch')
+    await b.waitForFunction(() => document.querySelector('.seriesStatus .locked'))
+    await snapshot(b, 'rival-ready')
+    await b.setViewportSize({ width: 360, height: 740 })
+    await snapshot(b, 'phone')
+    await click(b, 'details')
+    await snapshot(b, 'details')
+    await click(b, 'details')
+    await click(b, 'rematch')
+    for (const p of pair) {
+      await p.waitForFunction(
+        () => window.vesper.connection?.room?.game === 2 && window.vesper.connection?.played,
+        {},
+        { timeout: 18000 },
+      )
+      assert.deepEqual(
+        await p.evaluate(() => {
+          const g = window.vesper
+          return [
+            g.connection.room.code,
+            g.session.players.map((f) => f.id),
+            g.stage.env.current,
+            g.connection.direct,
+            g.connection.match.head,
+          ]
+        }),
+        [code, ['tara', 'elara'], 'shrine', !relay, 0],
+      )
+    }
+    console.log(
+      'Second match ready in the same private room. Both new fighters, host arena and transport confirmed.',
+    )
+    await a.evaluate(() => window.vesper.action('concede'))
+    await b.evaluate(() => window.vesper.connection.timer())
+    await b.waitForFunction(() => window.vesper.scene === 'netResult')
+    assert.equal(await b.locator('[data-do=rematch]').count(), 0)
+    await click(b, 'online')
+    await idle(b)
+    await click(b, 'recent')
+    assert.equal(await b.locator('.netBreakdown').count(), 2)
+    await snapshot(b, 'recent')
+  }
   if (ranked) {
     await click(a, 'online')
     await idle(a)
