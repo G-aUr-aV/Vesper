@@ -105,6 +105,16 @@ try {
   assert.equal((await send('d', 'queue', { hero: 'rumi' })).code, code)
   await send('c', 'sync', { code, connected: true })
   assert.equal((await send('d', 'sync', { code, connected: true })).status, 'ready')
+  const packet = { start: 0, ack: 0, inputs: [1, 2, 3] }
+  await send('c', 'sync', { code, game: 1, direct: false, packet })
+  const other = await send('d', 'sync', {
+    code,
+    game: 1,
+    direct: false,
+    packet: { ...packet, inputs: [4] },
+  })
+  assert.deepEqual(other.packet, packet)
+  assert.equal(other.peer, undefined)
   const match = onlineFight('zuri', 'rumi'),
     one = [],
     two = []

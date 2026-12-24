@@ -34,6 +34,7 @@ type Handlers = {
 }
 type Find = Pick<RequestData, 'hero' | 'look' | 'arena' | 'code'>
 export class Link {
+  readonly localArena = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-lan')
   status: LinkStatus = 'fetching'
   room: LobbyData | null = null
   listing?: Listing
@@ -77,6 +78,9 @@ export class Link {
   private lastRx = 0
   private lastTick = 0
   private waitingMs = 0
+  private burstUntil = 0
+  private inspectAt = 0
+  private inspecting = false
   private lastApi = 0
   private sendAt = 0
   private negotiating = false
@@ -190,6 +194,7 @@ export class Link {
   }
   private resetFight() {
     this.shutdownRTC()
+    this.burstUntil = this.inspectAt = 0
     this.started = this.lastTick = this.waitingMs = this.lastRx = this.sendAt = this.pingAt = 0
     this.rtt = this.settlingAt = this.sequence = this.lastRolls = 0
     this.loaded =
@@ -221,12 +226,17 @@ export class Link {
     if (this.running) this.handle = window.setTimeout(() => void this.sync(), ms)
   }
   private async inspectPath(pc: RTCPeerConnection) {
+    if (this.inspecting) return
+    this.inspecting = true
+    this.inspectAt = performance.now() + 2000
     try {
       const stats = await pc.getStats()
       if (this.pc !== pc) return
       stats.forEach((report) => {
         if (report.type !== 'transport' || !report.selectedCandidatePairId) return
         const pair = stats.get(report.selectedCandidatePairId)
+        if (typeof pair?.currentRoundTripTime === 'number')
+          this.diagnostics.ice(pair.currentRoundTripTime * 1000)
         const local = stats.get(pair?.localCandidateId)?.candidateType
         const remote = stats.get(pair?.remoteCandidateId)?.candidateType
         if (!local || !remote) return
@@ -239,6 +249,8 @@ export class Link {
       })
     } catch {
       /* Candidate types aren't available on all browsers. */
+    } finally {
+      this.inspecting = false
     }
   }
   private ping(channel: RTCDataChannel, now: number) {
@@ -359,9 +371,10 @@ export class Link {
       }
       if (data.seat && !data.signal) return
       const pc = (this.pc = new RTCPeerConnection({
-        iceServers: ['127.0.0.1', 'localhost'].includes(location.hostname)
-          ? []
-          : [{ urls: 'stun:stun.cloudflare.com:3478' }],
+        iceServers:
+          this.localArena || ['127.0.0.1', 'localhost'].includes(location.hostname)
+            ? []
+            : [{ urls: 'stun:stun.cloudflare.com:3478' }],
       }))
       pc.onconnectionstatechange = () => {
         if (this.pc === pc && pc.connectionState === 'failed') this.fallback('failed')
@@ -551,7 +564,7 @@ export class Link {
     if (!this.started) return this.room?.ranked ? 1050 : 650
     if (!this.played) return 140
     if (this.match?.done) return 350
-    if (!this.direct) return 74
+    if (!this.direct) return this.localArena && !this.room?.ranked ? 20 : 74
     // The data channel carries all live inputs. Only check on the room,
     // or poll briefly while waiting for the second player's final report.
     return this.room?.ranked ? 5000 : 20000
@@ -560,6 +573,10 @@ export class Link {
     const sim = this.match
     if (!sim || !this.running) return false
     const now = performance.now()
+    // Keep the usual correction cap on quiet links. Only stretch after a
+    // recovered input stall. Never shrink across a still-predicted frame.
+    if (this.direct && !this.room?.ranked && sim.window === 18 && now >= this.burstUntil && sim.lag < 12)
+      sim.window = 12
     const advanced = sim.advance(read)
     this.diagnostics.step(sim, now)
     if (sim.expired) {
@@ -570,13 +587,27 @@ export class Link {
       // Count only time actively waiting for inputs. A long first paint or
       // suspended tab can hold both RTC events and rendering in the queue.
       // Give the other device extra time to draw its first arena frame.
+      if (advanced && this.waitingMs >= 50 && !this.room?.ranked) {
+        this.burstUntil = now + 6000
+        sim.window = 18
+        this.diagnostics.bursts++
+      }
       this.waitingMs = sim.waiting ? this.waitingMs + Math.min(100, now - this.lastTick) : 0
       this.lastTick = now
-      if (this.waitingMs > (sim.head < 60 ? 3500 : 900)) {
+      // A brief input blackout on an open private connection can recover
+      // before a slow HTTP fallback would deliver even its first packet.
+      const patience = sim.head < 60 ? 3500 : this.room?.ranked ? 900 : 1150
+      if (this.waitingMs > patience) {
         this.fallback('silent')
       } else if (advanced || now - this.sendAt > 48) {
         try {
-          if (this.channel.bufferedAmount < 4096) {
+          if (this.pc && now >= this.inspectAt) void this.inspectPath(this.pc)
+          // Each datagram repeats unacknowledged input. Coalesce when the
+          // browser already has a backlog, preserving all unsent edges.
+          const queued = this.channel.bufferedAmount
+          this.diagnostics.queue(queued)
+          if (queued < 128) {
+            this.diagnostics.sent(now)
             this.channel.send(pack(sim.packet(), this.sequence++, sim.delay, this.askForDelay))
             if (now >= this.pingAt) {
               this.ping(this.channel, now)

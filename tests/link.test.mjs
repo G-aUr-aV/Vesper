@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Link } from '../src/net/client.ts'
-import { Rollback } from '../src/net/rollback.ts'
+import { Rollback, verifyTape } from '../src/net/rollback.ts'
 import { pack, probe } from '../src/net/channel.ts'
 import { idle } from '../src/sim/fight.ts'
 
@@ -242,4 +242,198 @@ test('switching transports preempts a hung Direct presence request without count
   assert.equal(link.failures, 0)
   assert.deepEqual(timers, [0])
   assert.equal(link.relay, true)
+})
+
+test('a recovered Direct stall buys limited prediction room, then returns to normal', (t) => {
+  const link = browser(t)()
+  let time = 50
+  t.mock.method(performance, 'now', () => time)
+  const channel = { readyState: 'open', bufferedAmount: 0, send() {} }
+  link.hook(channel)
+  const game = (link.match = new Rollback('kaia', 0))
+  link.played = true
+  link.status = 'playing'
+  let seq = 0
+  function step(deliver) {
+    time += 1000 / 60
+    if (deliver)
+      channel.onmessage({
+        data: pack({ start: game.received, inputs: Array(game.lag + 1).fill(0), ack: game.head }, seq++, 1),
+      })
+    link.tick(idle)
+  }
+  for (let i = 0; i < 130; i++) step(true)
+  assert.equal(game.window, 12)
+  for (let i = 0; i < 18; i++) step(false)
+  assert.ok(game.waiting)
+  step(true)
+  assert.equal(game.window, 18)
+  for (let i = 0; i < 17; i++) step(false)
+  assert.ok(!game.waiting)
+  for (let i = 0; i < 480; i++) step(true)
+  assert.equal(game.window, 12)
+  assert.equal(game.delay, 1)
+  assert.ok(link.direct)
+})
+
+test('a 1.2 second input outage can recover on the open channel, sustained loss still fails over', (t) => {
+  const link = browser(t)()
+  let time = 10
+  t.mock.method(performance, 'now', () => time)
+  const channel = { readyState: 'open', bufferedAmount: 0, send() {} }
+  link.hook(channel)
+  const game = (link.match = new Rollback('kaia', 0))
+  link.played = true
+  link.status = 'playing'
+  let seq = 0
+  const feed = () =>
+    channel.onmessage({
+      data: pack({ start: game.received, inputs: Array(game.lag + 1).fill(0), ack: game.head }, seq++, 1),
+    })
+  const tick = () => {
+    time += 1000 / 60
+    link.tick(idle)
+  }
+  for (let i = 0; i < 150; i++) {
+    feed()
+    tick()
+  }
+  for (let i = 0; i < 72; i++) tick()
+  assert.ok(link.direct)
+  feed()
+  tick()
+  assert.ok(!game.waiting)
+  for (let i = 0; i < 110; i++) tick()
+  assert.ok(!link.direct)
+  assert.equal(game.window, 22)
+})
+
+test('a queued Direct send is coalesced without dropping the attack', (t) => {
+  const link = browser(t)()
+  const sent = []
+  const channel = {
+    readyState: 'open',
+    bufferedAmount: 500,
+    send(data) {
+      sent.push(data)
+    },
+  }
+  link.hook(channel)
+  link.match = new Rollback('kaia', 0)
+  link.tick(() => ({ ...idle(), buttons: ['A'] }))
+  assert.equal(sent.length, 0)
+  channel.bufferedAmount = 0
+  link.tick(idle)
+  const data = new DataView(sent[0])
+  assert.equal(data.getUint16(6), 0)
+  assert.ok(data.getUint32(14) >> 17)
+})
+
+test('local lobby uses the hotspot relay cadence without changing the hosted interval', (t) => {
+  const link = browser(t)()
+  link.started = 10
+  link.played = true
+  link.relay = true
+  link.room = { ranked: false }
+  assert.equal(link.interval(), 74)
+  link.localArena = true
+  assert.equal(link.interval(), 20)
+  link.room.ranked = true
+  assert.equal(link.interval(), 74)
+})
+
+test('reports separate send backlog, delivery gap and transport time without addresses', async (t) => {
+  const link = browser(t)()
+  let time = 100
+  t.mock.method(performance, 'now', () => time)
+  const channel = { readyState: 'open', bufferedAmount: 0, send() {} }
+  link.hook(channel)
+  const rows = new Map([
+    ['transport', { type: 'transport', selectedCandidatePairId: 'pair' }],
+    ['pair', { localCandidateId: 'a', remoteCandidateId: 'b', currentRoundTripTime: 0.012 }],
+    ['a', { candidateType: 'host', address: 'private-address' }],
+    ['b', { candidateType: 'host' }],
+  ])
+  const pc = (link.pc = { getStats: async () => rows })
+  link.match = new Rollback('kaia', 0)
+  link.diagnostics.start(time, true, 1)
+  await link.inspectPath(pc)
+  link.tick(idle)
+  time += 17
+  channel.bufferedAmount = 300
+  link.tick(idle)
+  time += 17
+  channel.bufferedAmount = 0
+  link.tick(idle)
+  link.diagnostics.frame(17, 1, 1, link.match)
+  const s = link.diagnostics.summary(time, link.match)
+  assert.deepEqual([s.maxSendGap, s.peakQueued, s.iceSamples, s.maxIceMs, s.path], [34, 300, 1, 12, 'host'])
+  assert.equal(s.timeline[0].iceMs, 12)
+  assert.ok(!JSON.stringify(s).includes('private-address'))
+})
+
+test('both clients and replay agree through repeated delivery gaps with real attack inputs', (t) => {
+  const makeLink = browser(t)
+  let now = 1
+  t.mock.method(performance, 'now', () => now)
+  // 10 ms round trips. Hold traffic in both directions for part of each
+  // 1.5 s cycle, then deliver the batch in order. No packet loss.
+  for (const gap of [0, 250, 400, 700]) {
+    now = 1
+    const channels = [],
+      links = [],
+      pending = []
+    for (let i = 0; i < 2; i++) {
+      const l = makeLink()
+      l.timer = () => {}
+      l.status = 'playing'
+      l.played = true
+      l.room = { ranked: false }
+      l.match = new Rollback('veyra', i, false, 'tara', 1)
+      const c = {
+        readyState: 'open',
+        bufferedAmount: 0,
+        send(data) {
+          let due = now + 5
+          if (due >= 1500 && due % 1500 < gap) due += gap - (due % 1500)
+          pending.push({ i: 1 - i, due, data })
+        },
+      }
+      l.hook(c)
+      l.diagnostics.start(now, true, 1)
+      links.push(l)
+      channels.push(c)
+    }
+    for (let f = 1; f <= 12000 && !links.every((l) => l.match.done); f++) {
+      const next = 1 + (f * 1000) / 60
+      while (pending.length && pending[0].due <= next) {
+        const { i, due, data } = pending.shift()
+        now = due
+        channels[i].onmessage({ data })
+      }
+      now = next
+      for (const [i, l] of links.entries()) {
+        for (let n = 1 + l.catchUp; n > 0; n--) {
+          const moved = l.tick(() => ({
+            ...idle(),
+            x: i ? 0 : 1,
+            buttons: l.match.local.length % (i ? 43 : 15) === 2 ? [i ? 'A' : 'D'] : [],
+          }))
+          if (!moved) break
+        }
+      }
+    }
+    let [a, b] = links.map((l) => l.match)
+    assert.ok(a.done && b.done)
+    assert.deepEqual(a.game.players, b.game.players)
+    assert.equal(a.head, b.head)
+    assert.equal(a.game.result, verifyTape('veyra', a.inputs, b.inputs, 'tara').winner)
+
+    const stats = links.map((l) => l.diagnostics.summary(now, l.match))
+    for (const summary of stats) {
+      assert.ok(summary.endedDirect)
+      assert.ok(summary.depth <= 18)
+      assert.ok(summary.waitMs <= (gap === 0 ? 0 : gap === 250 ? 300 : gap === 400 ? 1800 : 8000))
+    }
+  }
 })
