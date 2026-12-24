@@ -1,6 +1,6 @@
 {
   "name": "vesper",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -16,7 +16,7 @@
     "test": "node --experimental-strip-types --test --test-isolation=none tests/*.test.mjs",
     "package": "npm run build && node tools/worker.mjs && node tools/export.mjs",
     "check:balance": "node tools/pressure.mjs && node tools/soak.mjs",
-    "check:online": "node tools/online-test.mjs && node tools/online-test.mjs relay ranked && node tools/online-test.mjs dropout",
+    "check:online": "node tools/online-test.mjs && node tools/online-test.mjs relay ranked && node tools/online-test.mjs dropout series",
     "check:circuit": "node tools/drills-test.mjs && node tools/circuit-test.mjs && node tools/circuit-test.mjs touch && node tools/signatures-test.mjs",
     "build:worker": "npm run build && node tools/worker.mjs",
     "check:worker": "node tools/worker-test.mjs"

@@ -7,7 +7,10 @@ import type { Link } from '../net/client'
 import type { LobbyData } from '../net/protocol'
 import { panel } from './screen'
 import { icon, item } from './art'
-import { roster } from '../sim/moves'
+import { fighterFiles } from './fighters'
+import { art } from '../assets'
+import { recent, receipt, routeLine } from '../net/recent'
+import { identities, roster } from '../sim/moves'
 import type { Identity } from '../sim/moves'
 
 export function onlineScreen(link: Link, hero: Identity) {
@@ -41,6 +44,7 @@ export function onlineScreen(link: Link, hero: Identity) {
     )
   }
   const { profile, leaders } = link.listing!
+  const history = recent()
   const supported = typeof RTCPeerConnection === 'function'
   const mode = (id: string, direct: boolean) =>
     supported
@@ -70,20 +74,86 @@ export function onlineScreen(link: Link, hero: Identity) {
         ${item('queue', 'Find ranked match', icon('world'))}
       </section>
     </div>
+    ${
+      history.length
+        ? `<button class="netReadout" data-do="recent" aria-expanded="${link.historyOpen}">${icon('info')} Recent fights · ${history.length}${icon('right')}</button>
+      ${
+        link.historyOpen
+          ? history
+              .map(
+                (entry) => `<div class="netBreakdown"><b>${safe(entry.title)}</b>
+      <small>${new Date(entry.time).toLocaleString()}</small>${lines(entry.lines)}</div>`,
+              )
+              .join('')
+          : ''
+      }`
+        : ''
+    }
+    <p class="detail retention">Online saves performance reports for 7 days. This browser keeps up to 8 recent results. No recordings.</p>
     <h3>Standings</h3>
     ${leaders.length ? leaders.map((r, i) => `<div class="guideRow">${i + 1}. ${safe(r.handle)}<b>${r.rating}</b></div>`).join('') : '<p class="detail">Finish a ranked match to enter the standings.</p>'}`,
     'net lobby',
   )
 }
-export function onlineEnd(room: LobbyData | null, error: string) {
+const lines = (rows: string[]) => rows.map((row) => `<span>${safe(row)}</span>`).join('')
+
+function nextFight(link: Link, room: LobbyData) {
+  const pick = link.choice!
+  const series = room.series!
+  const opponent = room.seat ? 0 : 1
+  const peer = series.choices[opponent]
+  const other = peer?.hero ?? (room.seat ? room.hero : room.rival)
+  const arena = room.seat ? (series.choices[0]?.arena ?? room.arena) : pick.arena
+  const venue = `<img src="${art(arena + '-thumb.webp')}" alt=""><span><small>${room.seat ? 'Host arena' : 'Change arena'}</small>${arenaLabel(arena)}</span>`
+  return `<div class="seriesScore"><span>You <b>${series.wins[room.seat]}</b></span>
+    <small>Room score</small><span><b>${series.wins[opponent]}</b> Rival</span></div>
+    <div class="seriesStatus" role="status"><span>You · ${roster[pick.hero].name}</span>
+      <span class="${peer?.ready ? 'locked' : ''}">${roster[other].name} · ${peer?.ready ? 'Ready' : 'Choosing'}</span></div>
+    <div class="seriesCast">${identities
+      .map(
+        (id) =>
+          `<button data-do="pick-${id}" aria-pressed="${id === pick.hero}" aria-label="Play as ${roster[id].name}" style="--team:${fighterFiles[id].color}" ${pick.ready ? 'disabled' : ''}>
+         <img src="${art(id + '.png')}" alt=""><span>${roster[id].name}</span></button>`,
+      )
+      .join('')}</div>
+    ${
+      room.seat
+        ? `<div class="seriesArena">${venue}${icon('lock')}</div>`
+        : `<button class="seriesArena" data-do="next-arena" ${pick.ready ? 'disabled' : ''}>${venue}${icon('switch')}</button>`
+    }
+    <div class="seriesActions">
+      <button data-do="rematch" aria-pressed="${pick.ready}">${pick.ready ? 'Ready · Undo' : 'Fight again'}${icon(pick.ready ? 'check' : 'next')}</button>
+      <button data-do="online">Leave room</button>
+    </div>`
+}
+
+export function onlineEnd(link: Link, room: LobbyData | null, error: string) {
   const rated = room?.ranked && room.winner != null
   const change = room?.change && room.seat ? -room.change : (room?.change ?? 0)
-  const won = room?.winner === room?.seat
-  const verdict = error ? 'Match closed' : won ? 'Victory' : 'Defeat'
+  const local = !room && link.match?.done && !link.room?.ranked
+  const won = local ? link.match?.game.result === link.room?.seat : room?.winner === room?.seat
+  const verdict = error && !local ? 'Match closed' : won ? 'Victory' : 'Defeat'
+  const replay = room?.series && link.choice && !error
+  const summary = link.summary
+  const caption =
+    safe(error) ||
+    (rated
+      ? `${change >= 0 ? '+' : ''}${change} rating · ${safe(room!.peer?.handle ?? 'Ranked')}`
+      : 'Private room · Unrated')
+  const report =
+    summary && link.room
+      ? `<button class="netReadout" data-do="details" aria-expanded="${link.detailsOpen}">
+      ${icon('info')}${routeLine(summary)} · ${Math.round(summary.fps)} FPS${icon('right')}</button>
+      ${link.detailsOpen ? `<div class="netBreakdown">${lines(receipt(link.room, summary))}</div>` : ''}`
+      : ''
   return panel(
     verdict,
-    `<p class="caption">${safe(error) || (rated ? `${change >= 0 ? '+' : ''}${change} rating · ${safe(room!.peer?.handle ?? 'Ranked')}` : 'Private room · Unrated')}</p><div class="menuList">${item('online', 'Back to Online', icon('world'))}${item('home', 'Main menu', icon('back'))}</div>`,
-    'result',
+    `<p class="caption">${caption}</p>
+    ${link.error ? `<p class="netError" role="status">${safe(link.error)}</p>` : ''}
+    ${room?.series?.departed ? '<p class="caption" role="status">Your rival left the room.</p>' : ''}
+    ${replay ? nextFight(link, room!) : `<div class="menuList">${item('online', 'Back to Online', icon('world'))}${item('home', 'Main menu', icon('back'))}</div>`}
+    ${report}`,
+    'result netResult' + (replay ? ' series' : ''),
     false,
   )
 }

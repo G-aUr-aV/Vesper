@@ -46,6 +46,8 @@ try {
   await click('settings')
   const info = await page.textContent('#device')
   console.log(info)
+  const release = JSON.parse(fs.readFileSync('package.json', 'utf8')).version.replace(/\.0$/, '')
+  assert.ok(info.includes('Aftershock ' + release))
   assert.ok(info.includes(api === 'gl' ? 'WebGL 2' : 'WebGPU'))
   await click('back')
   await click('lab')

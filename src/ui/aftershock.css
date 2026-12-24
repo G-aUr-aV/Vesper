@@ -867,3 +867,234 @@
 #match.climax :is(#labLink, #history) {
   visibility: hidden;
 }
+
+#metrics {
+  white-space: pre-line;
+}
+.netResult.series {
+  width: min(100%, max(380px, 29em));
+  padding: 1.22em 1.48em 0.64em;
+}
+.series .panelhead {
+  margin: 0;
+}
+.series .caption,
+.retention {
+  font-size: 0.97em;
+  margin: 0.16em 0 0.68em;
+  color: #e0d5e4;
+}
+.seriesScore,
+.seriesStatus,
+.seriesActions,
+.seriesArena,
+.netReadout {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 1.17em/1.1 var(--type);
+  text-transform: uppercase;
+}
+.seriesScore {
+  border-block: 1px solid var(--border);
+  padding: 0.48em 0;
+  font-size: 1.24em;
+}
+.seriesScore small {
+  letter-spacing: 0.1em;
+  color: #e6d9e8;
+}
+.seriesScore span {
+  display: flex;
+  gap: 0.62em;
+  align-items: center;
+}
+.seriesScore b {
+  font: 400 1.54em/1 var(--display);
+  color: var(--pale);
+}
+.seriesStatus {
+  padding: 0.73em 0 0.44em;
+}
+.seriesStatus .locked {
+  color: var(--frost);
+}
+.seriesCast {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.3em;
+}
+.seriesCast button {
+  position: relative;
+  background: linear-gradient(157deg, #514057, #20182b);
+  height: clamp(54px, 10vh, 5.8em);
+  overflow: hidden;
+  isolation: isolate;
+  font-size: max(12px, 1em);
+  border-bottom: 2px solid #fef6ff57;
+}
+.seriesCast img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 35%;
+  z-index: -1;
+}
+.seriesCast span {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 0.26em;
+  height: 100%;
+  background: linear-gradient(transparent 46%, #130c1efc 96%);
+}
+.seriesCast [aria-pressed='true'] {
+  background: var(--team);
+  box-shadow: 0 0 0 2px var(--team);
+  border-color: var(--team);
+  color: var(--team);
+  opacity: 1;
+}
+.seriesArena {
+  margin: 0.6em 0;
+  padding: 0.42em 0.72em;
+  min-height: max(46px, 3.4em);
+  position: relative;
+  isolation: isolate;
+  font-size: 1.38em;
+  text-align: left;
+  text-shadow: 0 1px 5px #130b22;
+  background: linear-gradient(93deg, #110e1ee0, #130b2133 70%, #130b21a6);
+}
+.seriesArena img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+.seriesArena:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: inherit;
+  z-index: -1;
+}
+.seriesArena small {
+  display: block;
+  font-size: max(12px, 0.62em);
+  letter-spacing: 0.09em;
+  color: var(--pale);
+}
+.seriesArena .i {
+  width: 1.05em;
+  height: 1.05em;
+}
+.seriesActions {
+  gap: 0.48em;
+}
+.seriesActions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.62em;
+  min-height: max(44px, 2.32em);
+  font-size: 1.1em;
+  background: #ffffff12;
+  padding: 0 0.82em;
+}
+.seriesActions button:first-child {
+  flex: 1;
+  background: linear-gradient(110deg, #da2037, #ff5627);
+}
+.seriesActions [aria-pressed='true']:first-child {
+  color: var(--ink);
+  background: var(--frost);
+}
+.seriesActions .i,
+.netReadout .i {
+  width: 1em;
+  height: 1em;
+}
+.netReadout {
+  min-height: 42px;
+  color: #f0e3ef;
+  gap: 0.49em;
+  justify-content: flex-start;
+  font-size: max(14px, 1.04em);
+  margin-top: 0.32em;
+}
+.netReadout .i:last-child {
+  margin-left: auto;
+}
+.netReadout[aria-expanded='true'] .i:last-child {
+  transform: rotate(90deg);
+}
+.netBreakdown {
+  display: grid;
+  gap: 0.24em;
+  border-top: 1px solid var(--border);
+  padding: 0.63em 0;
+  font-size: max(13px, 0.96em);
+  user-select: text;
+  -webkit-user-select: text;
+  font-variant-numeric: tabular-nums;
+}
+.netBreakdown b,
+.netBreakdown span:first-of-type {
+  color: var(--pale);
+}
+.netBreakdown small {
+  font-size: 0.9em;
+  color: #d2c7db;
+}
+@media (min-width: 721px) and (min-height: 561px) {
+  .netResult.series {
+    max-width: 49vw;
+  }
+}
+@media (max-width: 430px) {
+  .netResult.series {
+    padding-inline: 0.82em;
+  }
+  .seriesActions button {
+    padding-inline: 0.54em;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .netResult.series {
+    width: min(100%, max(385px, 52vw));
+    padding: 0.72em 1.12em 0.12em;
+    margin-right: 0;
+  }
+  .series .panelhead h2 {
+    font-size: 2.18em;
+  }
+  .series .caption {
+    position: absolute;
+    right: 1.2em;
+    top: 1.18em;
+  }
+  .seriesScore {
+    margin-top: 0.46em;
+    padding: 0.29em 0;
+  }
+  .seriesStatus {
+    padding: 0.46em 0 0.35em;
+  }
+  .seriesArena {
+    margin: 0.44em 0;
+    min-height: 46px;
+  }
+  .seriesCast button {
+    height: clamp(52px, 15vh, 74px);
+  }
+  .series .netReadout {
+    min-height: 36px;
+    margin-top: 0;
+  }
+}

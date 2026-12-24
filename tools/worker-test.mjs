@@ -49,6 +49,7 @@ async function start() {
         await db.batch(steps.map((x) => db.prepare(x)))
       }
       return {
+        db,
         close: () => mf.dispose(),
         get: (url, init) => mf.dispatchFetch(origin + url, init),
         url: String(await mf.ready),
@@ -61,6 +62,7 @@ async function start() {
   const local = database()
   const { default: worker } = await import('../' + entry)
   return {
+    db: local,
     close: () => local.close(),
     get: (url, init) => worker.fetch(new Request(origin + url, init), { DB: local }),
   }
@@ -129,6 +131,25 @@ try {
   if (instance.url && process.argv.includes('browser')) {
     const { playWorker } = await import('./worker-play.mjs')
     await playWorker(instance.url)
+    const { results } = await instance.db
+      .prepare(
+        'SELECT finish,summary_a,summary_b,arena,hero,rival,winner,switch_at FROM match_stats WHERE ranked=0 ORDER BY recorded',
+      )
+      .all()
+    assert.equal(results.length, process.argv.includes('series') ? 2 : 1)
+    for (const row of results) {
+      assert.equal(row.finish, 'replay')
+      assert.equal(row.winner, 0)
+      if (!process.argv.includes('webkit')) assert.equal(row.switch_at, null)
+      for (const summary of [row.summary_a, row.summary_b]) {
+        const stats = JSON.parse(summary)
+        assert.ok(stats.ticks > 100 && stats.fps > 0 && stats.timeline.length)
+        if (!process.argv.includes('webkit')) assert.ok(stats.startedDirect && stats.endedDirect)
+      }
+    }
+    if (results.length === 2)
+      assert.deepEqual([results[1].arena, results[1].hero, results[1].rival], ['summit', 'kaia', 'elara'])
+    console.log('Verified persisted D1 summaries for both seats of', results.length, 'private game(s)')
   }
 } finally {
   await instance.close()

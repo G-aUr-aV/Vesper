@@ -1,7 +1,7 @@
 import { Link } from './net/client'
 import { codePattern } from './net/protocol'
 import type { LobbyData } from './net/protocol'
-import type { Rollback } from './net/rollback'
+import { onlineFight, type Rollback } from './net/rollback'
 import { onlineScreen, onlineEnd } from './ui/online'
 import { isIdentity, roster, counterpart } from './sim/moves'
 import type { Identity } from './sim/moves'
@@ -83,7 +83,7 @@ export class Game {
   sound = new AudioDesk()
   hud = new HUD()
   connection?: Link
-  netResult = ''
+  netResult?: { room: LobbyData | null; error: string }
   progress = new Progress()
   training = new Practice()
   dressing?: Look
@@ -371,11 +371,20 @@ export class Game {
     if (this.session || this.connection) this.home()
     this.connection = new Link({
       update: () => this.dialog('online', true),
-      prepare: (room) => this.stage.prepare(room.hero, room.rival),
+      prepare: async (room) => {
+        const link = this.connection
+        await Promise.all([this.stage.prepare(room.hero, room.rival), this.stage.env.choose(room.arena)])
+        if (this.connection !== link || link?.room?.game !== room.game || link.status !== 'joining') return
+        // Pay the first draw's texture upload cost before the peer waits for inputs.
+        this.stage.arrange(room.hero, room.rival)
+        this.outfit(room.looks)
+        this.stage.draw(onlineFight(room.hero, room.rival), 1, 0)
+        await (this.stage.gl.backend as any).device?.queue.onSubmittedWorkDone()
+      },
       begin: (room, sim) => this.startOnline(room, sim),
       end: (room, error) => {
-        this.netResult = onlineEnd(room, error)
-        this.dialog('netResult')
+        this.netResult = { room, error }
+        this.dialog('netResult', this.scene === 'netResult')
       },
     })
     this.dialog('online')
@@ -393,7 +402,8 @@ export class Game {
     this.hud.seat = this.sound.localSide = data.seat
     this.sound.network = true
     this.hud.arenaName = arenas[data.arena].name
-    void this.map(data.arena)
+    this.frames = this.samples = 0
+    this.stage.scaler.beginOnline()
     this.hud.start(this.session, this.touch, this.controls.padActivity)
     for (const p of this.session.players) {
       el('side' + p.side).textContent = data.seat === p.side ? 'You' : 'Rival'
@@ -422,7 +432,10 @@ export class Game {
     if (game && which !== 'result' && which !== 'leave') this.sound.set('pause')
     if (which === 'online' && this.connection)
       box.innerHTML = onlineScreen(this.connection, this.config.hero)
-    if (which === 'netResult') box.innerHTML = this.netResult
+    if (which === 'netResult' && this.netResult && this.connection) {
+      box.innerHTML = onlineEnd(this.connection, this.netResult.room, this.netResult.error)
+      if (keep) box.querySelector<HTMLElement>('.panel')!.style.animation = 'none'
+    }
     if (which === 'leave')
       box.innerHTML = panel(
         'Leave match?',
@@ -502,7 +515,7 @@ export class Game {
     box.hidden = false
     const byScreen = {
       leave: 'resume',
-      netResult: 'online',
+      netResult: this.connection?.choice ? 'rematch' : 'online',
       dojo: 'watch',
       wardrobe: 'coat',
       circuit: 'arcade',
@@ -519,7 +532,10 @@ export class Game {
       result: this.progress.run ? 'advance' : 'again',
       guide: 'key-' + this.device,
     }
-    const focus = btn(old || byScreen[which], box) || box.querySelector<HTMLButtonElement>('button')
+    const previous = old && btn(old, box)
+    const focus =
+      (previous && !previous.disabled ? previous : btn(byScreen[which], box)) ||
+      box.querySelector<HTMLButtonElement>('button:not(:disabled)')
     focus?.focus({ preventScroll: true })
     if (scroll && box.querySelector('.panel')) box.querySelector('.panel')!.scrollTop = scroll
   }
@@ -695,6 +711,37 @@ export class Game {
       return
     }
     if (id !== 'audio') this.sound.choose()
+    const link = this.connection
+    if (this.scene === 'netResult' && link) {
+      const pick = link.choice
+      if (id === 'details') {
+        link.detailsOpen = !link.detailsOpen
+        this.dialog('netResult', true)
+        if (link.detailsOpen) overlay().querySelector('.netBreakdown')?.scrollIntoView({ block: 'nearest' })
+        return
+      }
+      if (pick && id === 'rematch') {
+        link.choose({ ready: !pick.ready })
+        return
+      }
+      if (pick && !pick.ready && id === 'next-arena' && link.room?.seat === 0) {
+        link.choose({ arena: cycle(venues, pick.arena) })
+        return
+      }
+      if (pick && !pick.ready && id.startsWith('pick-')) {
+        const hero = id.slice(5)
+        if (isIdentity(hero)) link.choose({ hero, look: this.progress.career.look[hero] })
+        return
+      }
+    }
+    if (id === 'recent' && this.scene === 'online' && link) {
+      const code = el<HTMLInputElement>('roomInput')?.value
+      link.historyOpen = !link.historyOpen
+      this.dialog('online', true)
+      if (code) el<HTMLInputElement>('roomInput').value = code
+      if (link.historyOpen) overlay().querySelector('.netBreakdown')?.scrollIntoView({ block: 'nearest' })
+      return
+    }
     if (id.startsWith('drill-') && this.scene === 'dojo' && this.session?.lab) {
       const next = Number(id.slice(6))
       if (this.hud.drills(this.session)[next]) {
@@ -1140,6 +1187,8 @@ export class Game {
     )
       return
     const g = this.session
+    const online = this.connection?.status === 'playing' ? this.connection : undefined
+    const start = online ? performance.now() : 0
     let alpha = 1
     const cues: Cue[] = []
     if (g && (!this.scene || this.scene === 'leave')) {
@@ -1250,10 +1299,23 @@ export class Game {
       if (g.phase === 'result' && !this.connection) this.dialog('result')
     }
     this.needsPaint = false
+    const submitted = online ? performance.now() : 0
     st.draw(g, alpha, dt, cues)
+    if (online?.match) {
+      const stats = online.diagnostics
+      const platform = stats.platform
+      platform.backend = st.scaler.software ? 'software' : st.backend === 'WebGPU' ? 'WebGPU' : 'WebGL 2'
+      platform.width = st.canvas.width
+      platform.height = st.canvas.height
+      platform.quality = st.scaler.mode
+      platform.tier = st.scaler.tier
+      stats.frame(raw * 1000, submitted - start, performance.now() - submitted, online.match)
+    }
     // The menu only draws one fighter. Never infer
     // headroom for a full fight from its lower frame cost.
-    if (!this.scene && st.scaler.sample(raw, g?.phase === 'fight')) st.resize()
+    // Avoid promoting mid-exchange or treating a network stall as GPU load.
+    const upgrade = online ? g?.phase === 'intro' : g?.phase === 'fight'
+    if (!this.scene && !online?.match?.waiting && st.scaler.sample(raw, upgrade, !!online)) st.resize()
     if (raw > 0) {
       this.frames++
       this.samples += raw
@@ -1261,7 +1323,12 @@ export class Game {
         this.fps = this.frames / this.samples
         this.frames = 0
         this.samples = 0
-        if (this.config.metrics) el('metrics').textContent = `${Math.round(this.fps)} FPS · ${st.info}`
+        if (this.config.metrics) {
+          const sim = online?.match
+          el('metrics').textContent =
+            `${Math.round(this.fps)} FPS · ${st.info}` +
+            (sim ? `\nDelay ${sim.delay}t · Gap ${sim.lag}t · ${sim.rollbacks} rollbacks` : '')
+        }
       }
     }
   }

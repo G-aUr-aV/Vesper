@@ -53,7 +53,12 @@ export class Scaler {
       height: Math.max(2, Math.round(h * scale)),
     }
   }
-  sample(dt: number, allowUpgrade = true) {
+  beginOnline() {
+    // Keep the learned tier between matches but ignore menu and initial uploads.
+    this.elapsed = this.frames = this.missed = this.slow = this.fast = 0
+    this.grace = 0.6
+  }
+  sample(dt: number, allowUpgrade = true, online = false) {
     if (dt <= 0 || dt > 0.45) return false
     this.promotedAt += dt
     this.recovery = Math.max(0, this.recovery - dt)
@@ -64,7 +69,7 @@ export class Scaler {
     this.elapsed += dt
     this.frames++
     if (dt > 0.02) this.missed++
-    if (this.elapsed < 0.86) return false
+    if (this.elapsed < (online ? 0.6 : 0.86)) return false
     this.ms = (this.elapsed * 1000) / this.frames
     const irregular = this.missed >= 3 && this.ms > 16.95
     this.elapsed = 0
@@ -75,14 +80,16 @@ export class Scaler {
     // prevent repeated framebuffer allocations near the refresh threshold.
     this.slow = this.ms > 17.95 || irregular ? this.slow + 1 : 0
     this.fast =
-      !this.software && allowUpgrade && !this.recovery && !irregular && this.ms < 17.38 ? this.fast + 1 : 0
+      !this.software && (allowUpgrade || online) && !this.recovery && !irregular && this.ms < 17.38
+        ? this.fast + 1
+        : 0
     if (this.level > 0 && (this.slow >= 2 || this.ms > 31)) {
       // A failed promotion is evidence the adjacent tier is too expensive.
       // Give the current fight time to finish before probing it again.
       if (this.promotedAt < 8) this.recovery = 55
       this.promotedAt = Infinity
       this.level = Math.max(0, this.level - (this.ms > 39 ? 2 : 1))
-    } else if (this.level < (this.portable ? 3 : 4) && this.fast >= 10) {
+    } else if (allowUpgrade && this.level < (this.portable ? 3 : 4) && this.fast >= (online ? 14 : 10)) {
       this.promotedAt = 0
       this.level++
     } else return false
