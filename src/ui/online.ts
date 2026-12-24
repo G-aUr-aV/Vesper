@@ -31,7 +31,8 @@ export function onlineScreen(link: Link, hero: Identity) {
       ${
         r && id
           ? `<div class="guideRow">You<b>${roster[id].name} · P${r.seat + 1}</b></div>
-      <div class="guideRow">Arena<b>${arenaLabel(r.arena)}</b></div>`
+      <div class="guideRow">Arena<b>${arenaLabel(r.arena)}</b></div>
+      <div class="guideRow">Connection<b>${link.route}</b></div>`
           : ''
       }
       ${r?.peer ? `<div class="guideRow">Opponent<b>${safe(r.peer.handle)} · ${roster[r.seat ? r.hero : r.rival].name}</b></div>` : ''}
@@ -40,21 +41,38 @@ export function onlineScreen(link: Link, hero: Identity) {
     )
   }
   const { profile, leaders } = link.listing!
+  const supported = typeof RTCPeerConnection === 'function'
+  const mode = (id: string, direct: boolean) =>
+    supported
+      ? item(
+          id,
+          id === 'transport' ? 'Private link' : 'Ranked link',
+          `<b>${direct ? 'Direct' : 'Relay'}</b>${icon('switch')}`,
+        )
+      : '<p class="detail">Relay only on this browser.</p>'
+  const privacy = 'Direct may reveal your IP to your opponent. Choose Relay for privacy.'
   return panel(
     'Online',
-    `<div class="rankCard"><div><b>${safe(profile.handle)}</b><small>${profile.wins} wins · ${profile.played} ranked</small></div><strong>${profile.rating} <small>Rating</small></strong></div>
-    ${link.error ? `<p class="netError" role="alert">${safe(link.error)}</p>` : ''}
-    <div class="menuList">
-      ${item('queue', 'Find ranked match', icon('world'))}
-      ${item('room', 'Create private room', icon('people'))}
+    `${link.error ? `<p class="netError" role="alert">${safe(link.error)}</p>` : ''}
+    <div class="roomChoices">
+      <section>
+        <h3>Private room · ${roster[hero].name}</h3>
+        ${mode('transport', link.privateDirect)}
+        <p class="detail">${link.privateDirect ? 'Best on shared Wi-Fi. Falls back to Relay automatically. ' + privacy : 'Controls go through the server. Either player can choose Relay.'}</p>
+        ${item('room', 'Create private room', icon('people'))}
+        <div class="joinRow"><input id="roomInput" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="Room code" aria-label="Six-character room code"><button data-do="join">Join</button></div>
+      </section>
+      <section>
+        <h3>Ranked match</h3>
+        <div class="rankCard"><div><b>${safe(profile.handle)}</b><small>${profile.wins} wins · ${profile.played} ranked</small></div><strong>${profile.rating} <small>Rating</small></strong></div>
+        ${mode('ranked-transport', link.rankedDirect)}
+        <p class="detail">${link.rankedDirect ? privacy : 'Relay hides your IP from opponents. Your rating is linked to this browser.'}</p>
+        ${item('queue', 'Find ranked match', icon('world'))}
+      </section>
     </div>
-    <div class="joinRow"><input id="roomInput" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="Room code" aria-label="Six-character room code"><button data-do="join">Join</button></div>
-    <p class="detail">Playing as ${roster[hero].name}. Each player chooses a fighter on the main menu. Both need access to this Site.</p>
-    <div class="menuList">${item('transport', 'Connection', `<b>${link.fast ? 'Direct' : 'Relay'}</b>${icon('switch')}`)}</div>
-    <p class="detail">${link.fast ? 'Direct can reduce delay. It uses Cloudflare STUN and may reveal your network address to your opponent.' : 'Relay sends inputs through the game server. Switch to Direct for lower delay with someone you trust.'} A player ID stored here links to your rating on this server.</p>
     <h3>Standings</h3>
     ${leaders.length ? leaders.map((r, i) => `<div class="guideRow">${i + 1}. ${safe(r.handle)}<b>${r.rating}</b></div>`).join('') : '<p class="detail">Finish a ranked match to enter the standings.</p>'}`,
-    'net',
+    'net lobby',
   )
 }
 export function onlineEnd(room: LobbyData | null, error: string) {

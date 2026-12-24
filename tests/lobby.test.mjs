@@ -39,8 +39,9 @@ test('room codes isolate their seats, expire and relay only the other seat’s d
   await call('c', 'join', { code }, 400)
   const signal = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel'
   await call('a', 'sync', { code, signal, connected: true })
+  assert.equal((await call('b', 'sync', { code })).signal, signal)
   const b = await call('b', 'sync', { code, connected: true })
-  assert.equal(b.signal, signal)
+  assert.equal(b.signal, undefined)
   assert.equal(b.status, 'ready')
   await call('b', 'sync', { code, signal: 'v=0\r\nm=audio' }, 400)
   await call('b', 'sync', { code, packet: { start: 0, ack: 0, inputs: [-1] } }, 400)

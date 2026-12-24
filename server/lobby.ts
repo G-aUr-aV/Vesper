@@ -114,7 +114,9 @@ async function run(db: Database, pid: string, msg: RequestData, now: number) {
       ],
       peer: peer ? await card(peer) : undefined,
       packet: packet ? JSON.parse(packet) : undefined,
-      signal: (seat ? r.offer : r.answer) ?? undefined,
+      // A description is only useful while negotiating. Do not keep sending
+      // either player's network candidates once the transport is settled.
+      signal: r.direct && r.status === 'paired' ? ((seat ? r.offer : r.answer) ?? undefined) : undefined,
       winner: r.outcome,
       change: r.change,
     }
@@ -297,7 +299,8 @@ async function run(db: Database, pid: string, msg: RequestData, now: number) {
       query(
         `UPDATE bouts SET active_${suffix}=?,expires=?,
         direct=MIN(direct,?),ready_${suffix}=MAX(ready_${suffix},?),
-        ${signal}=COALESCE(${signal},?),relay_${suffix}=COALESCE(?,relay_${suffix})
+        ${signal}=CASE WHEN status='paired' AND direct=1 THEN COALESCE(${signal},?) ELSE NULL END,
+        relay_${suffix}=COALESCE(?,relay_${suffix})
         WHERE code=? AND status IN ('open','paired','ready')`,
         now,
         now + (room.status === 'open' ? 30000 : 60000),
@@ -311,7 +314,7 @@ async function run(db: Database, pid: string, msg: RequestData, now: number) {
     if (room.status === 'paired')
       statements.push(
         query(
-          `UPDATE bouts SET status='ready' WHERE code=? AND ready_a=1 AND ready_b=1 AND status='paired'`,
+          `UPDATE bouts SET status='ready',offer=NULL,answer=NULL WHERE code=? AND ready_a=1 AND ready_b=1 AND status='paired'`,
           code,
         ),
       )

@@ -144,6 +144,8 @@ export function verifyTape(
   }
   return null
 }
+// Keep ring indices stable if a live Direct match has to switch to Relay.
+const RELAY_WINDOW = 22
 type Entry = { frame: number; save: ReturnType<typeof snapshot>; prediction: number; events: Cue[] }
 export class Rollback {
   game: Fight
@@ -164,10 +166,19 @@ export class Rollback {
   constructor(hero: Identity, seat: Side, relay = false, rival: Identity = counterpart(hero)) {
     this.game = onlineFight(hero, rival)
     this.side = seat
-    this.delay = relay ? 5 : 2
-    this.window = relay ? 22 : 12
+    this.delay = relay ? 5 : 1
+    this.window = relay ? RELAY_WINDOW : 12
     this.events = this.game.cues.splice(0)
     for (let i = 0; i < this.delay; i++) this.local.push(0)
+  }
+  // Never rewrite or skip a sampled input. When adding buffer, carry only
+  // held axes and guard through the gap, never a jump, dash or attack.
+  bufferFor(delay: 2 | 5) {
+    if (delay <= this.delay) return
+    if (delay === 5) this.window = RELAY_WINDOW
+    const held = (this.local.at(-1) ?? 0) & 32767
+    while (this.local.length < Math.min(MAX_FRAMES, this.head + delay)) this.local.push(held)
+    this.delay = delay
   }
   get lag() {
     return Math.max(0, this.head - this.received)
@@ -186,7 +197,10 @@ export class Rollback {
   }
   packet(): Packet {
     // Overlapping packets recover dropped frames without head-of-line stalls.
-    const start = Math.max(0, Math.min(this.peerAck, this.local.length - 12))
+    // A direct datagram goes out every tick. Retain every unacknowledged
+    // input, but only repeat three confirmed ticks on the fast path.
+    const overlap = this.window === RELAY_WINDOW ? 12 : 3
+    const start = Math.max(0, Math.min(this.peerAck, this.local.length - overlap))
     return { start, inputs: this.local.slice(start, start + 96), ack: this.received }
   }
   receive(msg: Packet) {
@@ -198,7 +212,7 @@ export class Rollback {
         v = msg.inputs[j]
       if (this.remote[i] !== undefined) continue
       this.remote[i] = v
-      const row = this.ring[i % this.window]
+      const row = this.ring[i % RELAY_WINDOW]
       if (i < this.head && row?.frame === i && row.prediction !== v) this.dirty = Math.min(this.dirty, i)
     }
     while (this.remote[this.received] !== undefined) this.received++
@@ -213,12 +227,12 @@ export class Rollback {
     const save = snapshot(this.game)
     const local = this.local[i] ?? 0
     netStep(this.game, this.side ? remote : local, this.side ? local : remote)
-    this.ring[i % this.window] = { frame: i, save, prediction: remote, events: this.game.cues.splice(0) }
+    this.ring[i % RELAY_WINDOW] = { frame: i, save, prediction: remote, events: this.game.cues.splice(0) }
   }
   private reconcile() {
     if (this.dirty >= this.head) return
     const end = this.head,
-      row = this.ring[this.dirty % this.window]
+      row = this.ring[this.dirty % RELAY_WINDOW]
     if (!row || row.frame !== this.dirty) throw Error('Late input outside rollback window')
     this.head = this.dirty
     this.dirty = MAX_FRAMES
@@ -231,7 +245,7 @@ export class Rollback {
     // Present effects once, and only after both players supplied the inputs.
     // Release confirmed slots before their ring positions are reused.
     while (this.played < Math.min(this.head, this.received)) {
-      this.events.push(...this.ring[this.played % this.window].events)
+      this.events.push(...this.ring[this.played % RELAY_WINDOW].events)
       this.played++
     }
     this.waiting = this.lag >= this.window || (this.game.phase === 'result' && !this.done)

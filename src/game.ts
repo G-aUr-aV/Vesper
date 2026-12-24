@@ -736,14 +736,15 @@ export class Game {
       case 'online':
         this.connect()
         break
+      case 'ranked-transport':
       case 'transport':
         if (this.connection) {
-          if (typeof RTCPeerConnection === 'undefined') {
+          if (typeof RTCPeerConnection !== 'function') {
             this.alert('Only Relay is available in this browser')
             return
           }
           const code = el<HTMLInputElement>('roomInput')?.value
-          this.connection.switchTransport()
+          this.connection.switchTransport(id === 'ranked-transport')
           this.dialog('online', true)
           if (code) el<HTMLInputElement>('roomInput').value = code
         }
@@ -1147,6 +1148,7 @@ export class Game {
         if (fps !== undefined) el('testGauge').textContent = 'Testing · ' + fps.toFixed(1) + ' FPS'
       }
       this.dtAccum += dt * g.rate * (g.lab ? this.training.speed : 1)
+      if (this.connection && this.dtAccum >= STEP) this.dtAccum += this.connection.catchUp * STEP
       let steps = 0
       while (this.dtAccum + 1e-9 >= STEP && steps++ < 12) {
         this.dtAccum -= STEP
@@ -1160,7 +1162,7 @@ export class Game {
               ? 'Verifying result…'
               : live.match!.waiting
                 ? 'Syncing…'
-                : (live.direct ? 'Direct' : 'Relay') +
+                : live.route +
                   ' · ' +
                   (live.rtt ? live.rtt + ' ms · ' : '') +
                   'You / P' +

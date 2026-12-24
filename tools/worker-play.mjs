@@ -10,6 +10,8 @@ export async function playWorker(url) {
   let guest
   const pages = []
   const errors = []
+  const syncs = [0, 0]
+  const relayed = [0, 0]
   const click = (page, id) =>
     page
       .locator('[data-do="' + id + '"]:visible:not([inert] *)')
@@ -28,6 +30,13 @@ export async function playWorker(url) {
         reducedMotion: 'reduce',
       })
       page.on('pageerror', (err) => errors.push(err.message))
+      page.on('request', (req) => {
+        if (!req.url().endsWith('/api/arena') || req.method() !== 'POST') return
+        const msg = req.postDataJSON()
+        if (msg.action !== 'sync' || !msg.connected) return
+        syncs[i]++
+        if (msg.packet) relayed[i]++
+      })
       page.on('response', (res) => {
         if (res.status() >= 400) errors.push([res.status(), new URL(res.url()).pathname])
       })
@@ -70,7 +79,11 @@ export async function playWorker(url) {
         await Promise.all(
           pages.map((p, i) => p.screenshot({ path: '.temp/worker-play' + i + '.jpg', quality: 93 })),
         )
-        for (const p of pages) assert.match(await p.textContent('#sessionInfo'), /Relay|Syncing/)
+        for (const p of pages) {
+          const route = await p.textContent('#sessionInfo')
+          assert.match(route, guest ? /Direct|Relay|Syncing/ : /Direct|Syncing/)
+          console.log('Transport', route)
+        }
       }
     }
     await a.keyboard.up('d')
@@ -89,6 +102,9 @@ export async function playWorker(url) {
     await a.locator('#boot').waitFor({ state: 'hidden', timeout: 60000 })
     await a.waitForFunction(() => document.querySelector('#mapName')?.textContent === 'Koi Express')
     assert.deepEqual(errors, [])
+    assert.ok(syncs.every((n) => n > 0))
+    if (!guest) assert.deepEqual(relayed, [0, 0])
+    console.log('Connected syncs', syncs, 'carrying gameplay inputs', relayed)
     console.log(
       guest ? 'Chromium vs WebKit private match passed' : 'Chromium private match passed',
       titles,
