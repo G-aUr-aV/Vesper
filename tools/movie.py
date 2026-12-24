@@ -1,27 +1,54 @@
 """Mux frames from tools/takes.mjs with the event-timed in-game soundtrack."""
 
+import argparse
 import av
 import json
 from fractions import Fraction
 from pathlib import Path
-import sys
 import numpy as np
 
 R = 44100
 rate = 60
-source = Path(".temp/reel")
-filename = Path(sys.argv[1] if len(sys.argv) > 1 else "release/Vesper-Exhibition.mp4")
+cli = argparse.ArgumentParser(description=__doc__)
+cli.add_argument(
+    "output", type=Path, nargs="?", default=Path("release/Vesper-Exhibition.mp4")
+)
+cli.add_argument("limit", type=int, nargs="?")
+cli.add_argument(
+    "--takes", type=Path, nargs="+", help="Consecutive full takes from frame zero"
+)
+options = cli.parse_args()
+filename = options.output
 filename.parent.mkdir(exist_ok=True)
-frames = sorted(source.glob("f*.jpg"))
-if len(sys.argv) > 2:
-    frames = frames[: int(sys.argv[2])]
-elif len(frames) != 1455:
+frames, audio = [], []
+for source in options.takes or [Path(".temp/reel")]:
+    take = sorted(source.glob("f*.jpg"))
+    if not take:
+        raise RuntimeError(f"No frames in {source}")
+    for i, frame in enumerate(take):
+        if frame.stem != "f%04d" % i:
+            raise RuntimeError(f"Missing frame {i} in {source}")
+    record = json.loads((source / "log.json").read_text())
+    offset = len(frames) + record["intro"]
+    end = len(frames) + len(take)
+    # Mix the score continuously. Voice and impact cues belong to their
+    # own fight, including any explicit cutoffs issued by the announcer.
+    for t, kind, params, stop in record["audio"]:
+        if t + offset >= end:
+            continue
+        audio.append(
+            (
+                t + offset,
+                kind,
+                params,
+                min(end, stop + offset) if stop is not None else end,
+            )
+        )
+    frames.extend(take)
+if options.limit is not None:
+    frames = frames[: options.limit]
+elif not options.takes and len(frames) != 1455:
     raise RuntimeError(f"Expected all frames. Found {len(frames)}")
-for i, f in enumerate(frames):
-    if f.stem != "f%04d" % i:
-        raise RuntimeError(f"Missing frame {i}")
-record = json.loads((source / "log.json").read_text())
-audio, intro = record["audio"], record["intro"]
 
 
 def load(name):
@@ -60,13 +87,13 @@ def sound():
         return np.stack([y, y]), int(delay * R)
 
     for tick, kind, params, stop in audio:
-        if tick + intro >= len(frames):
+        if tick >= len(frames):
             continue
         y, start = (sample if kind == "sample" else beep)(*params)
-        a = start + round((tick + intro) * R / rate)
+        a = start + round(tick * R / rate)
         b = min(length, y.shape[1] + a)
-        if stop is not None:
-            b = min(b, round((stop + intro) * R / rate))
+        if stop is not None and b >= round(stop * R / rate):
+            b = round(stop * R / rate)
             fade = min(260, b - a)
             if fade > 0:
                 y[:, b - a - fade : b - a] *= np.linspace(1, 0, fade)

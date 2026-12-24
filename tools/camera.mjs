@@ -22,11 +22,23 @@ await runStage(
         s.snapFrame = true
         a.tick(0)
         const q = s.pair.map((actor) => actor.figure.position.clone().project(s.cam))
-        const sk = s.pair[0].body.skeleton
-        const old = sk.boneMatrices.slice()
-        sk.update()
-        const diff = Math.max(...sk.boneMatrices.map((v, i) => Math.abs(v - old[i])))
-        if (diff > 0.00001) throw new Error('Stale rig at angle ' + t + ' delta ' + diff)
+        // Independently recompute the expected palette through Three’s
+        // full skinning path, including the mirrored second fighter.
+        for (const { body, palette } of s.pair) {
+          const sk = body.skeleton
+          sk.update()
+          const temp = body.bindMatrix.clone()
+          const data = palette.value
+          if (data.length !== sk.bones.length * 16) throw new Error('Missing uniform block')
+          for (let i = 0; i < sk.bones.length; i++) {
+            temp
+              .fromArray(sk.boneMatrices, i * 16)
+              .premultiply(body.bindMatrixInverse)
+              .multiply(body.bindMatrix)
+            const diff = Math.max(...temp.elements.map((v, k) => Math.abs(v - data[i * 16 + k])))
+            if (!(diff < 0.00001)) throw new Error('Stale rig at angle ' + t + ' delta ' + diff)
+          }
+        }
         return q.map((v) => [v.x, v.y])
       }, angle)
     for (const i of [0, 1, 2, 3, 4, 5, 6, 7]) {

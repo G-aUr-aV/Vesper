@@ -1,12 +1,14 @@
 import { rig, point, sole } from './rig.mjs'
 import { Fight, idle } from '../src/sim/fight.ts'
+import { identities, counterpart } from '../src/sim/moves.ts'
 import { standing } from '../src/render/pose.ts'
 // Mean as well as peak XZ displacement under the ball of the foot, while
 // supported. Exclude swing, coast and arena-edge correction.
 export function skate(hero, x, z, scale = 1, side = 0) {
   const anim = rig(hero),
     g = new Fight({
-      hero: side ? (hero === 'kaia' ? 'elara' : 'kaia') : hero,
+      hero: side ? counterpart(hero) : hero,
+      rival: side ? hero : counterpart(hero),
       difficulty: 'rival',
       mode: 'duel',
     })
@@ -51,7 +53,7 @@ export function skate(hero, x, z, scale = 1, side = 0) {
   return { mean, max: Math.max(...errors), min: Math.min(...lifts) * 1e3, contacts, n: errors.length }
 }
 if (import.meta.main)
-  for (const hero of ['kaia', 'elara'])
+  for (const hero of identities)
     for (const [x, z, s = 1] of [
       [1, 0],
       [-1, 0],

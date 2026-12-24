@@ -2,10 +2,12 @@
 
 ## Play a friend
 
-On the server build, open **Online → Create private room**. Tap the six-character
+Each player selects a fighter on their own title screen before entering
+**Online**. The **VS** selector is for local opponents. On the server build,
+open **Online → Create private room**. Tap the six-character
 code to copy it. On a second device, open the same Site, enter that code in
-**Online** and press **Join**. The host uses the selected fighter and stage.
-The guest plays the other fighter. A room code cannot grant access to a
+**Online** and press **Join**. The host picks the stage. If both players choose
+the same fighter, the second wears a contrasting color. A room code cannot grant access to a
 private Site. An owner-only playtest works with two devices signed into the
 owner's account. Two ordinary tabs usually share a player ID.
 
@@ -29,7 +31,7 @@ can close unrated. The leave dialog keeps the match running.
   or, when blocked, in memory for the page lifetime. Clearing the ID starts a
   new ranked profile. The server stores a hash, generated handle, rating, win
   count, game count and join time in `fighters`. There is no account recovery.
-- `bouts` contains room membership, stage, fighter, costumes, connection
+- `bouts` contains room membership, stage, both fighter IDs, costumes, connection
   information, the latest relay packets and each player's submitted match
   inputs. Finalizing a match clears the signals, packets and input tapes.
   Expired rooms become inaccessible and are removed in batches on subsequent
@@ -64,8 +66,15 @@ the static client. The offline HTML works on its own.
 directory. It contains an ESM fetch handler in `worker/index.js`, all browser
 assets inside that module, and ordered SQL migrations under `drizzle/`. The
 server expects a D1 binding named `DB`. Serve the shell and `/api/arena` at
-the same origin. Only POST is accepted at the lobby. Apply the supplied
-migration before serving traffic. Never edit a migration that has been applied.
+the same origin. Only POST is accepted at the lobby. Apply pending migrations
+in order before serving new traffic. Never reapply or edit a migration that
+has already run.
+
+Aftershock 0.5 uses protocol version 5. For a 0.4 database, apply only
+`drizzle/0002_guest_fighter.sql`. It adds a nullable `rival` column to
+`bouts`. Existing rows with a null rival resolve to the original opponent.
+For a fresh database, start with the first migration. Allow live matches to
+finish before switching versions and have both players reload the game.
 
 For ChatGPT Sites, use an owner-private Worker project. Keep that project's own
 identity in its hosting manifest and add `"d1": "DB"`. Omit the static directory.

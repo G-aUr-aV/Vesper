@@ -9,7 +9,7 @@ import type { Quality } from './quality'
 import { Flares } from './flares'
 import type { Cue, Combatant } from '../sim/fight'
 import { Fight, delta } from '../sim/fight'
-import { isAttack, moves, roster } from '../sim/moves'
+import { counterpart, isAttack, moves, roster } from '../sim/moves'
 
 const { sin, cos, PI, max, min, exp } = Math
 const clamp = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n))
@@ -69,7 +69,12 @@ export class Stage {
   cam = new T.PerspectiveCamera(25, 1, 0.035, 196)
   env!: District
   scaler = new Scaler()
-  cast!: Record<Who, Portrait>
+  // Cache once per visited fighter. Only two skeletons stay in the scene.
+  private cast = new Map<Who, Portrait>()
+  private doubles = new Map<Who, Portrait>()
+  private resident = new Set<T.Texture>()
+  private pending = new Map<Who, Promise<void>>()
+  private active!: [Portrait, Portrait]
   pair!: Actor[]
   fx!: Flares
   backend = 'WebGL 2'
@@ -97,20 +102,37 @@ export class Stage {
     this.canvas = canvas
     this.lost = lost
   }
-  async load(forceGL: boolean, quality: Quality, progress: (n: number) => void) {
+  private loadOne(id: Who) {
+    if (this.cast.has(id)) return Promise.resolve()
+    const earlier = this.pending.get(id)
+    if (earlier) return earlier
+    const work = loadRole(id)
+      .then((actor) => {
+        this.cast.set(id, { actor, anim: new Animator(actor) })
+      })
+      .finally(() => this.pending.delete(id))
+    this.pending.set(id, work)
+    return work
+  }
+  ready(hero: Who, rival: Who) {
+    return this.cast.has(hero) && this.cast.has(rival)
+  }
+  async prepare(hero: Who, rival: Who) {
+    await Promise.all([this.loadOne(hero), this.loadOne(rival)])
+  }
+  async load(
+    forceGL: boolean,
+    quality: Quality,
+    progress: (n: number) => void,
+    hero: Who = 'kaia',
+    rival: Who = counterpart(hero),
+  ) {
     let progressValue = 0
     const tick = (amount: number) => {
       progressValue += amount
       progress(progressValue)
     }
-    const role = async (id: Who) => {
-      const actor = await loadRole(id)
-      const anim = new Animator(actor)
-      this.scene.add(actor.figure)
-      tick(0.18)
-      return { actor, anim }
-    }
-    const [gl, env, kaia, elara] = await Promise.all([
+    const [gl, env] = await Promise.all([
       createGPU(this.canvas, forceGL, quality).then((g) => {
         tick(0.17)
         return g
@@ -119,8 +141,8 @@ export class Stage {
         tick(0.24)
         return d
       }),
-      role('kaia'),
-      role('elara'),
+      this.loadOne(hero).then(() => tick(0.18)),
+      this.loadOne(rival).then(() => tick(0.18)),
     ])
     this.gl = gl
     this.backend = (gl.backend as any).isWebGPUBackend ? 'WebGPU' : 'WebGL 2'
@@ -129,18 +151,17 @@ export class Stage {
     this.scaler.set(quality)
     this.env = env
     this.fx = new Flares(this.scene)
-    this.cast = { kaia, elara }
-    this.arrange('kaia')
+    this.arrange(hero, rival)
     this.setDetail(false)
     progress(0.82)
     // Prime the second rig, deck and impact art before input becomes live.
     this.aspect = this.cam.aspect = 16 / 9
     gl.setSize(320, 180, false)
-    const rehearsal = new Fight({ hero: 'kaia', mode: 'lab', difficulty: 'rival', seed: 1 })
+    const rehearsal = new Fight({ hero, rival, mode: 'lab', difficulty: 'rival', seed: 1 })
     const spark: Cue = { event: 'hit', move: 'jab', side: 0, beat: 0 }
     // Compile the shared trail and impact batch.
-    rehearsal.players[0].enter('smash')
-    rehearsal.players[0].tick = 22
+    rehearsal.players[0].enter(roster[hero].moves.X)
+    rehearsal.players[0].tick = moves[roster[hero].moves.X].start
     this.draw(rehearsal, 1, 0, [spark])
     await (gl.backend as any).device?.queue.onSubmittedWorkDone()
     this.lastGame = null
@@ -154,15 +175,42 @@ export class Stage {
   get info() {
     return this.backend + (this.scaler.software ? ' · Software' : '') + ' · ' + this.resolution
   }
-  arrange(id: Who) {
+  arrange(id: Who, rival: Who = counterpart(id)) {
+    const lead = this.cast.get(id)!
+    let other = this.cast.get(rival)!
+    if (id === rival) {
+      let twin = this.doubles.get(id)
+      if (!twin) {
+        const actor = lead.actor.mirror()
+        twin = { actor, anim: new Animator(actor) }
+        this.doubles.set(id, twin)
+      }
+      other = twin
+    }
+    for (const member of this.pair ?? []) member.figure.removeFromParent()
     this.hero = id
     this.mood = 0
-    const other = id === 'kaia' ? 'elara' : 'kaia'
-    this.pair = [this.cast[id].actor, this.cast[other].actor]
+    this.active = [lead, other]
+    this.pair = [lead.actor, other.actor]
+    this.scene.add(lead.actor.figure, other.actor.figure)
+    // Each 2048px atlas with its mip levels takes ~21 MiB on the GPU.
+    // Keep this pair plus one recent pick. Reuse the decoded image on
+    // return, so streaming textures never requires a second download.
+    for (const fighter of this.pair) {
+      const atlas = fighter.material.map!
+      this.resident.delete(atlas)
+      this.resident.add(atlas)
+    }
+    while (this.resident.size > 3) {
+      const atlas = this.resident.values().next().value!
+      this.resident.delete(atlas)
+      atlas.dispose()
+      atlas.needsUpdate = true
+    }
     this.reset()
   }
   reset() {
-    for (const obj of Object.values(this.cast)) obj.anim.reset()
+    for (const obj of this.active) obj.anim.reset()
     this.fx.reset()
     this.outro = 0
     this.snapFrame = true
@@ -208,10 +256,13 @@ export class Stage {
     const t = this.time
     const drift = this.reduced ? 0 : sin(t * 0.45)
     const turn = this.reduced ? 0 : 1 - ease(0, 0.52, this.mood)
-    const yaw = (k ? -0.163 : 0.56) + (this.reduced ? 0 : 0.055 * drift + 0.054 * this.aimX) + turn * 0.41
+    const yaw =
+      { kaia: -0.163, elara: 0.56, rumi: 0.36, zuri: -0.26, veyra: 0.43, tara: -0.21 }[actor.id] +
+      (this.reduced ? 0 : 0.055 * drift + 0.054 * this.aimX) +
+      turn * 0.41
     const actorX = compact ? (narrow ? 0.046 : 0.086) : min(0.42, 0.197 * this.aspect)
-    const targetY = compact ? (narrow ? 1.291 : 1.205) : 1.318
-    const bearing = k ? -0.149 : 2.987
+    const targetY = (compact ? (narrow ? 1.291 : 1.205) : 1.318) + (actor.id === 'zuri' ? 0.066 : 0)
+    const bearing = k || actor.id === 'zuri' || actor.id === 'tara' ? -0.149 : 2.987
     const look = bearing + 0.038 * drift
     // Menu camera and fighter share a radial reference, leaving the
     // sunset in the composition as the camera takes a slow tracking shot.
@@ -219,8 +270,8 @@ export class Stage {
     actor.figure.rotation.set(0, yaw - look, 0)
     actor.figure.scale.setScalar(1)
     actor.figure.position.set(side * cos(look), 0, side * sin(look))
-    this.cast[actor.id].anim.apply(
-      { ...standing(t), action: 'show', turn: k ? 5 + this.aimX * 3 : -14 + this.aimX * 3 },
+    this.active[0].anim.apply(
+      { ...standing(t), action: 'show', turn: (k || yaw < 0 ? 5 : -14) + this.aimX * 3 },
       dt,
     )
     this.lens(
@@ -272,10 +323,7 @@ export class Stage {
     actor.figure.position.set(0, 0, 0)
     actor.figure.scale.setScalar(1)
     actor.figure.rotation.set(0, (k ? 0.535 : 0.072) - base, 0)
-    this.cast[actor.id].anim.apply(
-      { ...standing(this.time), action, tick, gap: 1.17 },
-      dt * (active ? 0.5 : 1),
-    )
+    this.active[0].anim.apply({ ...standing(this.time), action, tick, gap: 1.17 }, dt * (active ? 0.5 : 1))
     this.lens(
       { x: -offset * cos(bearing), z: -offset * sin(bearing), height, center, elevation: 0.24, bearing },
       0,
@@ -292,7 +340,7 @@ export class Stage {
     view.tick += dt * 30
   }
   position(p: Combatant, s: number, g: Fight, dt: number) {
-    const { actor, anim } = this.cast[p.id]
+    const { actor, anim } = this.active[p.side]
     const { figure } = actor
     const prev = p.prev
     const x = lerp(prev.x, p.x, s),
@@ -330,6 +378,17 @@ export class Stage {
       dt,
     )
   }
+  // A falling fighter can extend well past her root. Track only the
+  // outward displacement and lead the camera's damping by a few ticks.
+  private clearance(i: 0 | 1, p: Combatant, bearing: number) {
+    if (p.action !== 'down' && p.action !== 'tumble' && p.action !== 'fall' && p.action !== 'stagger')
+      return 0
+    const actor = this.pair[i]
+    const root = actor.figure.position
+    const head = actor.bones.Head.matrixWorld.elements
+    const outward = (i ? -1 : 1) * ((root.x - head[12]) * cos(bearing) + (root.z - head[14]) * sin(bearing))
+    return max(0, outward - 0.15) + 2.4 * Math.hypot(p.pushX, p.pushZ)
+  }
   track(game: Fight, s: number, dt: number, snap: boolean) {
     const [a, b] = this.pair.map((actor, i) => {
       const p = game.players[i]
@@ -351,12 +410,14 @@ export class Stage {
     const winner = game.result === 0 ? a : b
     let signature = 0,
       moonfall = 0,
+      wheel = 0,
       direction = 1
     if (!this.reduced)
       for (const p of game.players) {
         if (isAttack(p.action) && moves[p.action].special) {
           signature = ease(0, 17, p.tick) * (1 - ease(28, 48, p.tick))
           if (p.action === 'wheel') moonfall = signature
+          if (p.action === 'sunwheel') wheel = ease(0, 13, p.tick) * (1 - ease(29, 47, p.tick))
           direction = p.facing
         }
       }
@@ -371,8 +432,12 @@ export class Stage {
       lift * (portrait ? 0.35 : 1.076) +
       load * 0.47 -
       signature * 0.194 +
-      moonfall * 0.097 -
+      moonfall * 0.097 +
+      wheel * (portrait ? 0 : 0.46) -
       end * 0.164
+    const left = portrait ? this.clearance(0, game.players[0], bearing) : 0
+    const right = portrait ? this.clearance(1, game.players[1], bearing) : 0
+    height += (left + right) / ratio
     let center =
       0.968 +
       (portrait
@@ -382,23 +447,21 @@ export class Stage {
           : game.lab
             ? -0.053
             : 0)
-    // Moonfall has a skeletal leap of its own. Allow for its height
-    // independently of the simulated jump so the face clears the HUD.
-    center += lift * (portrait ? 0.36 : 0.508) + moonfall * 0.082
+    // Allow for Moonfall's jump and Sunwheel's handstand in the rig,
+    // independently of simulated height. Keep the foot out of the HUD.
+    center += lift * (portrait ? 0.36 : 0.508) + moonfall * 0.082 + wheel * (thumbRoom ? 0.134 : 0.058)
     let elevation = 0.227 + 1.375 * load - 0.446 * signature - 0.17 * end
     const x = (a.x + b.x) * 0.5,
       z = (a.z + b.z) * 0.5
     const v = game.result === 0 ? 1 : -1
     bearing -= victory * v * 1.18
     elevation = lerp(elevation, 0.075, victory)
-    center = lerp(center, portrait ? 0.98 : 1.23, victory)
-    height = lerp(
-      height,
-      portrait ? 1.98 : game.result != null && game.players[game.result].id === 'kaia' ? 1.67 : 1.32,
-      victory,
-    )
+    const winning = game.result != null ? game.players[game.result].id : null
+    const raised = winning === 'rumi' || winning === 'zuri'
+    center = lerp(center, portrait ? 1.05 : raised ? 1.31 : 1.23, victory)
+    height = lerp(height, portrait ? 1.98 : raised ? 1.84 : winning === 'kaia' ? 1.67 : 1.32, victory)
     const lead = portrait
-      ? 0
+      ? (right - left) * 0.5 * (1 - victory)
       : 0.224 * height * ratio * victory + (thumbRoom ? 0.028 * space * ratio * (1 - victory) : 0)
     const target = {
       x: lerp(x, winner.x, victory) + lead * cos(bearing),
@@ -441,8 +504,19 @@ export class Stage {
         target.z = lerp(z, actor.z, close * 0.71)
         target.height = lerp(portrait ? 2.84 : 2.141, portrait ? 1.82 : 1.19, close) - 0.18 * flare
         target.center = lerp(1.06, 1.31, close)
-        target.bearing = PI * 0.5 - game.bearing + dir * (-0.72 * close - 0.31 + 0.85 * arc)
         target.elevation = lerp(-0.28, 0.21, arc) - 0.28 * flare
+        if (game.players[seq.side].id === 'zuri') {
+          // During the handstand her face is near the floor. Track it on
+          // the way up and hold a wider angle for the final inverted kick.
+          const opening = 1 - ease(16, 32, t)
+          const rising = ease(4, 19, t)
+          const turn = ease(60, 81, t)
+          target.center = lerp(target.center, 0.968 + 0.157 * rising, opening) - turn * 0.079
+          target.height =
+            lerp(target.height, (portrait ? 2.94 : 2.56) - 0.35 * rising, opening) + turn * 0.655
+          target.elevation += 0.4 * opening
+        }
+        target.bearing = PI * 0.5 - game.bearing + dir * (-0.72 * close - 0.31 + 0.85 * arc)
       } else {
         const tilt = ease(8, 24, t)
         target.height -= tilt * 0.188

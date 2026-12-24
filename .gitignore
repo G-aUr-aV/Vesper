@@ -3,6 +3,7 @@ dist/
 .temp/
 .studio/*
 !.studio/duo.png
+!.studio/challengers.png
 !.studio/insignia.png
 !.studio/sunset.png
 !.studio/shrine.png

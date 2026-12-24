@@ -1,4 +1,15 @@
-import { isAttack, moves, roster, legs, launches, inFlight, directional, finales } from './moves.ts'
+import {
+  counterpart,
+  isAttack,
+  intercept,
+  moves,
+  roster,
+  legs,
+  launches,
+  inFlight,
+  directional,
+  finales,
+} from './moves.ts'
 import type { Button, State, Strike, Identity } from './moves.ts'
 import { Corner } from './opponent.ts'
 
@@ -85,6 +96,7 @@ export type Hit = {
 }
 export type Options = {
   hero: Identity
+  rival?: Identity
   mode: Mode
   difficulty: Difficulty
   seed?: number
@@ -279,7 +291,7 @@ export class Fight {
   create(): [Combatant, Combatant] {
     return [
       new Combatant(this.options.hero, 0),
-      new Combatant(this.options.hero === 'kaia' ? 'elara' : 'kaia', 1),
+      new Combatant(this.options.rival ?? counterpart(this.options.hero), 1),
     ]
   }
   start() {
@@ -404,14 +416,18 @@ export class Fight {
       p.jumpBuffer = 10
     }
   }
-  step(first: Input, second: Input = idle()) {
+  step(first: Input, partner?: Input) {
     if (this.phase === 'result') return
     const [a, b] = this.players
     a.snapshot()
     b.snapshot()
     this.previousBearing = this.bearing
     this.record(a, first)
-    if (this.options.mode === 'duel') this.record(b, second)
+    // A Practice lesson can drive the partner with real controls.
+    // Solo opponents still make their own decisions.
+    const paired = this.options.mode === 'duel' || (this.lab && partner !== undefined)
+    let second = partner ?? idle()
+    if (paired) this.record(b, second)
     if (this.freeze > 0) {
       this.freeze--
       return
@@ -431,7 +447,7 @@ export class Fight {
       this.closing()
       return
     }
-    if (this.options.mode !== 'duel') {
+    if (!paired) {
       second =
         this.lab && this.bot !== 'spar'
           ? { ...idle(), block: this.bot === 'guard' || this.bot === 'low', z: this.bot === 'low' ? -1 : 0 }
@@ -727,7 +743,11 @@ export class Fight {
     const dist = length(p, q),
       yaw = aim(p, q)
     const offAxis = abs(sin(yaw - p.yaw)) * dist
+    // Each evasion only lasts for the visibly committed part of the move.
+    const response = intercept(q.action, q.tick, p.action)
     const evade =
+      response === 'slip' ||
+      response === 'vault' ||
       (q.action === 'step' && abs(q.dashZ) > 0.57 && q.tick >= 2 && q.tick <= 10 && m.tracking < 0.39) ||
       (q.action === 'roll' && q.tick >= 2 && q.tick <= 13 && m.level !== 'low' && m.tracking <= 0.48)
     const over =
@@ -767,6 +787,29 @@ export class Fight {
       this.cue('grab', side, move)
       return
     }
+    // A well-timed intercept arrests one blow and keeps Veyra's attack
+    // advancing. Unlike a regular parry it cannot catch lows or other supers.
+    if (intercept(q.action, q.tick, move) === 'parry') {
+      p.enter('stagger')
+      p.damage = 24
+      p.buffer.length = 0
+      p.hits = 0
+      this.freeze = 4
+      this.cue('clash', side, move, 0)
+      this.cue('parry', q.side, move)
+      this.log.push({
+        side,
+        move,
+        tick: this.beat,
+        damage: 0,
+        counter: false,
+        blocked: true,
+        chain,
+        defense: 'parry',
+      })
+      if (this.log.length > 100) this.log.shift()
+      return
+    }
     const parried =
       q.action === 'parry' &&
       q.tick >= 2 &&
@@ -802,7 +845,10 @@ export class Fight {
     }
     const punish = !trade && !blocked && (q.recovering || q.action === 'stagger')
     if (blocked) {
-      q.strain = min(100, q.strain + (m.special ? 48 : Math.ceil(11 + m.power * 0.14)))
+      q.strain = min(
+        100,
+        q.strain + (move === 'sunder' ? 100 : m.special ? 48 : Math.ceil(11 + m.power * 0.14)),
+      )
       q.lastBlock = this.beat
     }
     const broken = blocked && q.strain >= 100
@@ -847,8 +893,7 @@ export class Fight {
       q.strain = 0
       q.damage = 43
       q.buffer.length = 0
-      this.cue('shatter', side, move)
-    } else if (!blocked && !cinema && (m.special || move === 'sweep')) {
+    } else if (!blocked && !cinema && (m.special || move === 'sweep' || move === 'reel')) {
       q.enter('down')
     } else q.enter(blocked ? 'block' : 'hurt')
     if (!blocked) q.buffer.length = 0
@@ -860,6 +905,7 @@ export class Fight {
     q.pushZ = cos(dir) * force * 0.215
     this.freeze = max(this.freeze, blocked ? 1 : m.special ? 6 : m.power >= 95 ? 3 : 2)
     this.cue(blocked ? 'clash' : 'hit', side, move, damage, counter, chain)
+    if (broken) this.cue('shatter', side, move)
     if (punish) this.cue('punish', side, move)
     if (cinema) {
       this.sequence = { kind: 'ultimate', side, tick: 0, stage: -1, pending: 52 - damage }

@@ -23,8 +23,7 @@ export function onlineScreen(link: Link, hero: Identity) {
     const r = link.room
     const waiting = r?.status === 'open'
     const code = waiting && !r?.ranked
-    const first = r?.hero
-    const id = first && r?.seat ? (first === 'kaia' ? 'elara' : 'kaia') : first
+    const id = r?.seat ? r.rival : r?.hero
     return panel(
       r?.ranked ? 'Ranked' : 'Private room',
       `<p class="caption" role="status">${waiting ? (code ? 'Share this code with another player who can open the same Site.' : 'Looking for another player…') : !r ? 'Opening lobby…' : 'Connecting your match…'}</p>
@@ -35,7 +34,7 @@ export function onlineScreen(link: Link, hero: Identity) {
       <div class="guideRow">Arena<b>${arenaLabel(r.arena)}</b></div>`
           : ''
       }
-      ${r?.peer ? `<div class="guideRow">Opponent<b>${safe(r.peer.handle)}</b></div>` : ''}
+      ${r?.peer ? `<div class="guideRow">Opponent<b>${safe(r.peer.handle)} · ${roster[r.seat ? r.hero : r.rival].name}</b></div>` : ''}
       <div class="menuList">${item('back', 'Cancel', icon('close'))}</div>`,
       'net',
     )
@@ -50,7 +49,7 @@ export function onlineScreen(link: Link, hero: Identity) {
       ${item('room', 'Create private room', icon('people'))}
     </div>
     <div class="joinRow"><input id="roomInput" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="Room code" aria-label="Six-character room code"><button data-do="join">Join</button></div>
-    <p class="detail">Host as ${roster[hero].name}. Guests play the other fighter. Both players need access to this Site.</p>
+    <p class="detail">Playing as ${roster[hero].name}. Each player chooses a fighter on the main menu. Both need access to this Site.</p>
     <div class="menuList">${item('transport', 'Connection', `<b>${link.fast ? 'Direct' : 'Relay'}</b>${icon('switch')}`)}</div>
     <p class="detail">${link.fast ? 'Direct can reduce delay. It uses Cloudflare STUN and may reveal your network address to your opponent.' : 'Relay sends inputs through the game server. Switch to Direct for lower delay with someone you trust.'} A player ID stored here links to your rating on this server.</p>
     <h3>Standings</h3>

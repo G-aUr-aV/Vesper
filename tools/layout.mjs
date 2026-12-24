@@ -75,6 +75,21 @@ await runStage(
       return errors
     }
     const home = await verify(['.brand', '.selection', '.manual', '.heroPick', '.utilities'])
+    await c(async () => window.vesper.select('rumi', 'veyra'))
+    const portraits = await verify([
+      '.heroName',
+      '.rivalPick',
+      '.roster',
+      '.selection',
+      '.manual',
+      '.utilities',
+    ])
+    await press('rivals')
+    const rivals = await verify(
+      Array.from({ length: 6 }, (_, i) => '.rivalGrid button:nth-child(' + (i + 1) + ')'),
+    )
+    await press('back')
+    await c(async () => window.vesper.select('kaia', 'elara'))
     await press('profile')
     const view = await verify(['.viewer', '.orbitKeys', '.viewer~.sq'])
     await press('lab')
@@ -92,6 +107,9 @@ await runStage(
       '#labLink',
       '.actions',
     ]
+    const trial = await verify(zones)
+    assert.equal(await page.textContent('#route'), 'Redline')
+    await press('route')
     const lab = await verify(zones)
     await press('route')
     const leap = await verify(zones)
@@ -115,7 +133,20 @@ await runStage(
     }
     const history = await verify([...zones, '#history'])
     assert.deepEqual(
-      [...home, ...view, ...lab, ...leap, ...juggle, ...overdrive, ...five, ...six, ...history],
+      [
+        ...home,
+        ...portraits,
+        ...rivals,
+        ...view,
+        ...trial,
+        ...lab,
+        ...leap,
+        ...juggle,
+        ...overdrive,
+        ...five,
+        ...six,
+        ...history,
+      ],
       [],
     )
   },

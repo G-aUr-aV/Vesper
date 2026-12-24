@@ -1,5 +1,6 @@
 import './ui/base.css'
 import './ui/aftershock.css'
+import './ui/roster.css'
 import { Stage } from './render/stage'
 import { Game } from './game'
 import { mount, el, loadSettings } from './ui/screen'
@@ -56,7 +57,13 @@ async function boot() {
   const firstGL = await webglFirst()
   let stage = new Stage(el<HTMLCanvasElement>('scene'), stopped)
   try {
-    await stage.load(firstGL, prefs.quality, (n) => (progress.value = Math.floor(n * 100)))
+    await stage.load(
+      firstGL,
+      prefs.quality,
+      (n) => (progress.value = Math.floor(n * 100)),
+      prefs.hero,
+      prefs.rival,
+    )
   } catch (e) {
     if (forceGL || !navigator.gpu) throw e
     const other = document.createElement('canvas')
@@ -64,7 +71,13 @@ async function boot() {
     other.setAttribute('aria-label', '3D fighting arena')
     stage.canvas.replaceWith(other)
     stage = new Stage(other, stopped)
-    await stage.load(!firstGL, prefs.quality, (n) => (progress.value = Math.floor(n * 100)))
+    await stage.load(
+      !firstGL,
+      prefs.quality,
+      (n) => (progress.value = Math.floor(n * 100)),
+      prefs.hero,
+      prefs.rival,
+    )
   }
   if (fail) return
   app = new Game(stage, prefs)

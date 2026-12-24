@@ -1,6 +1,6 @@
 import { idle } from './sim/fight.ts'
 import type { Fight, Input } from './sim/fight.ts'
-import { inFlight, moves, roster } from './sim/moves.ts'
+import { inFlight, intercept, moves, roster } from './sim/moves.ts'
 import type { Button, Identity, Strike } from './sim/moves.ts'
 export type Drill = [string, string]
 export function drills(id: Identity): Drill[] {
@@ -13,6 +13,7 @@ export function drills(id: Identity): Drill[] {
     ['Air link', '^AD'],
     [f.throwName, 'GA'],
     [f.ultimate, 'GX'],
+    [f.special, 'X'],
   ]
 }
 export function demonstrate(route: string, frame: number): Input {
@@ -20,7 +21,9 @@ export function demonstrate(route: string, frame: number): Input {
   const tap = (b: Button) => input.buttons.push(b)
   const t = frame - 14
   if (t < 0) return input
-  if (route.startsWith('^')) {
+  if (route === 'X') {
+    if (frame === signalFrame + 2) tap('X')
+  } else if (route.startsWith('^')) {
     if (t === 0) input.jump = true
     if (t === 4) tap(route[1] as Button)
     if (t === 14 && route === '^AD') tap('D')
@@ -39,13 +42,15 @@ export function demonstrate(route: string, frame: number): Input {
   return input
 }
 export const duration = (route: string) =>
-  route === 'GX'
-    ? 172
-    : route === 'GA'
-      ? 91
-      : route.startsWith('^') || route.startsWith('>')
-        ? 82
-        : route.length * 21 + 56
+  route === 'X'
+    ? 166
+    : route === 'GX'
+      ? 172
+      : route === 'GA'
+        ? 91
+        : route.startsWith('^') || route.startsWith('>')
+          ? 82
+          : route.length * 21 + 56
 export function command(route: string, frame: number) {
   return frame < duration(route) ? demonstrate(route, frame) : undefined
 }
@@ -56,9 +61,8 @@ export function techniques(hero: Identity): Strike[] {
       ...Object.values(f.moves),
       f.launcher,
       ...Object.values(f.chain),
-      'hook',
-      'push',
-      'sweep',
+      f.forward,
+      ...Object.values(f.back),
       'clinch',
       'hammer',
       f.airKick,
@@ -91,6 +95,43 @@ export function stats(g: Fight) {
     frame: m ? `${m.start} / ${m.active} / ${m.end - m.start - m.active}` : '—',
   }
 }
+// Normal controls on both sides. Align the incoming contact to one beat
+// regardless of which opponent the player picked on the title screen.
+export const lessons: Record<Identity, string> = {
+  kaia: 'Beat low guard',
+  elara: 'Catch step',
+  rumi: 'Slip high',
+  zuri: 'Vault low',
+  veyra: 'Catch mid',
+  tara: 'Break guard',
+}
+// These five ticks all yield a real intercept across every matchup.
+// Stretch only the response window in the drill. Combat runs at its usual
+// speed as soon as the player commits, without delaying or moving an input.
+export const signalFrame = 75
+export const signalEnd = 80
+export function partnerInput(hero: Identity, rival: Identity, frame: number) {
+  const pad = idle(),
+    f = roster[rival]
+  if (hero === 'kaia' || hero === 'tara') {
+    pad.block = frame >= 68
+    if (pad.block && hero === 'kaia') pad.z = -1
+  } else if (hero === 'elara') {
+    if (frame === 94) {
+      pad.dash = true
+      pad.z = 0.66
+    }
+  } else {
+    const key = hero === 'zuri' ? 'C' : hero === 'rumi' ? 'A' : 'B'
+    const incoming = key === 'B' ? f.launcher : f.moves[key]
+    if (frame === 84 - moves[incoming].start) {
+      if (key === 'B') pad.x = -1
+      pad.buttons.push(key)
+    }
+  }
+  return pad
+}
+
 export class Practice {
   history: { keys: string; tick: number }[] = []
   frame = 0
@@ -99,11 +140,62 @@ export class Practice {
   lastGuard = false
   lastDir = ''
   completed = false
+  attempted = -1
+  chord = false
+  defended = false
+  get listening() {
+    return this.attempted < 0 && this.frame >= signalFrame && this.frame < signalEnd
+  }
+  get speed() {
+    return this.demo ? 0.5 : this.listening ? 0.25 : 1
+  }
+  // Credit requires the actual evade, catch or break and a connected
+  // signature. An early attack or a full cinematic cannot clear this lesson.
+  signature(g: Fight, input: Input) {
+    const [p, q] = g.players
+    const t = this.frame++
+    const first = g.cues.length
+    const before = q.action,
+      low = q.guardLow
+    if (this.attempted < 0 && input.buttons.includes('X')) {
+      this.attempted = t
+      this.chord = input.block
+    }
+    g.step(input, partnerInput(p.id, q.id, t))
+    if (this.chord || this.attempted < signalFrame || this.attempted >= signalEnd || this.completed) return
+    for (let i = first; i < g.cues.length; i++) {
+      const c = g.cues[i]
+      if (c.side !== 0) continue
+      if (c.event === 'evade' && c.move && intercept(p.action, p.tick, c.move)) this.defended = true
+      if (c.event === 'parry' && p.action === 'mirror') this.defended = true
+      if (c.move !== roster[p.id].moves.X || p.chain !== 'X' || g.sequence) continue
+      if (c.event === 'shatter' && p.id === 'tara') this.completed = true
+      if (c.event !== 'hit') continue
+      if (p.id === 'kaia') this.completed = before === 'guard' && low
+      else if (p.id === 'elara') this.completed = before === 'step'
+      else this.completed = this.defended
+    }
+  }
+  get prompt() {
+    if (this.completed) return 'Cleared'
+    if (this.frame < signalFrame - 40) return 'Ready'
+    if (this.frame < signalFrame - 20) return '2'
+    if (this.frame < signalFrame) return '1'
+    if (this.listening) return 'Now!'
+    if (this.frame < 110) return '…'
+    if (this.chord) return 'No guard'
+    if (this.attempted < 0 || (this.attempted >= signalFrame && this.attempted < signalEnd))
+      return 'Try again'
+    return this.attempted < signalFrame ? 'Too early' : 'Too late'
+  }
   reset() {
     this.history = []
     this.lastGuard = false
     this.lastDir = ''
     this.frame = 0
+    this.attempted = -1
+    this.chord = false
+    this.defended = false
     this.completed = false
     this.demo = ''
   }

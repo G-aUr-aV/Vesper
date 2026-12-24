@@ -1,15 +1,29 @@
+import { skin } from './skin'
 import type { Look } from '../progress'
 import { art } from '../assets'
 import * as T from 'three/webgpu'
+import { MeshoptDecoder } from 'meshoptimizer/decoder'
+import { MeshoptDecoder as portableDecoder } from 'meshopt-js'
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
-export type Who = 'kaia' | 'elara'
+import type { Identity } from '../sim/moves.ts'
+export type Who = Identity
+// Decode once at selection, outside the draw path. Some embedded browsers
+// block WebAssembly even on an otherwise accelerated device.
+const decoder = MeshoptDecoder.supported
+  ? MeshoptDecoder.ready.then(
+      () => MeshoptDecoder,
+      () => portableDecoder,
+    )
+  : Promise.resolve(portableDecoder)
 export async function loadRole(id: Who) {
-  const gltf = await new GLTFLoader().loadAsync(art(id + '.glb'))
+  const loader = new GLTFLoader().setMeshoptDecoder(await decoder)
+  const gltf = await loader.loadAsync(art(id + '.glb'))
   const figure = gltf.scene
   const body = figure.getObjectByName('Weave') as T.SkinnedMesh
-  const bones = Object.fromEntries(body.skeleton.bones.map((b) => [b.name, b]))
-  const map = (body.material as T.MeshBasicMaterial).map!
+
+  const map = (body.material as T.MeshBasicNodeMaterial).map!
   // The whole stage uses display-encoded paint, with no linear-light math.
   // Pack the linear RGB from the glTF once. Four bytes per vertex are cheaper
   // to fetch than three floats and avoid a per-pixel output conversion.
@@ -23,19 +37,34 @@ export async function loadRole(id: Who) {
     ink[i * 4 + 3] = 255
   }
   geo.setAttribute('color', new T.Uint8BufferAttribute(ink, 4, true))
-  const material = new T.MeshBasicMaterial({
+  const material = new T.MeshBasicNodeMaterial({
     map,
     vertexColors: true,
     side: T.DoubleSide,
     toneMapped: false,
   })
-  const binary = (await gltf.parser.getDependency('buffer', 0)) as ArrayBuffer
-  const info = body.userData.detail as { start: number; count: number }[]
-  const indices = info.map(
-    ({ start, count }) => new T.BufferAttribute(new Uint16Array(binary, start, count), 1),
+  const info = body.userData.detail as { start: number; count: number; view?: number }[]
+  const indices = await Promise.all(
+    info.map(async ({ start, count, view }) => {
+      const bytes = await gltf.parser.getDependency(view == null ? 'buffer' : 'bufferView', view ?? 0)
+      return new T.BufferAttribute(new Uint16Array(bytes, view == null ? start : 0, count), 1)
+    }),
   )
   indices.push(geo.index!)
+  return rig(id, figure, material, indices, ink)
+}
+function rig(
+  id: Who,
+  figure: T.Group,
+  material: T.MeshBasicNodeMaterial,
+  indices: T.BufferAttribute[],
+  ink: Uint8Array,
+): Actor {
+  const body = figure.getObjectByName('Weave') as T.SkinnedMesh
+  const bones = Object.fromEntries(body.skeleton.bones.map((b) => [b.name, b]))
+  const geo = body.geometry
   body.material = material
+  const palette = skin(body, material)
   body.frustumCulled = false
   body.renderOrder = -2
   figure.name = id
@@ -106,6 +135,28 @@ export async function loadRole(id: Who) {
     paint.needsUpdate = true
   }
   detail(1)
-  return { id, figure, bones, body, material, detail, outfit }
+  // A mirror bout needs independent animation, clothing and tint. Share
+  // the immutable geometry streams and atlas, including all three index sets.
+  function mirror(): Actor {
+    const other = clone(figure) as T.Group
+    const mesh = other.getObjectByName('Weave') as T.SkinnedMesh
+    mesh.skeleton.pose()
+    const g = new T.BufferGeometry()
+    for (const [key, value] of Object.entries(geo.attributes)) g.setAttribute(key, value)
+    g.setAttribute('color', new T.Uint8BufferAttribute(ink, 4, true))
+    mesh.geometry = g
+    return rig(id, other, material.clone(), indices, ink)
+  }
+  return { id, figure, bones, body, material, palette, detail, outfit, mirror }
 }
-export type Actor = Awaited<ReturnType<typeof loadRole>>
+export type Actor = {
+  id: Who
+  figure: T.Group
+  body: T.SkinnedMesh
+  bones: Record<string, T.Bone>
+  material: T.MeshBasicNodeMaterial
+  palette: ReturnType<typeof skin>
+  detail: (level: number) => void
+  outfit: (look: Look) => void
+  mirror: () => Actor
+}

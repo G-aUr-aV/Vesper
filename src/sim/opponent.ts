@@ -1,4 +1,4 @@
-import { isAttack, launches, moves, roster } from './moves.ts'
+import { isAttack, intercept, launches, moves, roster } from './moves.ts'
 import type { Button, Strike } from './moves.ts'
 import type { Fight, Input, Difficulty } from './fight.ts'
 
@@ -48,7 +48,7 @@ export class Corner {
       t = game.beat,
       d = game.distance
     const ace = p === style.ace
-    const plan = this.personality ?? (self.id === 'kaia' ? 'hunter' : 'sentinel')
+    const plan = this.personality ?? roster[self.id].tactic
     const rush = plan === 'hunter',
       trap = plan === 'sentinel',
       tricky = plan === 'trickster'
@@ -144,18 +144,43 @@ export class Corner {
       this.answerAt = 0
       if (danger && isAttack(opponent.action)) {
         const remaining = moves[opponent.action].start - opponent.tick
+        // The first input frame starts at tick 0. Spend meter to exploit
+        // the visible windup only if the defensive window will be open.
+        const focus = roster[self.id].moves.X
+        if (
+          self.power === 100 &&
+          p !== style.rookie &&
+          intercept(focus, remaining - 1, opponent.action) &&
+          d < moves[focus].range + moves[focus].travel &&
+          r() < (ace ? 0.78 : 0.54)
+        )
+          return send('X', false, r() < 0.61)
         if (
           ace &&
           opponent.action !== 'clinch' &&
           remaining >= 2 &&
           remaining <= 7 &&
-          r() < (trap ? 0.35 : 0.19)
+          r() < (read === opponent.action ? 0.52 : trap ? 0.35 : 0.19)
         ) {
           io.z = moves[opponent.action].level === 'low' ? -1 : 0
           return send('B', false, true)
         }
         set(this.reaction, Math.max(5, remaining + 5))
         if (this.intent === 'left' || this.intent === 'right') io.dash = true
+      }
+    }
+    // At the edge of kicking range, a long punish can itself be
+    // interrupted. When a pattern repeats, leave time to defend instead
+    // of looping a slow roundhouse straight into the next launcher.
+    if (read && ace && isAttack(opponent.action) && opponent.recovering && d > 1.27 && d < 1.61) {
+      const move = moves[opponent.action]
+      const recovery = move.end + (opponent.connected ? 0 : 4) - opponent.tick
+      if (recovery + moves[read].start <= moves[roster[self.id].moves.D].start + 3) {
+        io.block = true
+        io.z = moves[read].level === 'mid' ? 0 : -1
+        set(io.z ? 'low' : 'hold', recovery + p.delay)
+        this.counterUntil = 0
+        return io
       }
     }
     const exposed = opponent.action === 'stagger' || opponent.recovering
@@ -171,13 +196,15 @@ export class Corner {
       if (close)
         return send(
           r() < p.combo
-            ? self.id === 'kaia'
-              ? pick(['AAB', 'ABD', 'AADAB'])
-              : pick(['ACD', 'ADABD', 'AD'])
+            ? pick(
+                roster[self.id].routes
+                  .filter(([_, s]) => !s.includes('X') && s.startsWith('A'))
+                  .map(([, s]) => s),
+              )
             : 'A',
         )
       if (d < 1.31 && r() < 0.66) return send('BAD', true)
-      return send(self.id === 'kaia' ? 'D' : 'DD')
+      return send(self.id === 'elara' ? 'DD' : 'D')
     }
     if (bait) {
       set(moves[read].level !== 'mid' ? 'low' : 'hold', 9 + r() * 10)
@@ -188,7 +215,8 @@ export class Corner {
     }
     if (t >= this.until) {
       const delay = p.think * (0.72 + r() * 0.78)
-      const inRange = d < (self.id === 'elara' ? 1.5 : 1.36)
+      const reach = moves[roster[self.id].moves.D]
+      const inRange = d < reach.range + reach.travel * 0.68
       const atEdge = Math.hypot(self.x, self.z) > 3.79
       const ready = t >= this.pressure
       if (opponent.action === 'down') {
@@ -205,6 +233,8 @@ export class Corner {
         io.dash = ready && d > 2.02 && r() < (rush ? 0.41 : 0.19)
       } else if (ready && r() < p.aggression + (rush ? 0.06 : 0)) {
         const charge = self.power === 100
+        if (charge && self.id === 'tara' && opponent.guarding && !opponent.guardLow && r() < p.aggression)
+          return send('X')
         if (d < 1.069 && !opponent.guardLow && !opponent.airborne && r() < (opponent.guarding ? 0.55 : 0.1))
           return send('A', false, true)
         if (charge && r() < 0.46 && !opponent.guarding) return send('X', false, r() < 0.6)
@@ -214,11 +244,10 @@ export class Corner {
         const strings = roster[self.id].routes
           .map((route) => route[1])
           .filter((s) => s.startsWith(first) && (charge || !s.includes('X')) && (ace || s.length < 5))
-        const fallback =
-          self.id === 'kaia'
-            ? { A: 'AB', B: 'BA', C: 'CB', D: 'D' }
-            : { A: 'AD', B: 'BD', C: 'CD', D: 'DC' }
-        const next = pick(strings) ?? fallback[first as keyof typeof fallback]
+        const next =
+          pick(strings) ??
+          Object.keys(roster[self.id].chain).find((s) => s.length === 2 && s[0] === first) ??
+          first
         return send(r() < p.combo ? next : first)
       } else {
         set(pick<Intention>(['left', 'right', 'hold', 'hold', 'out', 'wait', atEdge ? 'in' : 'out']), delay)

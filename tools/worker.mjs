@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
+import { identities } from '../src/sim/moves.ts'
 const release = path.resolve('release')
 const dest = path.resolve('.temp/worker-bundle')
 fs.mkdirSync(release, { recursive: true })
@@ -41,9 +42,22 @@ for (const file of fs.readdirSync('dist', { recursive: true }).sort()) {
   const etag = '"' + createHash('sha256').update(data).digest('hex').slice(0, 20) + '"'
   files['/' + file.split(path.sep).join('/')] = [type, zip, etag, (zip ? gz : data).toString('base64')]
 }
-assert.ok(
-  files['/index.html'] && files['/credits.txt'] && files['/art/kaia.glb'] && files['/art/elara.glb'],
-)
+assert.ok(files['/index.html'] && files['/credits.txt'])
+for (const hero of identities) {
+  for (const suffix of [
+    '.glb',
+    '.webp',
+    '-art.mp3',
+    '-intro.mp3',
+    '-attack.mp3',
+    '-hurt.mp3',
+    '-ult.mp3',
+    '-win.mp3',
+  ]) {
+    const url = '/art/' + hero + suffix
+    assert.ok(files[url], 'Missing ' + url)
+  }
+}
 const {
   outputFiles: [worker],
 } = await build({
@@ -82,7 +96,9 @@ fs.writeFileSync(
 
 Includes all local gameplay, graphics, sound, fonts and online matchmaking.
 The single module at \`worker/index.js\` exports an ES module fetch handler.
-Bind a D1 database named \`DB\`, then apply each SQL file in \`drizzle/\` in order.
+Bind a D1 database named \`DB\`, then apply pending migrations in \`drizzle/\` in order.
+For a database already on 0001, apply only 0002_guest_fighter.sql. Have both
+players reload after the upgrade so the clients use the same protocol.
 Keep the audience private for playtests. No access tokens, database IDs or
 Site identity are included. A static web server alone cannot run this backend.
 The client and server share the same origin. See /credits.txt for asset notices.

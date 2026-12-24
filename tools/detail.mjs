@@ -16,7 +16,8 @@ function readNormals(id, name) {
   const buf = fs.readFileSync(`.temp/${id}-${name}.normals`)
   return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4)
 }
-for (const id of ['kaia', 'elara']) {
+const selected = process.argv.slice(2)
+for (const id of selected.length ? selected : ['kaia', 'elara', 'rumi', 'zuri', 'veyra', 'tara']) {
   const src = fs.readFileSync('public/art/' + id + '.glb')
   const length = src.readUInt32LE(12)
   const model = JSON.parse(src.subarray(20, 20 + length))

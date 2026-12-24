@@ -1,4 +1,6 @@
+import { castTest } from './roster-test.mjs'
 import { browserFor } from './headless.mjs'
+import { identities, roster, moves } from '../src/sim/moves.ts'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import path from 'node:path'
@@ -87,13 +89,12 @@ async function phonePractice() {
   await tap('quality')
   assert.match(await mobile.textContent('#device'), /1491 × 688/)
   await tap('back')
-  for (const [hero, name] of [
-    ['kaia', 'Tiger knee'],
-    ['elara', 'Starfall'],
-  ]) {
-    if (hero === 'elara') await mobile.setViewportSize({ width: 393, height: 852 })
+  for (const [i, hero] of identities.entries()) {
+    const name = moves[roster[hero].airKick].name
+    await mobile.setViewportSize(i % 2 ? { width: 393, height: 852 } : { width: 852, height: 393 })
     await tap(hero)
     await tap('lab')
+    await mobile.locator('#match').waitFor({ state: 'visible' })
     await tap('route')
     assert.equal(await mobile.textContent('#route'), name)
     assert.equal(await mobile.locator('[data-game=jump]').count(), 0)
@@ -111,7 +112,7 @@ async function phonePractice() {
     await mobile.screenshot({ path: '.temp/packaged-' + hero + '.jpg', quality: 93 })
     await tap('pause')
     await tap('home')
-    console.log('Packaged', name, 'connected with joystick and Kick at DPR 3')
+    console.log('Packaged', name, 'connected with joystick and a second touch at DPR 3')
   }
   await mobile.close()
 }
@@ -137,6 +138,7 @@ try {
     )
   await page.goto(gpu ? url + '#webgpu' : url)
   await page.locator('#boot').waitFor({ state: 'hidden' })
+  assert.deepEqual(served.filter((f) => f.endsWith('.glb')).sort(), ['art/elara.glb', 'art/kaia.glb'])
   const click = async (id) =>
     page
       .locator('[data-do="' + id + '"]:visible:not([inert] *)')
@@ -179,6 +181,7 @@ try {
   if (!gpu) {
     await page.close()
     await phonePractice()
+    await castTest(browser, url)
   }
   assert.deepEqual(failed, [])
   assert.deepEqual(errors, [])

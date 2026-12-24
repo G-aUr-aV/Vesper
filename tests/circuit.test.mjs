@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { identities, finales } from '../src/sim/moves.ts'
 import { Fight, idle } from '../src/sim/fight.ts'
-import { drills, demonstrate, duration, Practice, stats } from '../src/training.ts'
+import { drills, demonstrate, duration, Practice, stats, signalFrame, signalEnd } from '../src/training.ts'
 import {
   begin,
   bout,
@@ -13,21 +14,33 @@ import {
   charmReady,
 } from '../src/progress.ts'
 import { venues } from '../src/arenas.ts'
-test('all 22 demonstrations score through the normal input buffer with no health edits', () => {
-  for (const hero of ['kaia', 'elara']) {
-    assert.equal(drills(hero).length, 11)
+test('all 72 demonstrations score through the normal input buffer with no health edits', () => {
+  for (const hero of identities) {
+    assert.equal(drills(hero).length, 12)
     for (const [name, route] of drills(hero)) {
       const g = new Fight({ hero, mode: 'lab', difficulty: 'rookie', seed: 2026 })
       const lab = new Practice()
       for (let i = 0; i < duration(route); i++) {
         const cmd = demonstrate(route, i)
         lab.record(cmd, g.beat)
-        g.step(cmd)
+        if (route === 'X') lab.signature(g, cmd)
+        else g.step(cmd)
+      }
+      if (route === 'X') {
+        assert.ok(lab.completed, hero + ' failed the signature')
+        assert.equal(g.log.at(-1).side, 0)
+        assert.equal(g.log.at(-1).chain, 'X')
+        assert.ok(g.log.at(-1).damage > 0)
+        continue
       }
       assert.ok(g.log.every((h) => h.damage > 0))
-      const hits = route === 'GX' ? 4 : route.length - Number(['G', '>', '^'].includes(route[0]))
+      const hits =
+        route === 'GX'
+          ? finales[hero].length + 1
+          : route.length - Number(['G', '>', '^'].includes(route[0]))
       assert.equal(g.log.length, hits, hero + ' ' + name)
       assert.equal(g.best, hits, hero + ' ' + name)
+      if (/^[ABCDX]+$/.test(route)) assert.equal(g.log.at(-1).chain, route)
       assert.equal(
         stats(g).total,
         g.log.reduce((n, h) => n + h.damage, 0),
@@ -160,4 +173,32 @@ test('training rewards only announce new unlocks once per challenge', () => {
   assert.ok(p.rewards.includes('Headpieces'))
   p.drill('kaia', 'ABD')
   assert.deepEqual(p.rewards, [])
+})
+test('signature trials cover every opponent and reject a premature, late or wrong input', () => {
+  for (const hero of identities)
+    for (const rival of identities) {
+      for (const [tick, key, block, expected] of [
+        ...Array.from({ length: signalEnd - signalFrame }, (_, i) => [signalFrame + i, 'X', false, true]),
+        [signalFrame - 1, 'X', false, false],
+        [signalEnd, 'X', false, false],
+        [39, 'X', false, false],
+        [94, 'X', false, false],
+        [77, 'A', false, false],
+        [77, 'X', true, false],
+      ]) {
+        const lab = new Practice()
+        const g = new Fight({ hero, rival, mode: 'lab', difficulty: 'rookie', seed: 15, bot: 'spar' })
+        for (let i = 0; i < duration('X'); i++) {
+          const cmd = idle()
+          if (i === tick) {
+            cmd.buttons.push(key)
+            cmd.block = block
+            assert.equal(lab.prompt === 'Now!', tick >= signalFrame && tick < signalEnd)
+          }
+          lab.signature(g, cmd)
+          g.cues.length = 0
+        }
+        assert.equal(lab.completed, expected, [hero, rival, tick, key, block].join(' '))
+      }
+    }
 })

@@ -1,0 +1,311 @@
+[data-hero='rumi'] #front {
+  --accent: #ff518f;
+  --soft: #ffb0d0;
+}
+[data-hero='zuri'] #front {
+  --accent: #d9ff4b;
+  --soft: #e6fa94;
+}
+[data-hero='veyra'] #front {
+  --accent: #ce71ff;
+  --soft: #edbaff;
+}
+[data-hero='tara'] #front {
+  --accent: #ffac31;
+  --soft: #ffe3a9;
+}
+[data-hero='rumi'] #overlay:has(.viewer) {
+  --highlight: #ffb0d0;
+  --highlight-bg: #ff7dad;
+  --button-ink: #230b22;
+}
+[data-hero='zuri'] #overlay:has(.viewer) {
+  --highlight: #e6fa94;
+  --highlight-bg: #d9ff4b;
+  --button-ink: #0e1a1e;
+}
+[data-hero='veyra'] #overlay:has(.viewer) {
+  --highlight: #edbaff;
+  --highlight-bg: #db8dff;
+  --button-ink: #180f21;
+}
+[data-hero='tara'] #overlay:has(.viewer) {
+  --highlight: #ffe3a9;
+  --highlight-bg: #ffac31;
+  --button-ink: #180b1b;
+}
+.player[data-id='rumi'] {
+  --hp-color: #ffa1bc;
+  --hp-end: #f52466;
+  --glint: #ffeced;
+}
+.player[data-id='zuri'] {
+  --hp-color: #d3ff49;
+  --hp-end: #04ac8b;
+  --glint: #f7ffd2;
+}
+.player[data-id='veyra'] {
+  --hp-color: #ebafff;
+  --hp-end: #873bdf;
+  --glint: #fff0fe;
+}
+.player[data-id='tara'] {
+  --hp-color: #ffe064;
+  --hp-end: #fb651b;
+  --glint: #fff6c4;
+}
+.player.p1[data-mirror='true'] {
+  --hp-color: #c6f4ff;
+  --hp-end: #526aff;
+  --glint: #effaff;
+}
+.player.p1[data-mirror='true'][data-id='elara'] {
+  --hp-color: #ffec7a;
+  --hp-end: #f38a2e;
+}
+.player.p1[data-mirror='true'][data-id='zuri'] {
+  --hp-color: #ebafff;
+  --hp-end: #873bdf;
+  --glint: #fff0fe;
+}
+.heroPick {
+  --card: min(10.3dvh, 6.85vw);
+  --gap: calc(1.09 * var(--unit));
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(2.05 * var(--unit));
+}
+.roster {
+  gap: var(--gap);
+  justify-content: space-between;
+}
+.fighter {
+  width: var(--card);
+  height: calc(var(--card) * 1.04);
+  background: linear-gradient(146deg, color-mix(in srgb, var(--team) 80%, #221631), #130d24 92%);
+}
+.fighter img {
+  filter: saturate(0.83) brightness(0.89);
+  object-position: 50% 16%;
+}
+.fighter:hover img {
+  filter: none;
+}
+.castHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1em;
+}
+.heroName {
+  align-items: flex-start;
+  text-shadow:
+    0 2px 5px #0e051a,
+    0 1px 16px #080518;
+}
+.heroName b {
+  font-size: calc(7.5 * var(--unit));
+}
+.heroName span {
+  font-size: max(12px, calc(1.93 * var(--unit)));
+  letter-spacing: 0.135em;
+}
+.heroName > .i {
+  left: calc(100% + 0.36em);
+  right: auto;
+  bottom: 0.5em;
+  font-size: max(16px, calc(2.9 * var(--unit)));
+}
+.rivalPick {
+  display: flex;
+  gap: 0.52em;
+  align-items: center;
+  font: 700 max(14px, calc(2.73 * var(--unit)))/1 var(--type);
+  text-transform: uppercase;
+  min-height: 2.22em;
+  padding: 0 0.62em;
+  background: linear-gradient(105deg, #0e0c1eca, #0f0e1def);
+  border: 1px solid #fff5;
+  transform: skewX(-7deg);
+}
+.rivalPick i {
+  color: var(--pale);
+  font: 400 0.83em var(--display);
+}
+.rivalPick b {
+  font-weight: 800;
+  letter-spacing: 0.045em;
+}
+.rivalPick .i {
+  width: 1em;
+  height: 1em;
+}
+.rivalPick span {
+  width: 2.06em;
+  align-self: stretch;
+  position: relative;
+  background: linear-gradient(135deg, var(--team), #110b21);
+  overflow: hidden;
+}
+.rivalPick img {
+  position: absolute;
+  width: 118%;
+  left: -8%;
+  bottom: -6%;
+  transform: skewX(7deg);
+}
+.rivalPick:hover,
+.rivalPick:focus-visible {
+  border-color: var(--team);
+}
+.rivalPanel {
+  width: min(94vw, 40em);
+}
+.rivalGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.72em;
+  margin: 1.2em 0 0.9em;
+}
+.rivalGrid button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border: 1px solid var(--border);
+  text-transform: uppercase;
+  background: #191727;
+  overflow: hidden;
+  padding: 0;
+}
+.rivalGrid button span {
+  width: 100%;
+  height: clamp(65px, min(27vw, 16dvh), 158px);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--team) 90%, #08051d), #170924 94%);
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+}
+.rivalGrid img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 92%;
+  transform: scale(1.16);
+  transform-origin: 50% 60%;
+}
+.rivalGrid b {
+  font: 400 clamp(20px, 4.1dvh, 35px)/1.1 var(--display);
+  transform: skewX(-7deg);
+  padding: 0.29em 0.42em 0.12em;
+}
+.rivalGrid small {
+  font: 700 max(12px, 0.8em)/1.19 var(--type);
+  letter-spacing: 0.077em;
+  color: var(--team);
+  margin: 0 0.9em 0.78em;
+}
+.rivalGrid button[aria-pressed='true'],
+.rivalGrid button:hover {
+  border-color: var(--team);
+  box-shadow: 0 0 0 1px var(--team);
+}
+.rivalGrid .i {
+  position: absolute;
+  right: 0.37em;
+  top: 0.37em;
+  width: 1.35em;
+  height: 1.35em;
+  padding: 0.19em;
+  background: #080518;
+  color: var(--team);
+}
+@media (max-aspect-ratio: 13/10) {
+  .heroPick {
+    --card: 6.61vw;
+    --gap: 0.8vw;
+    right: 4.5vw;
+  }
+  .rivalPick {
+    font-size: clamp(12px, 1.9vw, 21px);
+  }
+  .heroName b {
+    font-size: 5vw;
+  }
+  .heroName span {
+    font-size: clamp(11px, 1.54vw, 18px);
+  }
+}
+@media (max-aspect-ratio: 93/100) {
+  .heroPick {
+    --card: min(11.52vw, 9.1dvh);
+    --gap: 1.56vw;
+    left: 11%;
+    right: 11%;
+    gap: min(3.3vw, 1.67dvh);
+    bottom: calc(37.5% + var(--bottom));
+  }
+  .heroName b {
+    font-size: min(10.2vw, 6.37dvh);
+  }
+  .heroName span {
+    font-size: clamp(11px, 2.93vw, 16px);
+  }
+  .heroName > .i {
+    font-size: min(5vw, 3.24dvh);
+  }
+  .rivalPick {
+    font-size: min(4.2vw, 2.9dvh);
+  }
+}
+@media (max-aspect-ratio: 3/5) {
+  .heroPick {
+    bottom: calc(36.5% + var(--bottom));
+  }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .heroPick {
+    --card: min(11.95dvh, 6.92vw);
+  }
+  .rivalGrid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.38em;
+  }
+  .rivalPanel {
+    width: min(94vw, 56em);
+  }
+  .rivalGrid b {
+    font-size: clamp(17px, 3.4vw, 25px);
+  }
+  .rivalGrid small {
+    font-size: clamp(10px, 1.77vw, 13px);
+    letter-spacing: 0.03em;
+    margin-left: 0.56em;
+  }
+  .rivalGrid button span {
+    height: 22dvh;
+  }
+}
+
+#trainer #partner:disabled {
+  opacity: 1;
+  cursor: default;
+  min-width: 6.25em;
+  grid-template-columns: auto;
+  text-align: center;
+}
+#partner:disabled .i {
+  display: none;
+}
+#trainer #partner[data-result='now'] {
+  background: var(--pale);
+  color: var(--ink);
+  box-shadow: 0 0 18px #ffb02b99;
+}
+#trainer #partner[data-result='now'] span {
+  color: inherit;
+}
+#trainer #partner[data-result='won'] {
+  color: #7bfff6;
+  border-color: #7bfff6;
+}

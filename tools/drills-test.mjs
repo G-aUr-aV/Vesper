@@ -1,3 +1,4 @@
+import { identities } from '../src/sim/moves.ts'
 import { runStage } from './rehearsal.mjs'
 import { drills, demonstrate, duration } from '../src/training.ts'
 import assert from 'node:assert/strict'
@@ -9,8 +10,9 @@ await runStage(
       window.vesper.stage.env.render = () => {}
     })
     let earned = 0
-    for (const hero of ['kaia', 'elara']) {
+    for (const hero of identities) {
       await press(hero)
+      await page.locator('#stage[aria-busy]').waitFor({ state: 'hidden' })
       await press('lab')
       await step(1)
       for (const [which, [name, route]] of drills(hero).entries()) {
@@ -50,7 +52,7 @@ await runStage(
         await press('reset')
       }
       await press('dojo')
-      assert.equal(await page.textContent('.trophyHead b'), '11/11')
+      assert.equal(await page.textContent('.trophyHead b'), '12/12')
       await press('back')
       await press('pause')
       await press('home')
@@ -59,8 +61,8 @@ await runStage(
     }
     await page.reload()
     await page.waitForFunction(() => !!window.vesper && !window.vesper.loading)
-    assert.equal(await c(() => window.vesper.progress.career.drills.length), 22)
-    assert.equal(await c(() => window.vesper.progress.career.xp), 330)
+    assert.equal(await c(() => window.vesper.progress.career.drills.length), 12 * identities.length)
+    assert.equal(await c(() => window.vesper.progress.career.xp), earned)
   },
   { width: 780, height: 430, motion: false, quality: 'speed' },
 )

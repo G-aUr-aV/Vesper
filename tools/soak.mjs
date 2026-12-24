@@ -1,7 +1,7 @@
 import { Fight, idle, LIMIT } from '../src/sim/fight.ts'
-import { moves } from '../src/sim/moves.ts'
+import { moves, launches, identities } from '../src/sim/moves.ts'
 import assert from 'node:assert/strict'
-// Seeded play across both stances, every difficulty, and both sides of a local duel.
+// Seeded play across the full cast, every difficulty, and both sides of a local duel.
 let seed = 493694
 const rand = () => {
   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -16,13 +16,16 @@ let ticks = 0,
   juggles = 0,
   matches = 0
 const repertoire = new Set()
-for (let i = 0; i < 180; i++) {
-  const hero = i & 1 ? 'elara' : 'kaia',
-    versus = i % 3 !== 0
+for (let i = 0; i < 216; i++) {
+  const hero = identities[i % identities.length],
+    rival = identities[Math.floor(i / identities.length) % identities.length],
+    cycle = Math.floor(i / identities.length ** 2),
+    versus = cycle % 3 !== 0
   const g = new Fight({
     hero,
+    rival,
     mode: versus ? 'versus' : 'duel',
-    difficulty: ['ace', 'rival', 'rookie'][Math.floor(i / 3) % 3],
+    difficulty: ['ace', 'rival', 'rookie'][cycle % 3],
     seed: i + 450,
   })
   const pad = [idle(), idle()]
@@ -49,7 +52,7 @@ for (let i = 0; i < 180; i++) {
       if (c.event === 'jump') jumps++
       if (c.event === 'hit') {
         repertoire.add(c.move)
-        if (c.move === 'lift' || c.move === 'upper') launchers++
+        if (launches(c.move)) launchers++
         if (g.players[1 - c.side].juggle > 1) juggles++
       }
     }

@@ -23,9 +23,14 @@ await runStage(
     await page.evaluate(async (id) => {
       if (!(await window.vesper.map(id))) throw Error('Could not load capture stage')
     }, arena)
-    await page.evaluate(() => {
+    await page.evaluate(async (hero) => {
       const a = window.vesper
       const s = a.stage
+      if (hero) {
+        const { counterpart, isIdentity } = await import('/src/sim/moves.ts')
+        if (!isIdentity(hero)) throw Error('Unknown fighter ' + hero)
+        await a.select(hero, counterpart(hero))
+      }
       window.showcase = { render: s.env.render, events: [], frame: -176, capture: new Map() }
       const take = window.showcase
       let seed = 1278
@@ -67,7 +72,7 @@ await runStage(
           take.frame++
         }
       }
-    })
+    }, process.env.HERO)
     const list = reel
       ? Array.from({ length: 1 + Math.floor((end - start) / stride) }, (_, i) => start + i * stride)
       : frames

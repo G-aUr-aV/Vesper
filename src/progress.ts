@@ -1,12 +1,20 @@
 import { venues } from './arenas.ts'
 import type { Arena } from './arenas.ts'
 import type { Difficulty, Fight, Options, Cue } from './sim/fight.ts'
+import { counterpart, identities, isIdentity, opponents, roster } from './sim/moves.ts'
 import type { Identity } from './sim/moves.ts'
 import type { Style } from './sim/opponent.ts'
 export const dyes = ['Original', 'Jade', 'Orchid', 'Solar'] as const
 export const colors = ['#ff5133', '#2de7b7', '#da91ff', '#ffcb62']
 export type Look = { coat: boolean; charm: boolean; dye: number }
 export const baseLook = (): Look => ({ coat: false, charm: false, dye: 0 })
+// Contrast takes precedence in a mirror. Leave both saved looks alone,
+// even if they use the same unlock. Change only the second seat's dye.
+export function opposingLook(hero: Identity, rival: Identity, first: Look, second: Look): Look {
+  if (hero !== rival || first.dye !== second.dye) return second
+  const alt = hero === 'elara' ? 3 : hero === 'zuri' ? 2 : 1
+  return { ...second, dye: first.dye === alt ? 0 : alt }
+}
 export type Track = 'arcade' | 'survival'
 export type Career = {
   wins: number
@@ -39,7 +47,7 @@ const initial = (): Career => ({
   ultimates: 0,
   drills: [],
   xp: 0,
-  look: { kaia: baseLook(), elara: baseLook() },
+  look: Object.fromEntries(identities.map((id) => [id, baseLook()])) as Career['look'],
   runs: {},
 })
 export function readCareer(): Career {
@@ -52,11 +60,16 @@ export function readCareer(): Career {
       c.drills = Array.from(
         new Set<string>(
           s.drills
-            .filter((r: unknown) => typeof r === 'string' && /^(kaia|elara)[.:][ABCDX^>G]+$/.test(r))
-            .slice(0, 30),
+            .filter(
+              (r: unknown) =>
+                typeof r === 'string' &&
+                isIdentity(r.split(/[.:]/)[0]) &&
+                /^[a-z]+[.:][ABCDX^>G]{1,6}$/.test(r),
+            )
+            .slice(0, identities.length * 12),
         ),
       )
-    for (const hero of ['kaia', 'elara'] as const) {
+    for (const hero of identities) {
       c.look[hero] = cleanLook(s.look?.[hero])
       // Trust only recognized slots and validated numbers. Never restore
       // pointers, timers, players or a partially resolved move.
@@ -139,7 +152,7 @@ export const circuit = [
     arena: 'tide',
     style: 'hunter',
     title: 'First light',
-    hint: 'The gym is closed for summer. Your old sparring partner has a better idea. Five stops, one last fight on the roof.',
+    hint: 'The gym is closed for summer. The whole crew has a better idea. Five stops, one last fight on the roof.',
   },
   {
     arena: 'summit',
@@ -166,6 +179,12 @@ export const circuit = [
     hint: 'The old receipt is still tucked inside a glove. One fight left. Loser buys noodles.',
   },
 ] as const
+const finals = {
+  rumi: 'The docks are quiet. Zuri taps four beats against her heart. Rumi answers, glove to glove. This time the whole roof keeps count.',
+  zuri: 'Rumi left an empty chair by the ring for the drummer they lost. Zuri lays her scarf over it and takes the first step.',
+  veyra: 'Tara holds up the missing page. “The last move was never written down.” Veyra closes the book.',
+  tara: 'The archive is safe. Veyra wants one last thing for the record. A lesson, full speed, from the last keeper of the gate.',
+}
 export const styles: Record<Style, string> = {
   hunter: 'Pressure',
   sentinel: 'Counter',
@@ -186,7 +205,7 @@ export function begin(track: Track, hero: Identity, level: Difficulty): Run {
 }
 export function bout(run: Run): {
   arena: Arena
-  options: Options
+  options: Options & { rival: Identity }
   style: Style
   title: string
   hint: string
@@ -194,7 +213,13 @@ export function bout(run: Run): {
   const { stage, hero, track, level } = run
   const slot = circuit[stage % circuit.length]
   const endless = track === 'survival'
-  const style = slot.style
+  // Put each fighter's personal rivalry on the rooftop. Survival rotates
+  // the order every five fights without repeating the last opponent.
+  const last = counterpart(hero)
+  const ladder = [...opponents(hero).filter((id) => id !== last), last]
+  const lap = endless ? Math.floor(stage / ladder.length) : 0
+  const rival = ladder[(stage + lap) % ladder.length]
+  const style = endless && lap > 0 ? slot.style : roster[rival].tactic
   const table: Record<Difficulty, Difficulty[]> = {
     rookie: ['rookie', 'rookie', 'rookie', 'rival', 'rival'],
     rival: ['rookie', 'rival', 'rival', 'rival', 'ace'],
@@ -205,9 +230,10 @@ export function bout(run: Run): {
     arena: endless ? venues[stage % venues.length] : slot.arena,
     style,
     title: slot.title,
-    hint: slot.hint,
+    hint: stage === 4 && hero !== 'kaia' && hero !== 'elara' ? finals[hero] : slot.hint,
     options: {
       hero,
+      rival,
       mode: 'versus',
       rounds: 1,
       health: run.hp,

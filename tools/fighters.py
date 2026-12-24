@@ -4,6 +4,7 @@ import random
 from sculpt import head, groom
 import couture
 import regalia
+import challengers
 
 skin = "ffdfcd"
 black = "18172a"
@@ -43,6 +44,9 @@ class Fighter(Couturier):
         self.trim = "ff9040" if self.k else "54eaff"
         self.light = "ffc264" if self.k else "acffff"
         self.rng = random.Random(411 if self.k else 314)
+        self.cast = who in challengers.styles
+        if self.cast:
+            challengers.palette(self)
         self.rig()
         self.figure()
         groom(self)
@@ -52,11 +56,14 @@ class Fighter(Couturier):
             p = values["POSITION"]
             blend = smooth(1.421, 1.523, p[:, 1])[:, None]
             p += (p - [0, 1.46, 0]) * [0.071, 0.054, 0.043] * blend
-        self.torso()
-        for d in (1, -1):
-            self.arms(d)
-            self.legs(d)
-            self.shoes(d)
+        if self.cast:
+            challengers.dress(self)
+        else:
+            self.torso()
+            for d in (1, -1):
+                self.arms(d)
+                self.legs(d)
+                self.shoes(d)
         regalia.equip(self)
         self.export("public/art/" + who + ".glb", ".temp/" + who + ".jpg")
 
@@ -144,6 +151,8 @@ class Fighter(Couturier):
 
     def figure(self):
         head(self)
+        if self.cast:
+            return
         p, n, uv, j, w, ms = v.mesh(1)
         q = self.sculpt(p)
         tri = ms[0][1]
@@ -857,6 +866,12 @@ class Fighter(Couturier):
         )
 
         def dye(i, k):
+            if self.cast:
+                if i < 2 or k <= 3 or k >= 25:
+                    return self.accent
+                if i in (5, 6):
+                    return self.trim
+                return self.dark
             if i < 2:
                 return red if K else lilac
             if k <= 4 or k >= 24:
@@ -889,7 +904,7 @@ class Fighter(Couturier):
                     [x + 0.036, y - 0.011, z],
                 ],
                 0.0037,
-                "f9dfc6" if K else "4f39a1",
+                self.light if self.cast else "f9dfc6" if K else "4f39a1",
                 weight,
                 RUBBER,
                 6,
@@ -924,5 +939,7 @@ class Fighter(Couturier):
 
 
 if __name__ == "__main__":
-    for role in ["kaia", "elara"]:
+    import sys
+
+    for role in sys.argv[1:] or ["kaia", "elara", *challengers.styles]:
         Fighter(role)
