@@ -103,7 +103,7 @@ async function run(db: Database, pid: string, msg: RequestData, now: number) {
   }
   const card = async (id: string) =>
     (await query(profile + ' WHERE pid=?', id).first<Rank>()) ?? reject('Player unavailable.')
-  const present = async (r: Row): Promise<LobbyData> => {
+  const present = async (r: Row, includeProfile = true): Promise<LobbyData> => {
     const seat = r.host === pid ? 0 : 1
     const peer = seat ? r.host : r.guest
     const packet = seat ? r.relay_a : r.relay_b
@@ -133,7 +133,7 @@ async function run(db: Database, pid: string, msg: RequestData, now: number) {
         cleanLook(JSON.parse(r.costume_a)),
         cleanLook(r.costume_b ? JSON.parse(r.costume_b) : undefined),
       ],
-      peer: peer ? await card(peer) : undefined,
+      peer: peer && includeProfile ? await card(peer) : undefined,
       packet: packet ? JSON.parse(packet) : undefined,
       // A description is only useful while negotiating. Do not keep sending
       // either player's network candidates once the transport is settled.
@@ -242,6 +242,46 @@ async function run(db: Database, pid: string, msg: RequestData, now: number) {
   }
   if (!msg.code || !codePattern.test(msg.code)) return reject('Invalid room code.')
   const code = msg.code
+  // Established Relay only. Authorize, publish and read the opposing
+  // packet atomically. Transitions, timeouts and scoring need the full path.
+  if (
+    action === 'sync' &&
+    msg.direct === false &&
+    msg.signal === undefined &&
+    Number.isSafeInteger(msg.game) &&
+    validPacket(msg.packet)
+  ) {
+    const packet = JSON.stringify(msg.packet)
+    const current = await query(
+      `UPDATE bouts SET
+        active_a=CASE WHEN host=? THEN ? ELSE active_a END,
+        active_b=CASE WHEN guest=? THEN ? ELSE active_b END,
+        relay_a=CASE WHEN host=? THEN ? ELSE relay_a END,
+        relay_b=CASE WHEN guest=? THEN ? ELSE relay_b END,
+        expires=?
+      WHERE code=? AND game_no=? AND status='ready' AND direct=0
+        AND expires>? AND tape_a IS NULL AND tape_b IS NULL
+        AND ((host=? AND active_b>=?) OR (guest=? AND active_a>=?))
+      RETURNING *`,
+      pid,
+      now,
+      pid,
+      now,
+      pid,
+      packet,
+      pid,
+      packet,
+      now + 60000,
+      code,
+      msg.game!,
+      now,
+      pid,
+      now - 30000,
+      pid,
+      now - 30000,
+    ).first<Row>()
+    if (current) return present(current, false)
+  }
   const room = await row(code)
   const seat: Side = room.host === pid ? 0 : 1
   // Clients without a generation can only act on the first fight. A delayed

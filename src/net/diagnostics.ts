@@ -20,6 +20,9 @@ type Sample = {
   ping: number
   jitter: number
   delay: number
+  iceMs: number
+  sendGap: number
+  queued: number
   gap: number
   fps: number
   cpu: number
@@ -55,6 +58,11 @@ export type Summary = Platform & {
   missing: number
   reordered: number
   maxGap: number
+  maxSendGap: number
+  peakQueued: number
+  iceSamples: number
+  maxIceMs: number
+  bursts: number
   late: number
   rollbacks: number
   replayed: number
@@ -88,6 +96,15 @@ export class Diagnostics {
   switchedTick = 0
   apiFailures = 0
   private started = 0
+  bursts = 0
+  private iceSamples = 0
+  private iceMs = 0
+  private maxIceMs = 0
+  private queued = 0
+  private peakQueued = 0
+  private lastSend?: number
+  private sendGap = 0
+  private maxSendGap = 0
   private lastPacket = 0
   private highest = -1
   private first = Infinity
@@ -130,6 +147,23 @@ export class Diagnostics {
   ping(ms: number, direct = true) {
     const samples = direct ? this.pings : this.relay
     if (samples.length < 5000) samples.push(Math.max(1, Math.round(ms)))
+  }
+  ice(ms: number) {
+    if (!Number.isFinite(ms) || ms < 0) return
+    this.iceSamples++
+    this.iceMs = rounded(ms)
+    this.maxIceMs = Math.max(this.maxIceMs, this.iceMs)
+  }
+  queue(bytes: number) {
+    this.queued = Math.max(this.queued, bytes)
+    this.peakQueued = Math.max(this.peakQueued, bytes)
+  }
+  sent(now: number) {
+    if (this.lastSend !== undefined) {
+      this.sendGap = Math.max(this.sendGap, Math.round(now - this.lastSend))
+      this.maxSendGap = Math.max(this.maxSendGap, this.sendGap)
+    }
+    this.lastSend = now
   }
   packet(seq: number, now: number) {
     // Unique sequence numbers let a reordered arrival repair a temporary gap.
@@ -176,6 +210,9 @@ export class Diagnostics {
       ping: series.at(-1) ?? 0,
       jitter: Math.abs((series.at(-1) ?? 0) - (series.at(-2) ?? series.at(-1) ?? 0)),
       delay: game.delay,
+      iceMs: this.iceMs,
+      sendGap: this.sendGap,
+      queued: this.queued,
       gap: this.gap,
       fps: mean(frames * 1000, ms - this.last.ms),
       cpu: mean(this.cpu - this.last.cpu, frames),
@@ -193,7 +230,7 @@ export class Diagnostics {
       rolls: game.rollbacks,
       wait,
     }
-    this.gap = 0
+    this.sendGap = this.queued = this.iceMs = this.gap = 0
   }
   summary(now: number, game: Rollback): Summary {
     this.point(now, game)
@@ -224,6 +261,11 @@ export class Diagnostics {
       missing: this.received.size ? this.highest - this.first + 1 - this.received.size : 0,
       reordered: this.reordered,
       maxGap: this.maxGap,
+      maxSendGap: this.maxSendGap,
+      peakQueued: this.peakQueued,
+      iceSamples: this.iceSamples,
+      maxIceMs: this.maxIceMs,
+      bursts: this.bursts,
       late: game.late,
       rollbacks: game.rollbacks,
       replayed: game.replayed,

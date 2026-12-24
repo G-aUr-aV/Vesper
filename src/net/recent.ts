@@ -20,6 +20,16 @@ export const receipt = (room: LobbyData, s: Summary) => {
     ...(loss
       ? ['Est. loss ' + ((s.missing * 100) / loss).toFixed(1) + '% · ' + s.maxGap + ' ms longest gap']
       : []),
+    ...(s.startedDirect
+      ? [
+          'Send gap ' +
+            s.maxSendGap +
+            ' ms · Peak queue ' +
+            s.peakQueued +
+            ' B' +
+            (s.iceSamples ? ' · ICE peak ' + s.maxIceMs + ' ms' : ''),
+        ]
+      : []),
     ...(s.relayPing ? ['Relay · ' + s.relayPing + ' ms avg'] : []),
     s.rollbacks + ' rollbacks · ' + s.depth + ' ticks deepest · ' + s.waitMs + ' ms waiting',
     'Input delay ' + s.minDelay + '–' + s.maxDelay + ' ticks · ' + s.late + ' late inputs',

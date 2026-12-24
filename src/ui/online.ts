@@ -62,7 +62,7 @@ export function onlineScreen(link: Link, hero: Identity) {
       <section>
         <h3>Private room · ${roster[hero].name}</h3>
         ${mode('transport', link.privateDirect)}
-        <p class="detail">${link.privateDirect ? 'Best on shared Wi-Fi. Falls back to Relay automatically. ' + privacy : 'Controls go through the server. Either player can choose Relay.'}</p>
+        <p class="detail">${link.localArena ? 'Nearby play · Both Direct and Relay stay on this network.' : link.privateDirect ? 'Best on shared Wi-Fi. Falls back to Relay automatically. ' + privacy : 'Controls go through the server. Either player can choose Relay.'}</p>
         ${item('room', 'Create private room', icon('people'))}
         <div class="joinRow"><input id="roomInput" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="Room code" aria-label="Six-character room code"><button data-do="join">Join</button></div>
       </section>
@@ -89,7 +89,7 @@ export function onlineScreen(link: Link, hero: Identity) {
       }`
         : ''
     }
-    <p class="detail retention">Online saves performance reports for 7 days. This browser keeps up to 8 recent results. No recordings.</p>
+    <p class="detail retention">${link.localArena ? 'Server reports clear when the local host stops.' : 'Online saves performance reports for 7 days.'} This browser keeps up to 8 recent results. No recordings.</p>
     <h3>Standings</h3>
     ${leaders.length ? leaders.map((r, i) => `<div class="guideRow">${i + 1}. ${safe(r.handle)}<b>${r.rating}</b></div>`).join('') : '<p class="detail">Finish a ranked match to enter the standings.</p>'}`,
     'net lobby',

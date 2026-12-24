@@ -266,7 +266,12 @@ test('both reports and a mid-fight switch survive room cleanup without storing r
     fps: 59.7,
     rollbacks: 21,
     secret: 'do-not-persist',
-    timeline: [{ fps: 55, gap: 125, secret: 'do-not-persist' }],
+    peakQueued: 310,
+    maxSendGap: 63,
+    maxIceMs: 18.3,
+    iceSamples: 4,
+    bursts: 1,
+    timeline: [{ fps: 55, gap: 125, iceMs: 15, queued: 54, sendGap: 22, secret: 'do-not-persist' }],
   }
   await call('a', 'report', { code, tape: a, summary })
   const result = await call('b', 'report', {
@@ -284,6 +289,13 @@ test('both reports and a mid-fight switch survive room cleanup without storing r
   assert.ok(!JSON.stringify(row).includes('do-not-persist'))
   assert.ok(!Object.hasOwn(row, 'code') && !Object.hasOwn(row, 'pid'))
   assert.equal(JSON.parse(row.summary_a).timeline[0].gap, 125)
+  const detail = JSON.parse(row.summary_a)
+  assert.deepEqual(
+    [detail.peakQueued, detail.maxSendGap, detail.maxIceMs, detail.iceSamples, detail.bursts],
+    [310, 63, 18.3, 4, 1],
+  )
+  const sample = detail.timeline[0]
+  assert.deepEqual([sample.iceMs, sample.queued, sample.sendGap], [15, 54, 22])
   assert.equal(JSON.parse(row.summary_b).fps, 0)
   skip(130000)
   await call('a', 'rank')
@@ -314,4 +326,33 @@ test('a private Direct peer can miss lobby check-ins and resume but ranked expir
       await call('b', 'leave', { code })
     }
   }
+})
+
+test('active Relay exchanges use one database operation and enforce membership, game and expiry', async (t) => {
+  const { db, call, skip } = server(t)
+  const { code } = await call('a', 'create', { hero: 'kaia', direct: false })
+  await call('b', 'join', { code, direct: false })
+  for (const id of ['a', 'b']) await call(id, 'sync', { code, connected: true, direct: false })
+  const send = (id, n, game = 1, fail = 0) =>
+    call(id, 'sync', { code, game, direct: false, packet: { start: 0, ack: 0, inputs: [n] } }, fail)
+  const prepare = db.prepare.bind(db)
+  let calls = 0
+  db.prepare = (sql) => {
+    calls++
+    return prepare(sql)
+  }
+  await send('a', 1)
+  assert.equal(calls, 1)
+  calls = 0
+  const reply = await send('b', 2)
+  assert.equal(calls, 1)
+  assert.equal(reply.seat, 1)
+  assert.deepEqual(reply.packet.inputs, [1])
+  await send('c', 3, 1, 400)
+  await send('b', 4, 2)
+  assert.deepEqual((await send('a', 5)).packet.inputs, [2])
+  skip(31000)
+  assert.equal((await send('a', 6)).status, 'closed')
+  skip(200000)
+  await send('b', 7, 1, 400)
 })

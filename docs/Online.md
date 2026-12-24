@@ -74,6 +74,12 @@ access to the server or room.
   generate reports. Sudden shutdown or network loss may leave a partial
   report or none.
 
+- The report also shows the longest interval between local input sends,
+  the largest browser send queue and, where available, peak ICE round-trip
+  time. ICE is sampled every two seconds and can be stale. Compare both
+  players’ reports. A long send gap can reflect either a busy browser or
+  a full send queue. These counters cannot identify a faulty router.
+
 ## Storage and trust
 
 - Each browser generates a random ID for this Site. It stays in local storage
@@ -111,7 +117,14 @@ access to the server or room.
 Combat runs in 60 Hz ticks. The two clients send quantized directions, buttons
 and acknowledgments in overlapping packets. Direct uses binary datagrams
 and five short probes during setup. Input delay ranges from zero to five
-ticks with a twelve-tick rollback window. The median of recent round trips,
+ticks with a twelve-tick rollback window. After a private Direct input stall
+lasting at least 50 ms resolves, the window temporarily expands to 18 ticks.
+It returns to 12 after six seconds when the outstanding predictions fit.
+This trades fewer pauses for potentially larger corrections. After startup,
+a private channel can wait 1.15 seconds for input before switching, while
+an actual close or connection failure still triggers immediate fallback.
+A crowded send queue defers new packets. The next one repeats unacknowledged
+input, including button presses. The median of recent round trips,
 jitter and peer feedback guide changes. Three sustained high samples can add
 a tick. Ten quiet samples can remove one. A decrease drains previously sent
 input before reading the next controller sample. Both transports can recover
@@ -124,6 +137,24 @@ guard. A new attack always requires a real input. Late packets restore and
 replay the affected frames. Audio and hit effects wait for confirmation.
 When the prediction window fills, the simulation waits for the opponent.
 Actual responsiveness depends on both devices and their network path.
+
+## Play on a private hotspot without internet
+
+Build with `npm run build:worker` followed by `node tools/lan-pack.mjs`.
+Unzip `release/Vesper-LAN.zip` on a computer with Node.js 24. Join the same
+trusted network as the players. Run `node play.mjs` from the extracted folder
+and open the printed address on both devices. If prompted, choose the address
+of the hotspot interface. Use Online to create and join a private room.
+The computer can also be a player. Stop the server with Ctrl+C.
+
+This edition serves the game and lobby over HTTP on one private IPv4 address
+and port 8188. Anyone on that network who can reach it can open the game.
+Use a trusted hotspot that allows peer connections. Some browsers limit
+WebGPU or WebRTC on HTTP. This host skips external STUN, uses local SQLite
+in memory and runs private Relay locally with a 20 ms target poll period.
+The host must stay awake. Local reports disappear from the server at exit.
+Browser history and progress are specific to that local address.
+The public Site still needs internet for pairing and rematches.
 
 ## Build and verify
 

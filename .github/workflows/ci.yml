@@ -30,6 +30,8 @@ jobs:
           npm run package
           git diff --exit-code -- release/Vesper.html
           npm run check:worker
+          node tools/lan-pack.mjs
+          unzip -tq release/Vesper-LAN.zip
           unzip -tq release/Vesper-Worker.zip
           unzip -tq release/Vesper-Sites.zip
           unzip -tq release/Vesper-Source.zip
