@@ -11,6 +11,7 @@ export function pressure(
   interval = 12,
   difficulty = 'ace',
   rival = counterpart(hero),
+  neutral = false,
 ) {
   let wins = 0,
     rounds = 0,
@@ -26,7 +27,11 @@ export function pressure(
         t = 0
       }
       const live = game.phase === 'fight'
-      game.step({ ...idle(), x: 1, buttons: live && t++ % interval === 0 ? [button] : [] })
+      // Holding forward changes B into a launcher and D into an advancing
+      // strike. Also test neutral inputs, including Zuri's actual headbutt.
+      const press = live && t++ % interval === 0
+      const walk = !neutral || (!press && game.distance > 1)
+      game.step({ ...idle(), x: walk ? 1 : 0, buttons: press ? [button] : [] })
       game.cues.length = 0
       if (live && game.phase === 'finish') {
         rounds++
@@ -37,7 +42,7 @@ export function pressure(
     assert.equal(game.phase, 'result')
     wins += Number(game.result === 0)
   }
-  return { hero, rival, button, interval, difficulty, count, wins, rounds, roundsWon, perfects }
+  return { hero, rival, button, neutral, interval, difficulty, count, wins, rounds, roundsWon, perfects }
 }
 const count = Number(process.env.N ?? 200)
 const results = []
@@ -45,8 +50,11 @@ for (const difficulty of (process.env.LEVELS ?? 'ace').split(','))
   for (const interval of (process.env.STEPS ?? '12').split(',').map(Number))
     for (const hero of identities)
       for (const rival of process.argv.includes('all') ? identities : [counterpart(hero)])
-        for (const button of 'ABCD')
+        for (const button of 'ABCD') {
           results.push(pressure(hero, button, count, interval, difficulty, rival))
+          if (button === 'B' || button === 'D')
+            results.push(pressure(hero, button, count, interval, difficulty, rival, true))
+        }
 console.table(results)
 for (const row of results) {
   if (row.count >= 100 && row.difficulty === 'ace')

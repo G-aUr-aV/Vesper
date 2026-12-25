@@ -130,3 +130,20 @@ test('a menu navigation that holds up across start never jumps on its own', (t) 
   ctl.poll()
   assert.deepEqual(ctl.take(0), idle())
 })
+
+test('a short Guard tap survives between samples and double-tapping low guard never rolls', (t) => {
+  const { ctl } = setup(t)
+  ctl.down('Space')
+  ctl.release('Space')
+  assert.deepEqual(ctl.take(0), { ...idle(), block: true })
+  assert.deepEqual(ctl.take(0), idle())
+  ctl.down('Space')
+  for (let n = 0; n < 2; n++) {
+    ctl.down('KeyS')
+    assert.deepEqual(ctl.take(0), { ...idle(), block: true, z: -1 })
+    ctl.release('KeyS')
+    ctl.take(0)
+  }
+  ctl.down('ShiftLeft')
+  assert.deepEqual(ctl.take(0), { ...idle(), block: true, dash: true })
+})

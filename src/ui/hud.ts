@@ -198,6 +198,13 @@ export class HUD {
         }
         break
       }
+      case 'wrongGuard':
+        if (cue.move && (g.options.mode === 'duel' || !i))
+          this.note(g, moves[cue.move].level === 'low' ? 'Block low' : 'Stand guard', 36, i)
+        break
+      case 'opening':
+        this.note(g, 'Opening', 15, i)
+        break
       case 'perfect':
         this.note(g, 'Perfect guard', 32, i)
         break

@@ -171,7 +171,9 @@ the same origin. Only POST is accepted at the lobby. Apply pending migrations
 in order before serving new traffic. Never reapply or edit a migration that
 has already run.
 
-Aftershock 0.6 uses protocol version 6. For a 0.5 database, apply only
+Aftershock 0.6.1 uses protocol version 7 so both players and the server
+resolve guard and repeated attacks identically. There is no database change
+from 0.6.0. For a 0.5 database, apply only
 `drizzle/0003_series.sql`. For a 0.4 database, apply
 `drizzle/0002_guest_fighter.sql` first. The new migration adds series fields
 to `bouts` and creates `match_stats`. Existing ranked profiles are preserved.

@@ -4,7 +4,8 @@ import type { Look } from '../progress.ts'
 import type { Side } from '../sim/fight.ts'
 import type { Packet } from './rollback.ts'
 import type { Summary, Reason } from './diagnostics.ts'
-export const wireVersion = 6
+// Clients and the server must replay inputs under identical combat rules.
+export const wireVersion = 7
 export type Choice = { hero: Identity; look: Look; arena: Arena; ready: boolean; direct: boolean }
 export type Series = { wins: [number, number]; choices: [Choice | null, Choice | null]; departed: boolean }
 export const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'

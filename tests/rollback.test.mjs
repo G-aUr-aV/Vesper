@@ -80,7 +80,10 @@ test('direct and relayed matches converge after jitter, duplicates, delay and pa
           if (rand() > 0.05) me.advance(() => actions(side, me.head))
           events[side].push(...me.takeCues())
           if (rand() < 0.11 || (relay && tick % 4 !== 0)) continue
-          const row = { t: tick + Math.floor(rand() * (relay ? 13 : 7)) + 1, msg: me.packet() }
+          // Force late inputs on both peers early, even in shorter bouts.
+          // Keep the original jitter, duplicates and packet loss throughout.
+          const lag = relay && tick < 240 ? 6 : 1
+          const row = { t: tick + Math.floor(rand() * (relay ? 13 : 7)) + lag, msg: me.packet() }
           queues[1 - side].push(row)
           if (rand() < 0.17) queues[1 - side].push(row)
         }

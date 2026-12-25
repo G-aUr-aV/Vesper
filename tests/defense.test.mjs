@@ -1,0 +1,224 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Fight, HP, LIMIT, idle } from '../src/sim/fight.ts'
+import { identities, moves, roster } from '../src/sim/moves.ts'
+
+const guard = { ...idle(), block: true }
+const tap = (...buttons) => ({ ...idle(), buttons })
+function duel(hero, rival = 'kaia') {
+  const g = new Fight({ hero, rival, mode: 'duel', difficulty: 'rival', seed: 2 })
+  g.skipIntro()
+  g.players[0].x = -0.46
+  g.players[1].x = 0.46
+  return g
+}
+
+test('pressing Guard in hitstun drops the old kick and blocks the next headbutt', () => {
+  const g = duel('zuri')
+  for (let i = 0; i < 55; i++)
+    g.step(i % 12 ? idle() : tap('B'), i === 24 ? tap('D') : i > 24 ? guard : idle())
+  assert.deepEqual(
+    g.log.map((h) => [h.move, h.blocked]),
+    [
+      ['cabecada', false],
+      ['cabecada', true],
+    ],
+  )
+  assert.equal(g.players[1].health, HP - moves.cabecada.power)
+})
+test('Guard cancels unstarted inputs in hit pause, but leaves the committed strike punishable', () => {
+  const g = duel('zuri')
+  g.step(tap('B'))
+  for (let i = 0; i < moves.cabecada.start; i++) g.step(idle())
+  assert.ok(g.freeze)
+  g.step(tap('A'))
+  g.step(guard)
+  for (let i = 0; i < 4; i++) g.step(guard)
+  assert.equal(g.players[0].action, 'cabecada')
+  assert.equal(g.players[0].buffer.length, 0)
+  for (let i = 0; i < 17; i++) g.step(guard)
+  assert.equal(g.players[0].action, 'guard')
+})
+test('Guard switches height during block recovery without refreshing perfect guard', () => {
+  const g = duel('zuri')
+  for (let i = 0; i <= moves.cabecada.start; i++) g.step(i ? idle() : tap('B'), guard)
+  const q = g.players[1]
+  assert.equal(q.action, 'block')
+  const at = q.guardAt
+  for (let i = 0; i < 3; i++) g.step(idle(), { ...guard, z: -1 })
+  assert.equal(q.action, 'block')
+  assert.ok(q.guardLow)
+  assert.equal(q.guardAt, at)
+})
+test('blocking a repeated rush opens a real jab punish for every defender', () => {
+  for (const rival of identities) {
+    const g = duel('zuri', rival)
+    for (let t = 0; t < 80 && g.log.length < 2; t++) g.step(t % 10 ? idle() : tap('B'), guard)
+    const [p, q] = g.players
+    assert.equal(q.health, HP)
+    assert.equal(g.log[1]?.blocked, true)
+    assert.ok(q.strain < 40)
+    assert.ok(g.cues.some((c) => c.event === 'opening' && c.side === 1))
+    for (let i = 0; i < 22 && g.log.length === 2; i++)
+      g.step(i % 8 ? idle() : tap('A'), i === 4 ? tap('A') : idle())
+    assert.equal(g.log[2]?.side, 1, rival)
+    assert.ok(g.log[2]?.punish, rival)
+    assert.ok(p.health < HP)
+  }
+})
+test('three rapid openers create space across the roster and a pause resets pressure', () => {
+  for (const hero of identities)
+    for (const key of 'ABCD') {
+      const g = duel(hero)
+      const [p, q] = g.players
+      const pushes = []
+      for (let t = 0; t < 220 && g.log.length < 3; t++) {
+        const swing = p.ready && g.distance <= 1.01
+        g.step(swing ? tap(key) : { ...idle(), x: 1 })
+        if (g.log.length > pushes.length) pushes.push(q.pushX)
+      }
+      const move = roster[hero].moves[key]
+      const label = hero + ' ' + move
+      assert.equal(g.log[0].damage, moves[move].power, label)
+      assert.ok(pushes[2] > pushes[0] * 1.4, label)
+      for (let t = 0; t < 80; t++) g.step({ ...idle(), x: 1 })
+      g.step(tap(key))
+      for (let t = 0; t < moves[move].start; t++) g.step(idle())
+      assert.equal(q.pushX, pushes[0], label)
+      assert.equal(g.log.at(-1).damage, moves[move].power, label)
+    }
+})
+test('the CPU varies openers against neutral and both guard heights across all schools', () => {
+  for (const rival of identities)
+    for (const difficulty of ['rookie', 'rival', 'ace'])
+      for (const input of [idle(), guard, { ...guard, z: -1 }]) {
+        for (const seed of [5, 17, 18, 48]) {
+          const g = new Fight({ hero: 'kaia', rival, mode: 'versus', difficulty, seed, rounds: 1 })
+          g.skipIntro()
+          let last,
+            streak = 0
+          const openers = new Set()
+          for (let tick = 0; tick < 1500 && g.phase === 'fight'; tick++) {
+            g.step(input)
+            for (const c of g.cues)
+              if (c.event === 'strike' && c.side === 1 && c.chain?.length === 1) {
+                openers.add(c.move)
+                streak = c.move === last ? streak + 1 : 1
+                last = c.move
+                assert.ok(streak <= 2, [rival, difficulty, seed, last].join(' '))
+              }
+            g.cues.length = 0
+          }
+          assert.ok(openers.size >= 2 && g.scored[1] > 0, [rival, difficulty, seed].join(' '))
+        }
+      }
+})
+
+test('wrong height explains a hit while throws and broken guards keep their own cues', () => {
+  for (const [input, defense, event] of [
+    [tap('C'), guard, 'wrongGuard'],
+    [tap('B'), { ...guard, z: -1 }, 'wrongGuard'],
+    [{ ...guard, buttons: ['A'] }, guard, 'grab'],
+    [tap('B'), guard, 'shatter'],
+  ]) {
+    const g = duel('zuri')
+    if (event === 'shatter') g.players[1].strain = 99
+    g.step(input, defense)
+    for (let n = 0; n < 15; n++) g.step(idle(), defense)
+    assert.ok(g.cues.some((c) => c.event === event))
+    assert.equal(
+      g.cues.some((c) => c.event === 'wrongGuard'),
+      event === 'wrongGuard',
+    )
+  }
+})
+
+test('strings, a new opener and a counter-hit all reset or avoid the repeat punish', () => {
+  const g = duel('zuri')
+  for (let t = 0; t < 80; t++) g.step(t === 0 ? tap('A', 'B', 'D') : idle(), guard)
+  assert.deepEqual(
+    g.log.map((h) => h.move),
+    ['galopante', 'cabecada', 'armada'],
+  )
+  assert.ok(!g.cues.some((c) => c.event === 'opening'))
+  const mix = duel('zuri')
+  for (let t = 0; t < 85; t++)
+    mix.step(t === 0 || t === 54 ? tap('B') : t === 29 ? tap('A') : idle(), guard)
+  assert.deepEqual(
+    mix.log.map((h) => h.move),
+    ['cabecada', 'galopante', 'cabecada'],
+  )
+  assert.ok(!mix.cues.some((c) => c.event === 'opening'))
+  const reverse = duel('zuri')
+  for (let t = 0; t < 74; t++)
+    reverse.step(t === 0 || t === 44 ? tap('B') : idle(), t === 20 ? tap('A') : guard)
+  assert.deepEqual(
+    reverse.log.map((h) => h.move),
+    ['cabecada', 'jab', 'cabecada'],
+  )
+  assert.ok(!reverse.cues.some((c) => c.event === 'opening'))
+})
+
+test('a low strike cannot reset a falling rival after the third juggle hit', () => {
+  for (const contacts of [2, 3]) {
+    const g = duel('rumi')
+    const [p, q] = g.players
+    g.step(tap('C'))
+    for (let i = 1; i < moves.shovel.start; i++) g.step(idle())
+    q.enter('tumble')
+    q.height = 0.075
+    q.velocity = -0.01
+    q.juggle = contacts
+    g.step(idle())
+    assert.equal(q.juggle, 3)
+    assert.equal(p.connected, contacts === 2)
+  }
+})
+
+test('a third rush makes room even at the rim', () => {
+  const g = duel('zuri')
+  const [p, q] = g.players
+  p.x = LIMIT - 0.91
+  q.x = LIMIT
+  for (let t = 0; t < 120 && g.log.length < 3; t++) g.step(t % 10 ? idle() : tap('B'))
+  assert.equal(g.log.length, 3)
+  assert.ok(p.pushX < 0)
+  for (let t = 0; t < 12; t++) g.step(idle())
+  assert.ok(g.distance > 0.9)
+})
+
+test('both seats can block repeated normal openers at the right height', () => {
+  for (const hero of identities)
+    for (const side of [0, 1])
+      for (const key of 'ABCD') {
+        const g = duel(hero, hero)
+        const p = g.players[side],
+          q = g.players[1 - side]
+        const move = roster[hero].moves[key]
+        const defend = { ...guard, z: moves[move].level === 'low' ? -1 : 0 }
+        for (let t = 0; t < 120 && g.log.length < 2; t++) {
+          const input = p.ready ? tap(key) : idle()
+          g.step(...(side ? [defend, input] : [input, defend]))
+        }
+        assert.ok(
+          g.cues.some((c) => c.event === 'opening' && c.side === q.side),
+          hero + ' ' + side + ' ' + move,
+        )
+        assert.equal(q.health, HP)
+        assert.ok(p.damage - q.damage > moves[roster[hero].moves.A].start)
+      }
+})
+
+test('after seeing the same kick string the CPU can duck the high follow-up', () => {
+  const g = new Fight({ hero: 'elara', rival: 'kaia', mode: 'versus', difficulty: 'rival', seed: 12 })
+  g.skipIntro()
+  let attempts = 0
+  for (let t = 0; t < 900 && g.phase === 'fight'; t++) {
+    g.step(t % 12 === 0 ? tap('D') : { ...idle(), x: g.distance > 1 ? 1 : 0 })
+    const [p, q] = g.players
+    if (p.action !== 'round' || p.tick !== moves.round.start) continue
+    attempts++
+    if (attempts > 1 && g.distance <= moves.round.range && q.guarding && q.guardLow && !p.connected) return
+  }
+  assert.fail('no high roundhouse was ducked in range')
+})

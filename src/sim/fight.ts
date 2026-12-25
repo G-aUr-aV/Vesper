@@ -51,6 +51,8 @@ export type Notice =
   | 'salute'
   | 'bell'
   | 'fight'
+  | 'wrongGuard'
+  | 'opening'
   | 'perfect'
   | 'parry'
   | 'shatter'
@@ -186,6 +188,10 @@ export class Combatant {
   lastAt = -1000
   lastHurt = -1000
   lastAction = -1000
+  opener?: Strike
+  previousOpener?: Strike
+  openedAt = -1000
+  repeats = 0
   count = 0
   wins = 0
   constructor(id: Identity, side: Side) {
@@ -381,9 +387,13 @@ export class Fight {
         p.lastJab = this.beat
       return
     }
-    if (input.block && !p.guardHeld && p.ready) {
+    if (input.block && !p.guardHeld) {
+      // A new guard press supersedes stale inputs, including during hit stop.
+      // The current action still recovers normally. Record fresh chords below.
+      p.buffer.length = 0
+      p.jumpBuffer = p.dashBuffer = 0
       // Tapping repeatedly cannot refresh the perfect guard window.
-      if (this.beat - p.guardEdge >= 15) p.guardAt = this.beat
+      if (p.ready && this.beat - p.guardEdge >= 15) p.guardAt = this.beat
       p.guardEdge = this.beat
     }
     p.guardHeld = input.block
@@ -495,6 +505,17 @@ export class Fight {
       if (Object.hasOwn(roster[p.id].chain, chain + next.button))
         next.expiry = max(next.expiry, this.beat + moves[key].start + 10)
     }
+    // A mixed string, getting hit or a pause ends the repetition. Keep
+    // single-button links (like DD) together as one attempt.
+    if (route) {
+      if (button !== chain[0]) p.openedAt = -1000
+    } else {
+      const repeat = p.opener === key && this.beat - p.openedAt <= 60 && p.lastHurt < p.openedAt
+      p.repeats = repeat ? p.repeats + 1 : 0
+      p.previousOpener = p.opener
+      p.opener = key
+      p.openedAt = this.beat
+    }
     p.enter(key)
     p.armed = false
     p.directionMove = !!opener && !route && !inFlight(key)
@@ -555,6 +576,7 @@ export class Fight {
     p.tick++
     p.wake = max(0, p.wake - 1)
     if (this.beat - p.lastBlock > 64) p.strain = max(0, p.strain - (p.guarding ? 0.22 : 0.73))
+    if (was === 'block' && input.block) p.guardLow = input.z < -0.29
     if (was === 'down') {
       // Every landing has a safe recovery. Guard rises early, Dash rolls out.
       if (p.tick >= 17 || (p.tick >= 8 && (input.block || p.dashBuffer))) {
@@ -752,14 +774,13 @@ export class Fight {
       (q.action === 'roll' && q.tick >= 2 && q.tick <= 13 && m.level !== 'low' && m.tracking <= 0.48)
     const over =
       q.airborne &&
-      (m.level === 'low'
-        ? q.height > 0.081
-        : q.juggle >= 3 ||
-          (m.level === 'mid' &&
-            !inFlight(p.action) &&
-            !launches(p.action) &&
-            !m.special &&
-            q.height > (q.action === 'tumble' ? 0.652 : 0.48)))
+      (q.juggle >= 3 ||
+        (m.level === 'low' && q.height > 0.081) ||
+        (m.level === 'mid' &&
+          !inFlight(p.action) &&
+          !launches(p.action) &&
+          !m.special &&
+          q.height > (q.action === 'tumble' ? 0.652 : 0.48)))
     const duck = q.guarding && q.guardLow && m.level === 'high'
     if (dist > m.range || abs(delta(p.yaw, yaw)) > 1.19 || offAxis > m.tracking || evade || over || duck) {
       if (p.tick === m.start && dist <= m.range + 0.06 && !duck) this.cue('evade', q.side, p.action)
@@ -843,15 +864,17 @@ export class Fight {
       if (this.log.length > 100) this.log.shift()
       return
     }
+    const wrongGuard = q.guarding && !blocked
     const punish = !trade && !blocked && (q.recovering || q.action === 'stagger')
+    const repeated = p.repeats > 0 && chain.length === 1 && !m.special && !inFlight(move)
     if (blocked) {
-      q.strain = min(
-        100,
-        q.strain + (move === 'sunder' ? 100 : m.special ? 48 : Math.ceil(11 + m.power * 0.14)),
-      )
+      const strain =
+        move === 'sunder' ? 100 : m.special ? 48 : repeated ? 14 : Math.ceil(10 + m.power * 0.13)
+      q.strain = min(100, q.strain + strain)
       q.lastBlock = this.beat
     }
     const broken = blocked && q.strain >= 100
+    const opening = blocked && repeated && !broken
     const cinema = !trade && !blocked && m.special && p.armed && !q.airborne
     const chainable = p.hits > 0 && this.beat - p.lastAt < 46 && p.lastHurt < p.lastAt
     const count = chainable ? p.hits + 1 : 1
@@ -879,7 +902,15 @@ export class Fight {
     q.health = max(this.lab ? 1 : 0, q.health - damage)
     q.lowHit = m.level === 'low'
     q.variation = kick ? 1 : this.beat % 2
-    q.damage = blocked ? max(7, Math.round(0.51 * m.stun)) : m.stun + (counter ? 4 : 0)
+    q.damage = blocked ? max(7, Math.round(0.42 * m.stun)) : m.stun + (counter ? 4 : 0)
+    if (opening) {
+      // A predictable strike bounces off the guard. No string cancel.
+      // Leave time to answer with any school's first strike at close range.
+      p.enter('stagger')
+      p.buffer.length = 0
+      p.damage = max(15, m.end - m.start)
+      q.damage = 3
+    }
     const toss = !blocked && (launches(move) || q.airborne)
     if (toss) {
       q.enter('tumble')
@@ -898,13 +929,22 @@ export class Fight {
     } else q.enter(blocked ? 'block' : 'hurt')
     if (!blocked) q.buffer.length = 0
     q.jumpBuffer = q.dashBuffer = 0
+    const pushBack = repeated && p.repeats >= 2 && !blocked && !toss
     const force =
       (m.special ? 0.714 : toss ? 0.107 + q.juggle * 0.014 : kick ? 0.28 : 0.089 + raw * 0.00081) *
-      (blocked ? 0.66 : 1)
+      (opening ? 0.24 : blocked ? 0.66 : pushBack ? 1.65 : 1)
     q.pushX = sin(dir) * force * 0.215
     q.pushZ = cos(dir) * force * 0.215
-    this.freeze = max(this.freeze, blocked ? 1 : m.special ? 6 : m.power >= 95 ? 3 : 2)
+    // At the rim the defender cannot slide back. Transfer the extra
+    // separation to the attacker, so a corner cannot sustain the loop.
+    if (pushBack && hypot(q.x + sin(dir) * force, q.z + cos(dir) * force) > LIMIT) {
+      p.pushX = -q.pushX * 0.4
+      p.pushZ = -q.pushZ * 0.4
+    }
+    this.freeze = max(this.freeze, opening ? 3 : blocked ? 1 : m.special ? 6 : m.power >= 95 ? 3 : 2)
     this.cue(blocked ? 'clash' : 'hit', side, move, damage, counter, chain)
+    if (wrongGuard) this.cue('wrongGuard', q.side, move)
+    if (opening) this.cue('opening', q.side, move)
     if (broken) this.cue('shatter', side, move)
     if (punish) this.cue('punish', side, move)
     if (cinema) {
