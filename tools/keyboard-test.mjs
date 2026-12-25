@@ -21,8 +21,19 @@ await runStage(
     await step(11)
     const hit = await c(() => window.vesper.session.log[0])
     assert.equal(hit.blocked, true)
+    // Keep P2's Guard down through sustained mixed pressure on the shared keyboard.
+    await step(19)
+    for (let i = 0; i < 16; i++) {
+      await tap(i % 2 ? 'j' : 'k')
+      await step(30)
+    }
+    const held = await c(() => window.vesper.session.log)
+    assert.equal(held.length, 17)
+    assert.ok(held.every((h) => h.blocked && !h.damage && h.defense !== 'shatter'))
+    assert.ok(await page.locator('#guard1.warning').count())
     await up('6')
-    await step(30)
+    await step(96)
+    assert.equal(await page.locator('#guard1.warning').count(), 0)
     await tap('5')
     await step(18)
     assert.ok(await c(() => window.vesper.session.players[0].health < 1000))

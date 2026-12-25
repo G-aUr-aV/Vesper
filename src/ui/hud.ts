@@ -253,7 +253,7 @@ export class HUD {
         )
         break
       case 'clash':
-        if (p.blocked) this.note(g, 'Guard', 18, 1 - i)
+        if (p.blocked) this.note(g, g.players[1 - i].guardAtRisk ? 'Guard at risk' : 'Guard', 18, 1 - i)
         break
     }
   }
@@ -293,11 +293,11 @@ export class HUD {
     }
     for (const p of g.players) {
       const mark = el('guard' + p.side)
-      const level = Math.round(p.strain)
+      const level = Math.floor(p.strain)
       if (mark.dataset.level !== String(level)) {
         mark.dataset.level = String(level)
         scale('guard' + p.side, level / 100)
-        mark.classList.toggle('warning', level >= 72)
+        mark.classList.toggle('warning', p.guardAtRisk)
       }
     }
     for (let i = 0; i < 2; i++) toggle('combo' + i, this.ends[i] > g.beat && g.phase === 'fight')

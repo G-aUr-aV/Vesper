@@ -297,7 +297,13 @@ export class Corner {
         const charge = self.power === 100
         // Only exploit a stance after seeing it held long enough to react.
         const guarding = opponent.action === 'guard' && opponent.tick >= p.delay
-        if (charge && self.id === 'tara' && guarding && !opponent.guardLow && r() < p.aggression)
+        if (
+          charge &&
+          guarding &&
+          !opponent.guardLow &&
+          (self.id === 'tara' || opponent.guardAtRisk) &&
+          r() < p.aggression
+        )
           return send('X')
         if (
           d < 1.069 &&

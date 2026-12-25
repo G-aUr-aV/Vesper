@@ -6,7 +6,7 @@
 
 ![Rumi, Zuri, Veyra and Tara entering the ring in Vesper](docs/Challengers.jpg)
 
-**Aftershock 0.6.1** keeps you and a friend in the same private room. Change fighters, switch between [five arenas](docs/Arenas.jpg) and see who takes the series. Pick a fighter, learn her timing in the Lab and take her through the Circuit. Play with a keyboard, controller or touch.
+**Aftershock 0.6.2** keeps you and a friend in the same private room. Change fighters, switch between [five arenas](docs/Arenas.jpg) and see who takes the series. Pick a fighter, learn her timing in the Lab and take her through the Circuit. Play with a keyboard, controller or touch.
 
 Three rivalries end on the same rooftop. Kaia still has the receipt from her last bet with Elara. Rumi wants Zuri to play one more song. Veyra has one empty page in her book of a thousand techniques, and Tara has put a price on it.
 
@@ -44,7 +44,11 @@ Push the joystick diagonally up to jump toward or away from your opponent. Lower
 
 Hold **Guard** for high and mid attacks, including Zuri’s Cabeçada. Hold **Down + Guard** for a low. If a hit slips through, **Block low** or **Stand guard** tells you which defense would have worked. Pressing Guard clears older queued attacks. A move you already started still has to finish.
 
-If your opponent quickly repeats a grounded opener, block it at the right height. **Opening** means their string stopped. Release Guard and press your first strike (**J** on keyboard) to hit back up close. At long range, use the time to reposition. Mixing buttons, taking a hit or pausing for more than a second resets the pattern. Watch the yellow line. Staying on guard indefinitely still risks a break.
+If your opponent quickly repeats a grounded opener, block it at the right height. **Opening** means their string stopped. Release Guard and press your first strike (**J** on keyboard) to hit back up close. At long range, use the time to reposition. Mixing buttons, taking a hit or pausing for more than a second resets the pattern.
+
+**Guard pressure.** Ordinary strikes cannot break a correct guard. Heavy attacks fill the line under your health faster, while each quick repeat of the same opener adds less pressure. After two thirds of a second without a block, the line drains even if you keep guarding. Release Guard to recover faster.
+
+When the line turns **red**, a blocked full-meter signature can break your guard. Tara’s **Citadel** can do this at any pressure level. A perfect guard or parry stops the break and the 25 points of signature chip damage. To open up a defensive opponent, use a low or a throw against standing guard, then switch to a mid when they crouch.
 
 ## Advanced techniques
 
@@ -56,7 +60,7 @@ If your opponent quickly repeats a grounded opener, block it at the right height
 | Throw              | Guard + Jab at close range. Jab within 12 frames to escape.                                              |
 | Parry              | Guard + Cross just before impact. Hold down against a low.                                               |
 | Evasive roll       | Guard + Dash. After a knockdown, tap Dash to roll or hold Guard to stand earlier.                        |
-| Perfect guard      | Start guarding within four ticks of contact. Holding guard through repeated strikes risks a guard break. |
+| Perfect guard      | Start guarding within four ticks of contact. A perfect guard relieves pressure and stops chip damage.   |
 | Cinematic ultimate | At full meter, land a grounded Guard + Arts attack. Arts alone performs your signature.                  |
 
 On a phone, you can slide a single thumb from Guard and release on Jab or Cross. Try a backdash to draw out a slow kick, then close the gap before your opponent recovers. Ace remembers repeated attacks between rounds.

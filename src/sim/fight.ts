@@ -31,6 +31,7 @@ export const HP = 1000,
   LIMIT = 4.71,
   CLOCK = 60 * 60,
   STEP = 1 / 60
+const GUARD_DANGER = 72
 const { sin, cos, hypot, PI, min, max, abs, atan2 } = Math
 const clamp = (v: number, lo = 0, hi = 1) => max(lo, min(hi, v))
 const smooth = (t: number) => {
@@ -233,6 +234,9 @@ export class Combatant {
   }
   get facing() {
     return this.side === 0 ? 1 : -1
+  }
+  get guardAtRisk() {
+    return this.strain >= GUARD_DANGER
   }
   get guarding() {
     return this.action === 'guard' || this.action === 'block'
@@ -575,7 +579,7 @@ export class Fight {
       p.buffer.length = 0
     p.tick++
     p.wake = max(0, p.wake - 1)
-    if (this.beat - p.lastBlock > 64) p.strain = max(0, p.strain - (p.guarding ? 0.22 : 0.73))
+    if (this.beat - p.lastBlock > 40) p.strain = max(0, p.strain - (p.guarding ? 0.75 : 1.5))
     if (was === 'block' && input.block) p.guardLow = input.z < -0.29
     if (was === 'down') {
       // Every landing has a safe recovery. Guard rises early, Dash rolls out.
@@ -836,10 +840,14 @@ export class Fight {
       q.tick >= 2 &&
       q.tick <= 8 &&
       (q.guardLow ? m.level === 'low' : m.level !== 'low')
+    const repeated = p.repeats > 0 && chain.length === 1 && !m.special && !inFlight(move)
+    const opening = blocked && repeated
+    // Timing the block must never shorten a repeat's counter window.
+    const stagger = opening ? max(16, m.end - m.start) : 15
     const perfect = blocked && this.beat - q.guardAt <= 4
     if (perfect || parried) {
       p.enter('stagger')
-      p.damage = parried ? 29 : 15
+      p.damage = parried ? 29 : stagger
       p.buffer.length = 0
       q.enter('block')
       q.damage = parried ? 5 : 3
@@ -847,7 +855,7 @@ export class Fight {
       q.guardAt = -1000
       q.power = min(100, q.power + (parried ? 24 : 12))
       p.hits = 0
-      this.freeze = parried ? 6 : 3
+      this.freeze = parried || opening ? 6 : 3
       const defense = parried ? 'parry' : 'perfect'
       this.cue('clash', side, move, 0)
       this.cue(defense, q.side, move)
@@ -866,15 +874,17 @@ export class Fight {
     }
     const wrongGuard = q.guarding && !blocked
     const punish = !trade && !blocked && (q.recovering || q.action === 'stagger')
-    const repeated = p.repeats > 0 && chain.length === 1 && !m.special && !inFlight(move)
+    // Check the warning before adding this hit's pressure. Only Citadel
+    // can break a fresh guard. All other signatures require a red bar.
+    const broken = blocked && m.special && (q.guardAtRisk || move === 'sunder')
     if (blocked) {
-      const strain =
-        move === 'sunder' ? 100 : m.special ? 48 : repeated ? 14 : Math.ceil(10 + m.power * 0.13)
-      q.strain = min(100, q.strain + strain)
+      const strain = m.special ? 100 - GUARD_DANGER : Math.round(m.power / 10)
+      // Halve each repeated opener down to zero. A heavy still builds
+      // more pressure than a jab, but neither shatters a correct guard.
+      const added = repeated ? Math.floor(strain / 2 ** min(4, p.repeats)) : strain
+      q.strain = min(100, q.strain + added)
       q.lastBlock = this.beat
     }
-    const broken = blocked && q.strain >= 100
-    const opening = blocked && repeated && !broken
     const cinema = !trade && !blocked && m.special && p.armed && !q.airborne
     const chainable = p.hits > 0 && this.beat - p.lastAt < 46 && p.lastHurt < p.lastAt
     const count = chainable ? p.hits + 1 : 1
@@ -908,7 +918,7 @@ export class Fight {
       // Leave time to answer with any school's first strike at close range.
       p.enter('stagger')
       p.buffer.length = 0
-      p.damage = max(15, m.end - m.start)
+      p.damage = stagger
       q.damage = 3
     }
     const toss = !blocked && (launches(move) || q.airborne)
@@ -941,7 +951,8 @@ export class Fight {
       p.pushX = -q.pushX * 0.4
       p.pushZ = -q.pushZ * 0.4
     }
-    this.freeze = max(this.freeze, opening ? 3 : blocked ? 1 : m.special ? 6 : m.power >= 95 ? 3 : 2)
+    // Give both sides a longer input pause only on a predictable block.
+    this.freeze = max(this.freeze, opening ? 6 : blocked ? 1 : m.special ? 6 : m.power >= 95 ? 3 : 2)
     this.cue(blocked ? 'clash' : 'hit', side, move, damage, counter, chain)
     if (wrongGuard) this.cue('wrongGuard', q.side, move)
     if (opening) this.cue('opening', q.side, move)

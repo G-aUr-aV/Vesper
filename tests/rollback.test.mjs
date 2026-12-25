@@ -157,3 +157,33 @@ test('buffer growth never duplicates a pressed edge or invalidates pending check
   for (let i = 0; i < a.head; i++) netStep(ref, a.local[i], b.local[i])
   assert.deepEqual(a.game.players, ref.players)
 })
+
+test('a packet gap preserves guard height until a late hold or release is confirmed', () => {
+  for (const relay of [false, true])
+    for (const low of [false, true])
+      for (const release of [false, true]) {
+        const a = new Rollback('zuri', 0, relay, 'elara')
+        const guard = encode({ ...idle(), block: true, z: low ? -1 : 0 })
+        // Close the distance, then withhold ten frames spanning the contact.
+        const end = 108 + a.delay
+        const gap = end - 10
+        for (let i = 0; i < end; i++) {
+          if (i < gap) a.receive({ start: i, inputs: [guard], ack: 0 })
+          a.advance(() => ({
+            ...idle(),
+            x: i < 94 ? 1 : 0,
+            buttons: i === 94 ? [low ? 'C' : 'B'] : [],
+          }))
+        }
+        assert.equal(a.lag, 10)
+        assert.equal(a.game.log[0].blocked, true)
+        assert.ok(!a.takeCues().some((c) => c.event === 'hit' || c.event === 'clash'))
+        a.receive({ start: gap, inputs: Array(11).fill(release ? 0 : guard), ack: 0 })
+        a.advance(idle)
+        assert.equal(a.game.log[0].blocked, !release)
+        const ref = onlineFight('zuri', 'elara')
+        for (let i = 0; i < a.head; i++) netStep(ref, a.local[i], release && i >= gap ? 0 : guard)
+        assert.deepEqual(a.game.players, ref.players)
+        assert.deepEqual(a.game.log, ref.log)
+      }
+})
