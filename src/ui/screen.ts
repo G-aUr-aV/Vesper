@@ -363,8 +363,9 @@ export function guideScreen(
    )
    .join('')}
  ${device === 'touch' ? `<p class="detail">Slide from Guard and release on ${labels.A} to throw or ${labels.B} to parry.</p>` : ''}
- <p class="detail">Stand guard against high and mid strikes. Hold down with Guard for lows. Block a repeated opener to see “Opening”. Release Guard and tap ${labels.A} up close to hit back.</p>
- <p class="detail">Hold Guard and press the second input. Press ${labels.A} within 12 frames to escape a throw. Parry just before impact and hold down for lows. A timed guard prevents chip damage. Rest your guard before the yellow line fills or it will break.</p>
+ <p class="detail">Stand guard against highs and mids. Down + Guard blocks lows and ducks highs and throws. When you see “Opening” up close, release Guard and tap ${labels.A} to hit back.</p>
+ <p class="detail">Hold Guard and press the second input. Press ${labels.A} within 12 frames to escape a throw. Parry just before impact and hold down for lows.</p>
+ <p class="detail">Ordinary strikes can’t break guard. When the line below your health turns red, a signature can. Tara’s Citadel can always break a held guard. A perfect guard or parry stops both the break and chip damage. The line drains between attacks, faster with Guard released.</p>
  <p class="detail">Dash back to bait a miss. After a knockdown, hold Guard to stand early or tap Dash to roll. Low kicks catch rolls. At full meter, land a grounded Guard + Arts strike to trigger your ultimate.</p>`,
     'guide',
   )

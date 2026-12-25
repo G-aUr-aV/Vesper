@@ -75,22 +75,22 @@ test('parries require the correct height and expose the attacker to a punish', (
     } else assert.equal(g.players[1].health, HP - moves.low.power)
   }
 })
-test('sustained blocking breaks guard, resting clears strain and a miss is punishable', () => {
-  const g = match(),
-    [p, q] = g.players
-  for (let i = 0; i < 7; i++) {
-    g.step(key('A'), guard)
-    wait(g, 24, key('', false, 1), guard)
-    if (g.cues.some((c) => c.event === 'shatter')) break
+test('blocked jabs lose pressure with each repeat and guard recovers even while held', () => {
+  const g = match()
+  const q = g.players[1]
+  const levels = []
+  for (let t = 0; t < 220 && g.log.length < 7; t++) {
+    g.step(t % 25 === 0 ? key('A') : key('', false, 1), guard)
+    if (g.log.length > levels.length) levels.push(q.strain)
   }
-  assert.ok(g.cues.some((c) => c.event === 'shatter'))
-  assert.equal(q.action, 'stagger')
-  assert.equal(q.strain, 0)
+  assert.equal(g.log.length, 7)
   assert.equal(q.health, HP)
-  p.strain = 40
-  p.lastBlock = g.beat
-  wait(g, 144)
-  assert.equal(p.strain, 0)
+  assert.ok(!g.cues.some((c) => c.event === 'shatter'))
+  assert.ok(levels[0] > levels[1] - levels[0])
+  assert.ok(levels[1] - levels[0] > levels[2] - levels[1])
+  assert.equal(levels[3], levels[6])
+  wait(g, 60, idle(), guard)
+  assert.equal(q.strain, 0)
 })
 test('rolling avoids committed mids but loses to lows, and a backdash creates space', () => {
   for (const c of ['B', 'C']) {

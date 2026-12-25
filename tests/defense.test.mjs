@@ -119,12 +119,16 @@ test('wrong height explains a hit while throws and broken guards keep their own 
     [tap('C'), guard, 'wrongGuard'],
     [tap('B'), { ...guard, z: -1 }, 'wrongGuard'],
     [{ ...guard, buttons: ['A'] }, guard, 'grab'],
-    [tap('B'), guard, 'shatter'],
+    [tap('X'), guard, 'shatter'],
   ]) {
     const g = duel('zuri')
-    if (event === 'shatter') g.players[1].strain = 99
+    if (event === 'shatter') {
+      g.players[0].power = 100
+      g.players[1].strain = 99
+      g.players[1].lastBlock = g.beat
+    }
     g.step(input, defense)
-    for (let n = 0; n < 15; n++) g.step(idle(), defense)
+    for (let n = 0; n < 23; n++) g.step(idle(), defense)
     assert.ok(g.cues.some((c) => c.event === event))
     assert.equal(
       g.cues.some((c) => c.event === 'wrongGuard'),
@@ -221,4 +225,133 @@ test('after seeing the same kick string the CPU can duck the high follow-up', ()
     if (attempts > 1 && g.distance <= moves.round.range && q.guarding && q.guardLow && !p.connected) return
   }
   assert.fail('no high roundhouse was ducked in range')
+})
+
+test('ten seconds of corner pressure cannot break a correct guard in either seat', () => {
+  for (const hero of identities)
+    for (const rival of identities)
+      for (const side of [0, 1])
+        for (const pattern of ['A', 'B', 'C', 'D', 'AB', 'BD']) {
+          const g = side ? duel(rival, hero) : duel(hero, rival)
+          const [p, q] = [g.players[side], g.players[1 - side]]
+          q.x = p.facing * LIMIT
+          p.x = p.facing * (LIMIT - 0.92)
+          const defend = { ...guard, z: pattern === 'C' ? -1 : 0 }
+          for (let t = 0; t < 600; t++) {
+            const input = t % 12 ? idle() : tap(pattern[(t / 12) % pattern.length])
+            if (side) g.step(defend, input)
+            else g.step(input, defend)
+          }
+          const label = [hero, rival, side, pattern].join(' ')
+          assert.ok(g.log.length >= 12, label)
+          assert.ok(
+            g.log.every((h) => h.blocked && h.defense !== 'shatter'),
+            label,
+          )
+          assert.equal(q.health, HP, label)
+          if (pattern.length === 1) assert.ok(!q.guardAtRisk, label)
+        }
+})
+
+test('one guard height never covers all attacks, even with a fresh meter', () => {
+  for (const hero of identities)
+    for (const [input, low, connects] of [
+      [tap('A'), true, false], // duck a high
+      [tap('C'), false, true],
+      [{ ...tap('B'), x: 1 }, true, true], // every launcher is mid
+      [{ ...tap('A'), block: true }, false, true],
+      [{ ...tap('A'), block: true }, true, false],
+    ]) {
+      const g = duel(hero)
+      const defend = { ...guard, z: low ? -1 : 0 }
+      for (let i = 0; i < 60; i++) g.step(i ? idle() : input, defend)
+      assert.equal(g.players[1].health < HP, connects, hero + ' ' + JSON.stringify(input))
+    }
+})
+
+test('a signature can break red guard, and a timed defense still stops it', () => {
+  for (const hero of identities)
+    for (const strain of [0, 71, 72, 100])
+      for (const defense of ['hold', 'perfect', 'parry']) {
+        const g = duel(hero)
+        const [p, q] = g.players
+        p.power = 100
+        q.strain = strain
+        q.lastBlock = g.beat
+        const start = moves[roster[hero].moves.X].start
+        for (let t = 0; t <= start; t++) {
+          const timed = defense === 'perfect' && t >= start - 2
+          const parry = defense === 'parry' && t === start - 5
+          const input = timed || defense === 'hold' ? guard : idle()
+          g.step(t ? idle() : tap('X'), parry ? { ...guard, buttons: ['B'] } : input)
+        }
+        const broken = defense === 'hold' && (hero === 'tara' || strain >= 72)
+        const outcome = defense === 'hold' ? (broken ? 'shatter' : undefined) : defense
+        assert.equal(g.log[0]?.defense, outcome, [hero, strain, defense].join(' '))
+        assert.equal(q.action, broken ? 'stagger' : 'block')
+        assert.equal(q.health, defense === 'hold' ? HP - 25 : HP)
+        assert.equal(p.power, 0)
+        if (broken) assert.equal(q.strain, 0)
+      }
+})
+
+test('all schools can earn a guard break with varied pressure and a signature', () => {
+  for (const hero of identities) {
+    const g = duel(hero)
+    const [p, q] = g.players
+    p.x = LIMIT - 0.92
+    q.x = LIMIT
+    let hits = 0
+    for (let t = 0; t < 500 && q.action !== 'stagger'; t++) {
+      const finish = p.power === 100 && q.guardAtRisk
+      g.step(p.ready ? tap(finish ? 'X' : 'BD'[hits++ % 2]) : idle(), guard)
+    }
+    const last = g.log.at(-1)
+    assert.ok(hits >= 8, hero)
+    assert.equal(last?.move, roster[hero].moves.X, hero)
+    assert.equal(last.defense, 'shatter', hero)
+    assert.equal(q.health, HP - 25, hero)
+    assert.equal(p.power, 0, hero)
+  }
+})
+
+test('a 200 ms response punishes a close repeat but ordinary quick strikes stay safe', () => {
+  for (const hero of identities)
+    for (const rival of identities)
+      for (const key of 'ABCD') {
+        const g = duel(hero, rival)
+        const [p, q] = g.players
+        const defend = { ...guard, z: key === 'C' ? -1 : 0 }
+        for (let t = 0; t < 120 && g.log.length < 2; t++) g.step(p.ready ? tap(key) : idle(), defend)
+        assert.equal(q.health, HP)
+        // Wait 12 frames after contact. The attacker guards at the first opportunity.
+        for (let t = 0; t < 29 && g.log.length === 2; t++)
+          g.step(guard, t < 12 ? defend : t === 12 ? tap('A') : idle())
+        assert.ok(g.log[2]?.side === 1 && g.log[2].punish, [hero, rival, key].join(' '))
+      }
+  for (const hero of identities) {
+    const g = duel(hero)
+    g.step(tap('A'), guard)
+    for (let t = 0; t < moves[roster[hero].moves.A].start; t++) g.step(guard, guard)
+    assert.ok(g.log[0]?.blocked)
+    g.step(guard, tap('A'))
+    for (let t = 0; t < 20; t++) g.step(guard, idle())
+    assert.equal(g.log[1]?.blocked, true, hero)
+  }
+})
+
+test('a perfect guard on a repeat keeps the same counter window and relieves pressure', () => {
+  for (const timed of [false, true]) {
+    const g = duel('zuri')
+    const [p, q] = g.players
+    for (let t = 0; t < 80 && g.log.length < 2; t++) {
+      const waiting = timed && g.log.length === 1 && !(p.repeats && p.tick >= moves.cabecada.start - 3)
+      g.step(p.ready ? tap('B') : idle(), waiting ? idle() : guard)
+    }
+    assert.equal(g.log[1]?.defense, timed ? 'perfect' : undefined)
+    assert.equal(q.strain === 0, timed)
+    for (let t = 0; t < 25 && g.log.length === 2; t++)
+      g.step(guard, t < 12 ? guard : t === 12 ? tap('A') : idle())
+    assert.ok(g.log[2]?.punish)
+  }
 })

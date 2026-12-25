@@ -4,10 +4,11 @@ import { counterpart } from '../sim/moves.ts'
 import type { Button, Identity } from '../sim/moves.ts'
 
 const buttons = ' ABCDX'
+const GUARD = 1 << 14
 const axis = (v: number) => Math.max(-63, Math.min(63, Math.round(v * 63))) & 127
 export function encode(i: Input) {
   let bits =
-    axis(i.x) | (axis(i.z) << 7) | (i.block ? 1 << 14 : 0) | (i.dash ? 1 << 15 : 0) | (i.jump ? 1 << 16 : 0)
+    axis(i.x) | (axis(i.z) << 7) | (i.block ? GUARD : 0) | (i.dash ? 1 << 15 : 0) | (i.jump ? 1 << 16 : 0)
   for (let j = 0; j < Math.min(3, i.buttons.length); j++)
     bits |= buttons.indexOf(i.buttons[j]) << (17 + 3 * j)
   return bits
@@ -22,7 +23,7 @@ export function decode(bits: number): Input {
   return {
     x: signed(bits),
     z: signed(bits >> 7),
-    block: !!(bits & 16384),
+    block: !!(bits & GUARD),
     dash: !!(bits & 32768),
     jump: !!(bits & 65536),
     buttons: keys,
@@ -239,9 +240,11 @@ export class Rollback {
   private simulate() {
     const i = this.head++
     let old = i - 1
-    while (old >= 0 && this.remote[old] === undefined && i - old <= 6) old--
-    // Carry held directions/guard briefly. Never predict a fresh button edge.
-    const remote = this.remote[i] ?? (i - old <= 6 ? (this.remote[old] ?? 0) & 32767 : 0)
+    while (old >= 0 && this.remote[old] === undefined && i - old < this.window) old--
+    // Stop predicting movement after six ticks. Preserve an existing guard
+    // and its height until confirmation or a stall, never a fresh button edge.
+    const held = (this.remote[old] ?? 0) & 32767
+    const remote = this.remote[i] ?? (i - old <= 6 || held & GUARD ? held : 0)
     // A confirmed prefix can never be rewound. Reuse the slot and its
     // event list even when replaying the same frame several times.
     const slot = i % RELAY_WINDOW

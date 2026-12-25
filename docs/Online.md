@@ -132,8 +132,9 @@ from a late start or uneven loss.
 A client that starts late can catch up by up to two extra ticks per rendered
 frame using received inputs. Relay uses five ticks of delay and twenty-two
 rollback ticks, including after a switch. Extra buffered frames carry held
-directions and guard without repeating a press. A short prediction can repeat movement or a held
-guard. A new attack always requires a real input. Late packets restore and
+directions and guard without repeating a press. Prediction carries movement
+for up to six ticks. An existing guard keeps its height through the rollback
+window. A new attack always requires a real input. Late packets restore and
 replay the affected frames. Audio and hit effects wait for confirmation.
 When the prediction window fills, the simulation waits for the opponent.
 Actual responsiveness depends on both devices and their network path.
@@ -171,9 +172,9 @@ the same origin. Only POST is accepted at the lobby. Apply pending migrations
 in order before serving new traffic. Never reapply or edit a migration that
 has already run.
 
-Aftershock 0.6.1 uses protocol version 7 so both players and the server
+Aftershock 0.6.2 uses protocol version 8 so both players and the server
 resolve guard and repeated attacks identically. There is no database change
-from 0.6.0. For a 0.5 database, apply only
+from 0.6.0 or 0.6.1. For a 0.5 database, apply only
 `drizzle/0003_series.sql`. For a 0.4 database, apply
 `drizzle/0002_guest_fighter.sql` first. The new migration adds series fields
 to `bouts` and creates `match_stats`. Existing ranked profiles are preserved.
