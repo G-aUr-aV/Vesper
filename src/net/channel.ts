@@ -1,7 +1,7 @@
 import { MAX_FRAMES } from './rollback.ts'
 import type { Packet } from './rollback.ts'
 
-// Both endpoints use wire v6. Data channels preserve message boundaries.
+// The lobby checks the game version. Data channels preserve message boundaries.
 // The short probe and echo messages work even before simulation tick zero.
 export function probe(stamp: number, echo = false) {
   const view = new DataView(new ArrayBuffer(9))

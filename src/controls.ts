@@ -146,6 +146,10 @@ export class Controls {
     const q = this.queue[p.side]
     // Remember the direction at the press. A thumb can lift off the stick
     // between the input event and the next simulation tick.
+    if (p.cmd === 'guard') {
+      q.block = true
+      return
+    }
     if (p.cmd === 'jump' || p.cmd === 'dash' || isStrike(p.cmd)) this.axes(p.side, q)
     if (p.cmd === 'jump') {
       q.jump = true
@@ -159,10 +163,18 @@ export class Controls {
       if (q.buttons.length < 3) q.buttons.push(p.cmd)
       return
     }
-    if (p.cmd !== 'guard') this.tapAxis(p.side, p.cmd)
+    this.tapAxis(p.side, p.cmd)
   }
   tapAxis(side: Side, cmd: string) {
     const name = side + ':' + cmd
+    // Switching guard height twice is not a roll. Explicit Guard + Dash still works.
+    if (
+      this.queue[side].block ||
+      [...this.held.values()].some((p) => p.side === side && p.cmd === 'guard')
+    ) {
+      this.taps.delete(name)
+      return
+    }
     const now = performance.now()
     if (now - (this.taps.get(name) ?? -1000) < 253) {
       this.queue[side].dash = true

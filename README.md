@@ -6,7 +6,7 @@
 
 ![Rumi, Zuri, Veyra and Tara entering the ring in Vesper](docs/Challengers.jpg)
 
-**Aftershock 0.6** keeps you and a friend in the same private room. Change fighters, switch between [five arenas](docs/Arenas.jpg) and see who takes the series. Pick a fighter, learn her timing in the Lab and take her through the Circuit. Play with a keyboard, controller or touch.
+**Aftershock 0.6.1** keeps you and a friend in the same private room. Change fighters, switch between [five arenas](docs/Arenas.jpg) and see who takes the series. Pick a fighter, learn her timing in the Lab and take her through the Circuit. Play with a keyboard, controller or touch.
 
 Three rivalries end on the same rooftop. Kaia still has the receipt from her last bet with Elara. Rumi wants Zuri to play one more song. Veyra has one empty page in her book of a thousand techniques, and Tara has put a price on it.
 
@@ -39,6 +39,12 @@ Open `release/Vesper.html` in a recent desktop browser. Everything is inside tha
 The touch examples use Kaia’s labels. **J / K / U / I** always occupy the same four positions. Rumi has Jab / Cross / Low / Heavy, Zuri has Slap / Rush / Low / Spin, Veyra has Cut / Palm / Low / Heel and Tara has Paw / Elbow / Low / Heel. **How to play** shows the selected fighter’s buttons and moves.
 
 Push the joystick diagonally up to jump toward or away from your opponent. Lower it before your next jump. Holding it up through a landing gives one jump. Double-tap left or right to dash. Enter skips a round introduction. An opening dash, jump or attack also starts the round and performs the move. Escape or P pauses, and R resets Practice. A standard controller uses Xbox button positions. A keyboard may limit how many keys register at once.
+
+## Taking your turn
+
+Hold **Guard** for high and mid attacks, including Zuri’s Cabeçada. Hold **Down + Guard** for a low. If a hit slips through, **Block low** or **Stand guard** tells you which defense would have worked. Pressing Guard clears older queued attacks. A move you already started still has to finish.
+
+If your opponent quickly repeats a grounded opener, block it at the right height. **Opening** means their string stopped. Release Guard and press your first strike (**J** on keyboard) to hit back up close. At long range, use the time to reposition. Mixing buttons, taking a hit or pausing for more than a second resets the pattern. Watch the yellow line. Staying on guard indefinitely still risks a break.
 
 ## Advanced techniques
 
