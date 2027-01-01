@@ -89,7 +89,12 @@ const clock = uniform(0),
   /** Which way the cut between the halves faces, and how far it has been pushed back. */
   cut = uniform(new T.Vector3(1, -0.24, 0)),
   spark = uniform(0),
-  between = uniform(0.99)
+  between = uniform(0.99),
+  /** A word thrown up behind a blow: where its middle is, how tall and how long it stands. */
+  crySpot = uniform(new T.Vector4(0, 0.1, 0.3, 0.3)),
+  cryTint = uniform(new T.Color()),
+  cryInk = uniform(1),
+  cryDeep = uniform(0.99)
 
 // How much of a running line of type covers a spot.
 const run = (s: Strip, at: any, from: number, size: number, shift: any) => {
@@ -208,6 +213,29 @@ function half(i: 0 | 1, word: Strip) {
   })()
 }
 
+// A word behind the two of them, leaning the way a shout leans. It stands in the
+// arena, so a body in front of it stays in front of it.
+function cry(word: Strip) {
+  const at = uv().toVar()
+  const ink = (x: number, y: number) => {
+    const u = at.x.mul(1.06).sub(0.03).add(x),
+      v = at.y.mul(1.16).sub(0.08).add(y)
+    return texture(word.map, vec2(u.clamp(0, 1).mul(word.used), v))
+      .level(float(0))
+      .r.mul(step(0, u))
+      .mul(step(u, 1))
+      .mul(step(0, v))
+      .mul(step(v, 1)) as any
+  }
+  return Fn(() => {
+    const front = smoothstep(0.3, 0.6, ink(0, 0)).toVar()
+    const back = smoothstep(0.3, 0.6, ink(-0.011, 0.045)).toVar()
+    const stripe = step(0.5, fract(at.y.mul(13).sub(at.x.mul(4))))
+    const c = mix(cryTint.mul(mix(float(1), float(0.72), stripe)), vec3(1.0, 0.97, 0.9), front)
+    return vec4(c, front.max(back).mul(cryInk))
+  })()
+}
+
 function board(colour: any, deep: any, clear = false) {
   const material = new T.MeshBasicNodeMaterial({
     depthWrite: false,
@@ -233,8 +261,23 @@ export function graphic() {
     right = board(half(1, names[1]), between, true)
   burst.renderOrder = left.renderOrder = -3
   right.renderOrder = 4
+  const shout = strip()
+  const sign = board(cry(shout), cryDeep, true)
+  // Its corners are laid out by hand: a plate, not the whole picture.
+  const lay = positionGeometry.xy
+  sign.material.vertexNode = vec4(
+    crySpot.x.add(lay.x.mul(crySpot.w)).add(lay.y.mul(crySpot.z).mul(0.19)).div(aspect).mul(2),
+    crySpot.y.add(lay.y.mul(crySpot.z)).add(lay.x.mul(crySpot.w).mul(0.07)).mul(2),
+    cryDeep,
+    1,
+  )
+  // The lens has to know how far away the letters are, or it blurs them with the skyline.
+  sign.material.depthWrite = true
+  sign.material.alphaTest = 0.05
+  sign.renderOrder = 4
+  let since = -1
   const group = new T.Group()
-  group.add(burst, left, right)
+  group.add(burst, left, right, sign)
   const spot = new T.Vector3()
   let shown: Backdrop = null
   return {
@@ -281,8 +324,35 @@ export function graphic() {
       cut.value.set(nx / n, ny / n, away)
       spark.value = hot
     },
-    /** `depth` is how far from the lens the second half of a card stands. */
+    /** Throws a word up behind them, or takes it away. */
+    cry(text: string, tint = '#ffffff') {
+      since = text ? 0 : -1
+      sign.visible = false
+      if (!text) return
+      shout.write(text)
+      cryTint.value.setStyle(tint, T.LinearSRGBColorSpace)
+    },
+    /** `depth` is how far from the lens the thing stands that's between the fighters and the world. */
     aim(camera: T.PerspectiveCamera, dt: number, depth?: number) {
+      if (since >= 0) {
+        since += dt
+        const t = since
+        sign.visible = t < 0.78 && !shown
+        if (t >= 0.78) since = -1
+        const land = 1 + 0.9 * Math.exp(-t * 34) + 0.05 * t
+        const go = Math.max(0, (t - 0.6) / 0.18) ** 2
+        const upright = camera.aspect < 0.93
+        const size = Math.min(upright ? 0.2 : 0.36, (camera.aspect * 0.92) / shout.length.value)
+        crySpot.value.set(
+          0,
+          upright ? 0.19 : 0.13,
+          size * land * 1.16 * (1 - 0.8 * go),
+          size * land * shout.length.value * 1.06 * (1 + 0.35 * go),
+        )
+        cryInk.value = Math.min(1, t * 30) * (1 - go) * 0.94
+        cryDeep.value = spot.set(0, 0, -(depth ?? 6)).applyMatrix4(camera.projectionMatrix).z
+        aspect.value = camera.aspect
+      }
       if (!shown) return
       clock.value = (clock.value + dt) % 600
       aspect.value = camera.aspect

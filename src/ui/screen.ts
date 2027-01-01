@@ -146,7 +146,6 @@ export function mount() {
     <div class="actions">${square('pause', 'Pause match', 'pause')}</div>
     <div id="callout" class="callout" hidden><div id="shout"></div><span id="sub"></span></div>
     <span id="sessionInfo" hidden></span><div id="director" hidden><small id="signatureType"></small><b id="signatureName"></b></div>
-    <div id="slam" aria-hidden="true" hidden></div>
     <div id="notify" role="status" hidden></div>
     <div id="hints"></div>
     <section id="course" aria-label="Lesson" hidden></section>

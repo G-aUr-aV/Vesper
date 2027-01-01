@@ -61,8 +61,7 @@ export class HUD {
   tally = new Tally()
   finisher = ''
   /** The picture behind all this. A knockout it has spelled out isn't said twice. */
-  film = { burst: false, spelled: false }
-  private slamUntil = 0
+  film = { burst: false, spelled: false, reduced: true }
   card = ''
   asked = ''
   lessonOn = false
@@ -83,7 +82,6 @@ export class HUD {
     delete el('match').dataset.ask
     this.tally.reset()
     this.finisher = ''
-    this.slamUntil = 0
     this.touch = touch
     this.usingPad = usingPad
     identity(g.players[0].id, g.players[1].id, g.options.mode, this.seat)
@@ -206,18 +204,10 @@ export class HUD {
     this.noteUntil = g.beat + ticks
     set('notify', msg)
   }
-  /** One word, as large as her side of the screen will take, for a blow that turns a round. */
-  private slam(g: Fight, word: string, side: number) {
-    const tag = el('slam')
-    tag.dataset.side = String(side)
-    tag.style.setProperty('--focus', fighterFiles[g.players[side].id].color)
-    set('slam', word)
-    this.slamUntil = g.beat + 50
-    for (const a of tag.getAnimations()) {
-      a.cancel()
-      a.play()
-    }
-    announce(word)
+  // A word the picture has already put up, as tall as they are, needs no label.
+  private turned(g: Fight, word: string, side: number) {
+    if (this.film.reduced) this.note(g, word, 36, side)
+    else announce(word)
   }
   lessonHit(g: Fight, cue: Cue) {
     if (!g.lab || cue.side) return
@@ -275,7 +265,6 @@ export class HUD {
         const airborne = g.players[1 - i].juggle > 1
         if (cue.move && !airborne && (inFlight(cue.move) || launches(cue.move)))
           this.note(g, moves[cue.move].name, 27, i)
-        if (cue.counter && (cue.amount ?? 0) >= 60 && g.players[1 - i].health) this.slam(g, 'Counter', i)
         if (n >= 2 || cue.counter) {
           const praise = n > 8 ? 'Unreal' : n > 6 ? 'Relentless' : n > 4 ? 'Fierce' : ''
           set('counter' + i, praise || (airborne ? 'Air juggle' : cue.counter ? 'Counter' : ''))
@@ -311,10 +300,10 @@ export class HUD {
         this.note(g, 'Parry', 32, i)
         break
       case 'punish':
-        this.slam(g, 'Punish', i)
+        this.turned(g, 'Punish', i)
         break
       case 'shatter':
-        this.slam(g, 'Guard break', i)
+        this.turned(g, 'Guard break', i)
         break
       case 'tech':
         this.note(g, 'Throw escape', 32, i)
@@ -339,7 +328,7 @@ export class HUD {
         this.note(g, 'Crumple', 42, i)
         break
       case 'rim':
-        this.slam(g, 'Ring shock', 1 - i)
+        this.turned(g, 'Ring shock', 1 - i)
         break
       case 'armor':
         this.note(g, roster[p.id].trait.name, 30, i)
@@ -362,7 +351,7 @@ export class HUD {
         break
       case 'bell':
         this.ends = [0, 0]
-        this.noteUntil = this.slamUntil = 0
+        this.noteUntil = 0
         break
       case 'evade':
         this.note(
@@ -462,6 +451,7 @@ export class HUD {
     toggle('director', shot)
     el('match').classList.toggle('opening', entry)
     el('match').classList.toggle('climax', peak)
+    el('match').classList.toggle('over', phase === 'finish' || phase === 'result')
     el('match').classList.toggle('closeup', peak && g.sequence!.stage < 0)
     if (shot) {
       const side = entry ? (elapsed < 56 ? 0 : 1) : g.sequence!.side
@@ -500,11 +490,19 @@ export class HUD {
     else if (phase === 'finish' && !g.matchOver && elapsed >= 65 && elapsed < 112)
       this.shout(g.title, 'win')
     else this.shout('')
-    toggle('slam', this.slamUntil > g.beat && g.phase === 'fight' && !shot)
-    el('match').classList.toggle('burst', this.film.burst)
     toggle('notify', this.noteUntil > g.beat && g.phase === 'fight' && !this.call && !shot)
     if (!g.lab)
       el('hints').style.opacity =
-        elapsed > 340 && phase === 'fight' ? (g.options.mode === 'duel' ? '0.76' : '0') : ''
+        phase === 'finish'
+          ? '0'
+          : elapsed > 340 && phase === 'fight'
+            ? g.options.mode === 'duel'
+              ? '0.76'
+              : '0'
+            : ''
+  }
+  /** Once the picture has been drawn. While a knockout hangs in the air it has the screen to itself. */
+  settle() {
+    el('match').classList.toggle('burst', this.film.burst)
   }
 }
