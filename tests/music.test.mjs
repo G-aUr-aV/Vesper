@@ -50,7 +50,7 @@ function studio() {
       return s
     }
     createBuffer(channels, length, rate) {
-      return { bed: length / rate, copyToChannel() {} }
+      return { bed: length / rate, getChannelData: () => new Float32Array(length) }
     }
     async decodeAudioData(name) {
       return { name, duration: 60 }

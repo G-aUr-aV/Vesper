@@ -821,7 +821,12 @@ export class Stage {
       const k = blend(dt, seq ? 24 : 17)
       focus.x = lerp(focus.x, target.x, k)
       focus.z = lerp(focus.z, target.z, k)
-      focus.bearing += delta(focus.bearing, target.bearing) * blend(dt, 14)
+      // A step around somebody at arm's length turns their line faster than an
+      // eye likes to follow. The camera takes that turn a little late instead
+      // of whipping after it, and hurries only if it falls far behind.
+      const turn = delta(focus.bearing, target.bearing)
+      const most = seq || game.phase !== 'fight' ? PI : dt * (2.4 + 8 * max(0, Math.abs(turn) - 0.42))
+      focus.bearing += clamp(turn * blend(dt, 14), -most, most)
       focus.height = lerp(
         focus.height,
         target.height,

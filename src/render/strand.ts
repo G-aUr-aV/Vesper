@@ -99,7 +99,10 @@ export class Strand {
     // on someone who is not.
     const t = Math.max(0, Math.min(1, (-hang.y - 0.1) / 0.75))
     const hold = this.least + (1 - this.least) * t * t * (3 - 2 * t)
-    down.set(0, -1, 0).sub(hang).multiplyScalar(weight)
+    // Cloth that has let go of its shape has only its weight. Taking all of the
+    // upright pull away from it would push it toward the head of someone lying
+    // on her front, and stand her coat tails on end.
+    down.set(0, -1, 0).addScaledVector(hang, -hold).multiplyScalar(weight)
     // Someone just put down gets a moment to settle before she is seen.
     const count = placed ? 24 : dt > 0 ? Math.max(1, Math.min(5, Math.ceil(dt * 100))) : 0
     const h = placed ? 0.01 : dt / (count || 1)

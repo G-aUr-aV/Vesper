@@ -204,6 +204,34 @@ test('a coat tail pulled taut in a flying kick hangs on, and never circles over 
   assert.ok(kicked > 20, 'she kicked for ' + kicked)
   assert.ok(high < 0, 'her coat rose past her waist, ' + high)
 })
+test('whichever way her coat was blown as she fell, it ends up lying on or beside her', () => {
+  for (const id of identities)
+    for (const variation of [0, 1]) {
+      const g = close('kaia', id)
+      const b = g.players[1]
+      const anim = rig(id)
+      const strands = dress(anim.actor).filter((s) => s.links[0].bone.name.endsWith('Tassel'))
+      Object.assign(b, { reaction: 'body', variation, impact: 0.65, action: 'fall' })
+      b.prev.action = 'fall'
+      b.tick = b.prev.tick = 90
+      stand(anim, g, 1)
+      for (let turn = 0; turn < 8; turn++) {
+        const way = (turn * Math.PI) / 4
+        for (let n = 0; n < 150; n++)
+          for (const s of strands) {
+            if (n === 2) for (const l of s.links) l.speed.set(5 * Math.cos(way), 3, 5 * Math.sin(way))
+            s.step(1 / 60, n / 60, !n)
+          }
+        for (const s of strands) {
+          const { y } = drawnTip(s.links[1])
+          assert.ok(
+            y < 0.36,
+            `${id} ${variation}: blown ${turn}, ${s.links[1].bone.name} stands at ${y.toFixed(2)}`,
+          )
+        }
+      }
+    }
+})
 test('wind carries hair and cloth with it, and lets them fall again', () => {
   for (const id of identities) {
     const anim = rig(id)
