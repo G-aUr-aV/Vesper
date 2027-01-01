@@ -478,6 +478,8 @@ export class Stage {
     }
     this.snapFrame = false
     this.lens(this.focus, 0)
+    const faces = this.pair.map((who) => who.bones.Head.matrixWorld)
+    this.env.frame(this.cam, 1, faces[0], faces[1])
     this.env.update(this.pair, this.scaler.tier, dt, this.reduced)
     this.fx.update(this.pair, this.cam, dt, this.scaler.tier > 0, null, this.reduced)
   }
@@ -948,6 +950,10 @@ export class Stage {
         game.players,
         this.reduced,
       )
+    }
+    if (!this.play) {
+      const won = game?.phase === 'result' && !this.rig ? ease(0, 0.6, this.outro) : 0
+      this.env.frame(this.cam, won, this.pair[game?.result ?? 0].bones.Head.matrixWorld)
     }
     this.lastGame = game
     if (show) this.env.render(this.gl, this.cam)

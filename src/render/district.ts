@@ -309,6 +309,7 @@ export async function district(scene: T.Scene) {
     update,
     render,
     stir,
+    frame: props.frame,
     deck,
     sky,
     choose,
