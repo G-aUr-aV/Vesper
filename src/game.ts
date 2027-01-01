@@ -835,6 +835,7 @@ export class Game {
     const grade = tally.grade(game.result === 0, game.players[1].wins, game.options.difficulty)
     this.progress.finish(game, solo ? grade : undefined)
     const medal = solo ? stamp(grade, this.progress.record) : ''
+    if (medal && !taped) this.sound.stamp()
     if (this.progress.run) return summaryScreen(this.progress, game, tally, medal, taped)
     return resultScreen(game, tally, medal, this.hud.arenaName, taped, solo ? rewards(this.progress) : '')
   }

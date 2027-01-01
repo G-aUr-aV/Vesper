@@ -15,6 +15,7 @@ import type { Drama } from '../drama'
 import type { Gesture } from '../story'
 import { fighterFiles } from '../ui/fighters'
 import { throwOf } from '../orbit'
+import { shouted } from '../shout'
 import type { Shot } from '../orbit'
 import { breeze } from './weather'
 import type { Cue, Combatant } from '../sim/fight'
@@ -65,22 +66,6 @@ async function createGPU(canvas: HTMLCanvasElement, webgl: boolean) {
 }
 
 const white = new T.Color(1, 1, 1)
-/** The blows that turn a round get a word of their own, behind the two of them. */
-export function shouted(c: Cue, g: Fight) {
-  switch (c.event) {
-    case 'hit':
-      return c.counter && (c.amount ?? 0) >= 60 && g.players[1 - c.side].health > 0 && !g.sequence
-        ? 'Counter'
-        : ''
-    case 'punish':
-      return 'Punish'
-    case 'shatter':
-      return 'Guard break'
-    case 'rim':
-      return 'Ring shock'
-  }
-  return ''
-}
 // How each of them stands for a fight card.
 const stances: Record<Who, Gesture> = {
   kaia: 'hips',
@@ -1323,7 +1308,8 @@ export class Stage {
       const near = Math.hypot(this.cam.position.x - x, this.cam.position.z - z)
       this.env.drawing.aim(this.cam, dt, game ? near + 0.9 : height)
     }
-    if (lensing.ink.value) this.fx.hide(this.pair)
+    // The sparks of the blow before belong to the evening, and she has left it.
+    if (lensing.ink.value || this.alone) this.fx.hide(this.pair)
     if (show) this.env.render(this.gl, this.cam)
   }
   /** The same moment again, at the size of a poster. The screen gets its own back. */
