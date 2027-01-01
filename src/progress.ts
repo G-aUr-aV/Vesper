@@ -4,6 +4,7 @@ import type { Difficulty, Fight, Options, Cue } from './sim/fight.ts'
 import { counterpart, identities, isIdentity, opponents, roster } from './sim/moves.ts'
 import type { Identity } from './sim/moves.ts'
 import type { Style } from './sim/opponent.ts'
+import type { Grade } from './tally.ts'
 export const dyes = ['Original', 'Jade', 'Orchid', 'Solar'] as const
 export const colors = ['#ff5133', '#2de7b7', '#da91ff', '#ffcb62']
 export type Look = { coat: boolean; charm: boolean; dye: number }
@@ -28,7 +29,10 @@ export type Career = {
   xp: number
   look: Record<Identity, Look>
   runs: Partial<Record<`${Track}:${Identity}`, Run>>
+  // The best grade earned with each fighter.
+  grades: Partial<Record<Identity, Grade>>
 }
+const order = ['D', 'C', 'B', 'A', 'S'] as const
 export const careerKey = 'vesper.career.1'
 export function cleanLook(x?: Partial<Look>): Look {
   return {
@@ -49,6 +53,7 @@ const initial = (): Career => ({
   xp: 0,
   look: Object.fromEntries(identities.map((id) => [id, baseLook()])) as Career['look'],
   runs: {},
+  grades: {},
 })
 export function readCareer(): Career {
   const c = initial()
@@ -71,6 +76,7 @@ export function readCareer(): Career {
       )
     for (const hero of identities) {
       c.look[hero] = cleanLook(s.look?.[hero])
+      if (order.includes(s.grades?.[hero])) c.grades[hero] = s.grades[hero]
       // Trust only recognized slots and validated numbers. Never restore
       // pointers, timers, players or a partially resolved move.
       for (const track of ['arcade', 'survival'] as const) {
@@ -250,6 +256,8 @@ export class Progress {
   saved = true
   rewards: string[] = []
   xp = 0
+  // Whether the last fight beat the best grade with that fighter.
+  record = false
   private scored: Fight | null = null
   private startAwards: string[] = []
   private parries = 0
@@ -262,6 +270,7 @@ export class Progress {
     this.rewards = []
     this.xp = 0
     this.scored = null
+    this.record = false
     this.parries = this.ultimates = 0
     this.startAwards = awards(this.career)
   }
@@ -281,7 +290,7 @@ export class Progress {
       if (c.event === 'hit' && c.chain === 'G+X' && !g.sequence) this.ultimates++
     }
   }
-  finish(g: Fight) {
+  finish(g: Fight, grade?: Grade) {
     if (g.phase !== 'result' || g.options.mode !== 'versus' || this.scored === g) return
     this.scored = g
     const won = g.result === 0,
@@ -292,6 +301,11 @@ export class Progress {
     c.ultimates += this.ultimates
     c.best = Math.max(c.best, g.best)
     if (won) c.wins++
+    const hero = g.players[0].id
+    if (won && grade && order.indexOf(grade) > order.indexOf(c.grades[hero]!)) {
+      c.grades[hero] = grade
+      this.record = true
+    }
     this.xp = (won ? 40 : 12) + Math.min(15, g.best * 3) + (won && g.options.difficulty === 'ace' ? 15 : 0)
     if (run) {
       run.out = !won

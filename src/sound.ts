@@ -1,6 +1,7 @@
-import { art } from './assets'
-import { moves, legs, type Identity } from './sim/moves'
-import type { Cue, Fight } from './sim/fight'
+import { art } from './assets.ts'
+import { moves, legs, type Identity } from './sim/moves.ts'
+import type { Cue, Fight } from './sim/fight.ts'
+import type { Arena } from './arenas.ts'
 
 const bank = [
   'round1',
@@ -24,14 +25,24 @@ const bank = [
   'knockout',
   'victory',
   'defeat',
-  'midnight',
 ] as const
+// Every arena has its own theme. The four newer files repeat their opening
+// second at the end, so the loop can sit inside the music and never land on
+// the silence an MP3 decoder may leave at either edge.
+export const themes: Record<Arena, { clip: string; from: number; loop: number }> = {
+  panorama: { clip: 'midnight', from: 0, loop: 45 },
+  shrine: { clip: 'shrine', from: 0.2, loop: 80 * (60 / 92) },
+  neon: { clip: 'neon', from: 0.2, loop: 112 * (60 / 140) },
+  summit: { clip: 'summit', from: 0.2, loop: 96 * (60 / 112) },
+  tide: { clip: 'tide', from: 0.2, loop: 96 * (60 / 116) },
+}
 const lines = ['art', 'intro', 'attack', 'hurt', 'ult', 'win'] as const
 type Clip = (typeof bank)[number] | `${Identity}-${(typeof lines)[number]}`
 export class AudioDesk {
   ctx?: AudioContext
   bus?: GainNode
   score?: GainNode
+  tone?: BiquadFilterNode
   assets: Partial<Record<Clip, AudioBuffer>> = {}
   running = false
   enabled = true
@@ -44,6 +55,10 @@ export class AudioDesk {
   network = false
   state: 'menu' | 'match' | 'pause' = 'menu'
   blocked = false
+  venue: Arena = 'panorama'
+  private playing?: { venue: Arena; source: AudioBufferSourceNode; gain: GainNode }
+  private loading?: Arena
+  private absent = new Set<Arena>()
   private pair: Identity[] = []
   private pending = new Set<Clip>()
   cast(first: Identity, second: Identity) {
@@ -76,11 +91,17 @@ export class AudioDesk {
         this.bus.connect(comp)
         comp.connect(ctx.destination)
         this.score = ctx.createGain()
-        this.score.connect(this.bus)
+        // A pause closes a door on the music. A knockout does too, for a moment.
+        this.tone = ctx.createBiquadFilter()
+        this.tone.type = 'lowpass'
+        this.tone.Q.value = 0.4
+        this.score.connect(this.tone)
+        this.tone.connect(this.bus)
         this.volume()
         // Fetch the small foley first. Missing sound files never block combat.
         this.loadCast()
         for (const name of bank) void this.decode(ctx, name)
+        void this.theme()
       }
       if (this.ctx.state !== 'running')
         void this.ctx.resume().catch(() => {
@@ -90,25 +111,71 @@ export class AudioDesk {
       this.blocked = true
     }
   }
+  async read(name: string) {
+    const file = await fetch(art(name + '.mp3'))
+    if (!file.ok) throw new Error('No sound ' + name)
+    return file.arrayBuffer()
+  }
   async decode(ctx: AudioContext, name: Clip) {
     try {
-      const bytes = await (await fetch(art(name + '.mp3'))).arrayBuffer()
-      const buf = await ctx.decodeAudioData(bytes)
+      const buf = await ctx.decodeAudioData(await this.read(name))
       this.assets[name] = buf
       if (this.request?.name === name && performance.now() < this.request.expires)
         this.voice(name, this.request.volume)
-      if (name === 'midnight') {
-        const player = ctx.createBufferSource()
-        player.buffer = buf
-        player.loop = true
-        player.loopEnd = Math.min(buf.duration, 45)
-        player.connect(this.score!)
-        player.start()
-        this.running = true
-      }
     } catch {
       this.blocked = true
     }
+  }
+  // Follow the fight to another arena. Only the theme that plays stays in
+  // memory, since a minute of decoded music takes about 20 MB.
+  travel(venue: Arena) {
+    if (this.venue === venue) return
+    this.venue = venue
+    void this.theme()
+  }
+  // A small hosted build carries the rooftop theme alone. It plays everywhere.
+  private tune(): Arena {
+    return this.absent.has(this.venue) ? 'panorama' : this.venue
+  }
+  private async theme() {
+    const ctx = this.ctx,
+      venue = this.tune()
+    if (!ctx || !this.music || !this.enabled) return
+    if (this.playing?.venue === venue || this.loading === venue) return
+    this.loading = venue
+    const { clip, from, loop } = themes[venue]
+    try {
+      const buffer = await ctx.decodeAudioData(await this.read(clip))
+      // The player may have moved on, or come back, while this one was loading.
+      if (this.tune() !== venue || this.playing?.venue === venue) return
+      const source = ctx.createBufferSource(),
+        gain = ctx.createGain(),
+        t = ctx.currentTime
+      source.buffer = buffer
+      source.loop = true
+      source.loopStart = from
+      source.loopEnd = Math.min(buffer.duration, from + loop)
+      source.connect(gain)
+      gain.connect(this.score!)
+      const last = this.playing
+      if (last) {
+        last.gain.gain.cancelScheduledValues(t)
+        last.gain.gain.setTargetAtTime(0, t, 0.21)
+        last.source.stop(t + 1.3)
+        last.source.onended = () => last.gain.disconnect()
+        gain.gain.setValueAtTime(0.0001, t)
+        gain.gain.setTargetAtTime(1, t + 0.16, 0.24)
+      }
+      source.start(t, from)
+      this.playing = { venue, source, gain }
+      this.running = true
+    } catch {
+      if (venue === 'panorama') this.blocked = true
+      else this.absent.add(venue)
+    } finally {
+      if (this.loading === venue) this.loading = undefined
+    }
+    if (this.absent.has(venue)) void this.theme()
   }
   volume() {
     if (!this.ctx) return
@@ -116,6 +183,9 @@ export class AudioDesk {
     this.bus!.gain.setTargetAtTime(this.enabled ? 0.74 : 0, t, 0.023)
     this.score!.gain.cancelScheduledValues(t)
     this.score!.gain.setTargetAtTime(this.music ? this.level : 0, t, 0.11)
+    this.tone!.frequency.cancelScheduledValues(t)
+    this.tone!.frequency.setTargetAtTime(this.state === 'pause' ? 640 : 20000, t, 0.09)
+    void this.theme()
   }
   set(state: AudioDesk['state']) {
     if (state !== 'match') this.silence()
@@ -206,8 +276,16 @@ export class AudioDesk {
     this.score.gain.setTargetAtTime(level * (1 - depth), t, 0.007)
     this.score.gain.setTargetAtTime(level, t + hold, 0.16)
   }
+  // Close the music down to its bass for the length of a knockout.
+  muffle(hold: number) {
+    if (!this.ctx || !this.tone || !this.music) return
+    const t = this.ctx.currentTime
+    this.tone.frequency.cancelScheduledValues(t)
+    this.tone.frequency.setTargetAtTime(310, t, 0.02)
+    this.tone.frequency.setTargetAtTime(20000, t + hold, 0.42)
+  }
   private get level() {
-    return this.state === 'pause' ? 0.085 : this.state === 'menu' ? 0.27 : 0.435
+    return this.state === 'pause' ? 0.16 : this.state === 'menu' ? 0.27 : 0.435
   }
   choose() {
     this.beep(353, 713, 0.11)
@@ -355,6 +433,7 @@ export class AudioDesk {
         this.sample('bell', 0.269, 0.592, 0, 0.1)
         this.thump(1)
         this.duck(0.9, 0.7)
+        this.muffle(1.5)
         break
       case 'fall':
         this.sample('land', 0.75, pitch, pan)

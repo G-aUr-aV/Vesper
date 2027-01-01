@@ -46,6 +46,7 @@ import {
   reportScreen,
   guideScreen,
   resultScreen,
+  stamp,
   profileScreen,
   panel,
 } from './ui/screen'
@@ -92,6 +93,8 @@ export class Game {
   loading = false
   private picking?: { hero: Identity; rival: Identity }
   private afterPick = ''
+  /** The last button tapped while the title's own arena was still coming back. */
+  private early: string | null = null
   private rivalFromDuel = false
   config: Settings
   controls: Controls
@@ -224,7 +227,12 @@ export class Game {
     this.progress.run = null
     this.dressing = undefined
     this.stage.inspect(false)
-    void this.map(this.config.arena)
+    this.early = ''
+    void this.map(this.config.arena).then(() => {
+      const next = this.early
+      this.early = null
+      if (next) this.action(next)
+    })
     this.session = null
     this.exhibition = null
     this.testRun = null
@@ -465,18 +473,14 @@ export class Game {
     }
     if (which === 'pause') box.innerHTML = pauseScreen(!!game?.lab)
     if (which === 'result' && game) {
-      this.progress.finish(game)
+      const tally = this.hud.tally
+      const solo = game.options.mode === 'versus'
+      const grade = tally.grade(game.result === 0, game.players[1].wins, game.options.difficulty)
+      this.progress.finish(game, solo ? grade : undefined)
+      const medal = solo ? stamp(grade, this.progress.record) : ''
       box.innerHTML = this.progress.run
-        ? summaryScreen(this.progress, game.result === 0)
-        : resultScreen(
-            game.players[0].id,
-            game.players[1].id,
-            game.result!,
-            game.players.map((p) => p.wins),
-            game.best,
-            game.options.mode,
-            this.hud.arenaName,
-          )
+        ? summaryScreen(this.progress, game, tally, medal)
+        : resultScreen(game, tally, medal, this.hud.arenaName)
       if (!this.progress.run && game.options.mode === 'versus')
         box.querySelector('.menuList')?.insertAdjacentHTML('beforebegin', rewards(this.progress))
     }
@@ -699,8 +703,13 @@ export class Game {
     this.hud.update(g, [], true)
   }
   action(id: string) {
-    if (this.disabled || (this.loading && !this.connection?.match)) return
+    if (this.disabled) return
     this.sound.unlock()
+    if (this.loading && !this.connection?.match) {
+      // A tap on the way back to the title waits for the arena instead of being lost.
+      if (this.early !== null) this.early = id
+      return
+    }
     if (id.startsWith('rival-') && this.scene === 'rivals') {
       const rival = id.slice(6)
       if (isIdentity(rival)) void this.select(this.config.hero, rival)
@@ -1174,6 +1183,7 @@ export class Game {
   // doesn't impose a 60 fps presentation cap on a high-refresh display.
   tick(dt: number, raw = dt) {
     const st = this.stage
+    this.sound.travel(st.env.current)
     if (this.needsSize) this.resize()
     if (this.hud.usingPad !== this.controls.padActivity) this.applyInput()
     if (

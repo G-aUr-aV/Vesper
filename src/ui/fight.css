@@ -195,7 +195,7 @@
 .charge {
   margin-top: calc(0.68 * var(--unit));
   display: flex;
-  gap: calc(1.14 * var(--unit));
+  gap: max(9px, calc(1.5 * var(--unit)));
   align-items: center;
   white-space: nowrap;
 }
@@ -265,15 +265,18 @@
   transform-origin: right;
 }
 .charge > span {
-  font-size: max(11px, calc(1.72 * var(--unit)));
+  font-size: max(11px, calc(1.78 * var(--unit)));
   line-height: 1;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  opacity: 0.92;
-  text-shadow: 0 1px 4px #000;
+  letter-spacing: 0.1em;
+  padding: 0.2em 0.5em 0.24em;
+  background: #120b20c4;
 }
+/* The one label worth reading mid-fight: the art is ready. */
 .charged .charge span {
-  color: var(--glint);
+  color: #170b1a;
+  background: var(--glint);
+  font-weight: 800;
 }
 .charged .fuel {
   border-color: var(--glint);
@@ -331,14 +334,28 @@
   transform: none;
 }
 .combo {
+  --ember: #ffe2a3;
   position: absolute;
   top: calc(var(--hud-top) + calc(20 * var(--unit)));
   text-shadow:
     0 0.062em #210c24,
     0.035em 0.093em #120a21;
   transform: skewX(-9deg);
-  font: 400 calc(4.15 * var(--unit))/1 var(--display);
+  font: 400 max(19px, calc(4.3 * var(--unit)))/1 var(--display);
   color: white;
+  padding: 0.3em 1.7em 0.34em 0.5em;
+  border-left: 0.11em solid var(--ember);
+  background: linear-gradient(90deg, #140a1ed9, #140a1e94 55%, #140a1e00);
+}
+/* A long string burns hotter and stands taller. */
+.combo[data-heat='1'] {
+  --ember: #ffc24a;
+}
+.combo[data-heat='2'] {
+  --ember: #ff8b2e;
+}
+.combo[data-heat='3'] {
+  --ember: #ff4a35;
 }
 .c0 {
   left: calc(var(--left) + 6.1vw);
@@ -346,14 +363,24 @@
 .c1 {
   right: calc(var(--right) + 6.1vw);
   text-align: right;
+  padding: 0.3em 0.5em 0.34em 1.7em;
+  border-left: 0;
+  border-right: 0.11em solid var(--ember);
+  background: linear-gradient(-90deg, #140a1ed9, #140a1e94 55%, #140a1e00);
 }
 .combo strong,
 .combo b {
   font: inherit;
 }
 .combo strong {
-  font-size: 1.56em;
-  color: #ffe2a3;
+  font-size: 1.62em;
+  color: var(--ember);
+}
+.combo[data-heat='2'] strong {
+  font-size: 1.86em;
+}
+.combo[data-heat='3'] strong {
+  font-size: 2.1em;
 }
 .combo small,
 .combo em {
@@ -362,10 +389,22 @@
   letter-spacing: 0.05em;
 }
 .combo small {
-  color: #ffd75a;
+  color: var(--ember);
+}
+.combo:is([data-heat='2'], [data-heat='3']) small {
+  font-size: 0.74em;
+  letter-spacing: 0.09em;
+}
+.combo small:empty,
+.combo [hidden] + em {
+  margin: 0;
 }
 .combo em {
-  margin-top: 0.26em;
+  margin-top: 0.3em;
+  font-style: normal;
+}
+.combo [hidden] + em {
+  font-size: 0.82em;
 }
 .combo.pop {
   animation: pop 0.166s ease-out;
@@ -402,7 +441,7 @@
 }
 #sub {
   display: block;
-  font: 800 0.218em/1.2 var(--type);
+  font: 800 max(12px, 0.218em)/1.2 var(--type);
   margin-top: 0.7em;
   letter-spacing: 0.225em;
 }
@@ -440,7 +479,12 @@
   text-transform: uppercase;
   z-index: 5;
 }
+/* Arcade, Survival and Online keep a caption under the clock. Sit below it. */
+#sessionInfo:not([hidden]) ~ #notify {
+  top: calc(var(--hud-top) + 16.4 * var(--unit));
+}
 @media (aspect-ratio > 1/1) {
+  #sessionInfo:not([hidden]) ~ #notify[data-side],
   #notify[data-side] {
     left: calc(var(--left) + 6.1vw);
     top: calc(var(--hud-top) + 12.25 * var(--unit));
@@ -452,6 +496,7 @@
     border-left: 0.26em solid var(--heat);
     pointer-events: none;
   }
+  #sessionInfo:not([hidden]) ~ #notify[data-side='1'],
   #notify[data-side='1'] {
     left: auto;
     right: calc(var(--right) + 5.4vw + clamp(34px, calc(5.38 * var(--unit)), 64px));
@@ -760,7 +805,9 @@ kbd.done {
     font-size: max(10px, calc(2 * var(--unit)));
   }
   .charge > span {
-    font-size: max(9px, calc(1.86 * var(--unit)));
+    font-size: max(10px, calc(1.96 * var(--unit)));
+    padding-inline: 0.42em;
+    letter-spacing: 0.07em;
   }
   .clock small {
     font-size: max(9px, calc(2 * var(--unit)));
@@ -852,9 +899,9 @@ kbd.done {
     left: auto;
     right: 0.8vw;
   }
-  .charge span {
+  .charge > span {
     font-size: max(9px, 2.32vw);
-    letter-spacing: 0.075em;
+    letter-spacing: 0.055em;
   }
   .clock span {
     font-size: 10vw;
@@ -872,6 +919,11 @@ kbd.done {
   }
   .callout {
     top: 42%;
+    font-size: 13vw;
+  }
+  .callout[data-kind='win'] {
+    top: calc(var(--hud-top) + 41vw);
+    font-size: 12vw;
   }
   #touch {
     --btn: min(16.1vw, 9.5vh);
@@ -906,6 +958,9 @@ kbd.done {
   #notify {
     top: calc(var(--hud-top) + 20vw);
     font-size: 3vw;
+  }
+  #sessionInfo:not([hidden]) ~ #notify {
+    top: calc(var(--hud-top) + 23.5vw);
   }
 }
 @media (max-aspect-ratio: 1/1) and (min-aspect-ratio: 65/100) {

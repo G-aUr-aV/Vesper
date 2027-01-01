@@ -14,6 +14,7 @@ import {
   crushes,
   heavy,
   reaction,
+  SLAM,
   fromLead,
 } from './moves.ts'
 import type { Button, State, Strike, Identity, Reaction } from './moves.ts'
@@ -203,6 +204,8 @@ export class Combatant {
   folded = false
   walled = false
   slam = false
+  // Blown off both feet by a signature. She lands flat and rises late.
+  felled = false
   // Each school's signature trait. Flow counts embers, petals or a ready
   // edge. Spark marks the strike that carries it. See Fight.attune.
   flow = 0
@@ -254,6 +257,7 @@ export class Combatant {
     if (s !== 'guard' && s !== 'block') this.guardLow = false
     if (!isAttack(s)) this.chain = ''
     if (s !== 'step') this.surging = false
+    if (s !== 'down') this.felled = false
     this.connected = false
     this.blocked = false
   }
@@ -789,7 +793,9 @@ export class Fight {
     if (was === 'block' && input.block) p.guardLow = input.z < -0.29
     if (was === 'down') {
       // Every landing has a safe recovery. Guard rises early, Dash rolls out.
-      if (p.tick >= 17 || (p.tick >= 8 && (input.block || p.dashBuffer))) {
+      if (p.felled && p.tick === SLAM.down) this.cue('fall', p.side)
+      const rest = p.felled ? 22 : 0
+      if (p.tick >= 17 + rest || (p.tick >= 8 + rest && (input.block || p.dashBuffer))) {
         p.enter('ready')
         p.wake = 5
         if (p.dashBuffer) p.dashWait = 0
@@ -1260,6 +1266,7 @@ export class Fight {
       q.buffer.length = 0
     } else if (!blocked && !cinema && (m.special || move === 'sweep' || move === 'reel')) {
       q.enter('down')
+      q.felled = !!m.special
     } else q.enter(blocked ? 'block' : 'hurt')
     if (!blocked) q.buffer.length = 0
     q.jumpBuffer = q.dashBuffer = 0
@@ -1430,7 +1437,13 @@ export class Fight {
     p.connected = true
     this.freeze = final ? 7 : 3
     q.enter(final ? 'down' : 'hurt')
+    q.felled = final
+    // A throw has already turned her over. Only the last of the drop is left.
+    if (final && throwHit) q.tick = SLAM.down - 4
     q.damage = 23
+    q.reaction = reaction(key)
+    q.variation = fromLead(key) ? 0 : 1
+    q.impact = final ? 1 : 0.62
     if (final) {
       this.sequence = null
       q.pushX = sin(p.yaw) * 0.17
@@ -1450,8 +1463,11 @@ export class Fight {
     if (this.result !== null) this.players[this.result].wins++
     for (const p of this.players) {
       p.buffer.length = 0
-      if (p.health === 0) p.enter('fall')
-      else if (!this.finishKO && !p.airborne) p.enter('ready')
+      if (p.health === 0) {
+        const thrown = p.felled && p.tick > 0
+        p.enter('fall')
+        if (thrown) p.tick = SLAM.fall - 6
+      } else if (!this.finishKO && !p.airborne) p.enter('ready')
     }
     this.cue(this.result === null ? 'tied' : this.finishKO ? 'ko' : 'end', this.result ?? 0)
   }
@@ -1460,7 +1476,7 @@ export class Fight {
       p.tick++
       if (p.airborne || p.velocity > 0) this.flight(p, this.players[opposite(p.side)], true)
       this.inertia(p)
-      if (p.action === 'fall' && p.tick === 31) this.cue('fall', p.side)
+      if (p.action === 'fall' && p.tick === SLAM.fall) this.cue('fall', p.side)
       if (isAttack(p.action) && p.tick >= moves[p.action].end) p.enter(p.airborne ? 'jump' : 'ready')
       if (this.elapsed === 42 && p.side === this.result) p.enter('win')
       if (this.elapsed === 68 && p.side === this.result) this.cue('salute', p.side)

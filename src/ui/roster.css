@@ -109,6 +109,10 @@
 .heroName span {
   font-size: max(12px, calc(1.93 * var(--unit)));
   letter-spacing: 0.135em;
+  background: #0b0716cc;
+  padding: 0.3em 0.55em 0.28em 0.6em;
+  margin-left: -0.15em;
+  white-space: nowrap;
 }
 .heroName > .i {
   left: calc(100% + 0.36em);

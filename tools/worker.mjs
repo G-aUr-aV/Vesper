@@ -8,6 +8,7 @@ import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
 import { identities } from '../src/sim/moves.ts'
+import { themes } from '../src/sound.ts'
 const release = path.resolve('release')
 const dest = path.resolve('.temp/worker-bundle')
 fs.mkdirSync(release, { recursive: true })
@@ -70,6 +71,16 @@ const {
   legalComments: 'inline',
   write: false,
 })
+// A hosted Worker may weigh 10 MB. The four arena themes alone take 3, so they
+// stay out of it and the game plays the rooftop theme there. The LAN kit has
+// no such limit and gets the whole game.
+const lan = path.resolve('.temp/lan-arena.mjs')
+fs.writeFileSync(lan, 'const RESOURCE_FILES=' + JSON.stringify(files) + ';\n' + worker.text)
+for (const [venue, { clip }] of Object.entries(themes)) {
+  const url = '/art/' + clip + '.mp3'
+  assert.ok(files[url], 'Missing ' + url)
+  if (venue !== 'panorama') delete files[url]
+}
 const moduleText = 'const RESOURCE_FILES=' + JSON.stringify(files) + ';\n' + worker.text
 const size = gzipSync(moduleText, { level: 9 }).length
 console.log(

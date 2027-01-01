@@ -6,7 +6,7 @@
 
 ![Rumi, Zuri, Veyra and Tara entering the ring in Vesper](docs/Challengers.jpg)
 
-**Aftershock 0.7** rebuilds the fight itself. Spend half a bar to carry a combo on or to blast your way out of one, fold a rival who swings too early, and meet six fighters who each play by a rule of their own. Online rooms still keep you and a friend together across [five arenas](docs/Arenas.jpg). Pick a fighter, learn her timing in the Lab and take her through the Circuit. Play with a keyboard, controller or touch.
+**Aftershock 0.8** puts the fight somewhere real. The sun, the moon and the neon of each arena light the fighters, hair and coats swing with their own weight and catch the wind, a knockout ends with a body meeting the boards, and every arena has its own weather and its own music. The rules from 0.7 stay: spend half a bar to carry a combo on or to blast your way out of one, fold a rival who swings too early, and meet six fighters who each play by a rule of their own. Online rooms still keep you and a friend together across [five arenas](docs/Arenas.jpg). Pick a fighter, learn her timing in the Lab and take her through the Circuit. Play with a keyboard, controller or touch.
 
 Three rivalries end on the same rooftop. Kaia still has the receipt from her last bet with Elara. Rumi wants Zuri to play one more song. Veyra has one empty page in her book of a thousand techniques, and Tara has put a price on it.
 
@@ -17,7 +17,7 @@ Open `release/Vesper.html` in a recent desktop browser. Everything is inside tha
 - Choose your fighter from the portraits. Use **VS** to choose your opponent for Fight, Practice or Local duel. Pick the same fighter twice for a mirror match. P2 wears a contrasting color.
 - Select the fighter’s **name** to read her story, drag to orbit or watch her signature in slow motion. **Train art** puts you straight into a timing drill. The action slows for a moment. Tap **Arts** or press **L** while the cue is gold. You have to beat the incoming move or guard to clear the drill.
 - **Watch demo** plays your fighter’s rivalry through the combat simulation. Both fighters use their ultimates. Select **Fight** at any time to take on the CPU.
-- **Fight** is first to two rounds. Choose Rookie, Rival or Ace. Each round lasts 60 seconds on the combat clock. Ties replay.
+- **Fight** is first to two rounds. Choose Rookie, Rival or Ace. Each round lasts 60 seconds on the combat clock. Ties replay. The result shows both fighters’ damage, accuracy, best combo and defense, and grades your win from D to S. Your best grade with each fighter stays under **Medals**.
 - **Practice** starts in range with a full meter. Select **Lab** to watch any of 14 challenges per fighter at half speed. **Try this combo** puts you in control. Inspect the last hit, total damage, frame data and input history. Tap the opponent to cycle through standing, high guard, low guard and sparring.
 - **Arcade** opens the Circuit. Fight all five opponents from Solstice Bay through Cloudbreak, Koi Express and Moon Gate to Midnight District. Defeat your rival on the roof to see your ending. **Survival** carries your health and meter between fights, restoring 190 HP per win. A loss ends your streak. Return with the same fighter to resume between bouts.
 - **Outfits & colors** lets you try on either cut, headgear and four colors. Clear Arcade or earn 240 XP for the Ceremony coat. A first win or three completed drills unlocks the accessories. View your seven medals under **Arcade → Medals**. Progress stays in this browser.
@@ -62,6 +62,8 @@ A few situations also pay off without any meter.
 - **Crumple:** catch a rival in the middle of an attack with one of the heavier strikes and they fold to their knees. Walk in and take a full combo.
 - **Ring light:** a heavy blow near the edge throws a rival into the light fence and leaves them stunned. Each combo can use the fence once.
 - **Rush strike:** dash toward your rival and press the heavy attack. Every school has its own way to cross open space.
+
+- **Hard fall:** a signature, a rush finish or a throw finish leaves a rival flat on the floor for a third of a second longer. Use it to choose where the next exchange starts.
 
 The hit counter shows only hits that your rival could not have escaped. Longer combos pay less per hit, and a signature at the end keeps most of its damage.
 
@@ -131,9 +133,11 @@ Press the next button as the previous hit lands. A miss breaks the string. Block
 
 Start with **Settings → Graphics → Auto**. The game tries hardware WebGPU first. WebGL 2 supports browsers without WebGPU and is the first choice for a software-only adapter. Enable **Show FPS** to see the active renderer and drawing resolution. Append `#webgl` or `#webgpu` to the URL to test a specific path.
 
-- **Auto** adjusts drawing resolution, mesh detail and the number of particles while keeping the simulation at 60 ticks per second. The painted skyline pans with the camera. All settings use prepainted colors and omit live lights and reflections.
+- **Auto** adjusts drawing resolution, mesh detail and the number of particles while keeping the simulation at 60 ticks per second. The painted skyline pans with the camera.
+- **Light** comes from the sky you see: the sun or moon on one side and the city, the snow or the sea on the other. Blows light the bodies around them for a few frames. Most of the work is baked into the fighters ahead of time, so a phone gets the same light as a desktop.
+- **From Balanced up**, the floor reflects the fighters and the air moves: drizzle over Koi Express, petals at Moon Gate, snow on Cloudbreak. Speed keeps the light and the marks under their feet and leaves out the rest.
 - **Speed** uses the smallest drawing buffer. **Balanced** uses a fixed detail level and up to 1.75× pixel density. **Ultra** uses the full geometry with a budget of up to 8.36 million pixels. Select Ultra before reloading if you want the browser to request multisampling at startup.
-- Turn off **Camera effects** to reduce shake, transitions and particles.
+- Turn off **Camera effects** to reduce shake, transitions, weather and particles.
 
 ### Measure on this device
 

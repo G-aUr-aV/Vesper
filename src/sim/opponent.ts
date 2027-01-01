@@ -179,10 +179,11 @@ export class Corner {
     }
     if (self.action === 'down') {
       this.string = ''
-      if (self.tick === 6 && r() < p.defend) {
+      const wait = self.felled ? 22 : 0
+      if (self.tick === 6 + wait && r() < p.defend) {
         io.block = io.dash = true
         io.z = r() < 0.5 ? -1 : 1
-      } else io.block = self.tick >= 7 && p !== style.rookie
+      } else io.block = self.tick >= 7 + wait && p !== style.rookie
       set('hold', 5)
       return io
     }

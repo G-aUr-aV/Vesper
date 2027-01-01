@@ -50,7 +50,9 @@ export function review(favorite, seed) {
   if (winner.id !== favorite || !arts[0] || !arts[1]) return null
   // Every demo shows an escape, a surge or a crumple, and real defence.
   if (!seen.burst || !(seen.surge || seen.crumple) || !seen.parry || !(seen.roll || seen.evade)) return null
+  // It is close to the end, and the last blow is a big one.
   const last = g.log.at(-1)
+  if (moves[last.move].power <= 100 || winner.health >= 200) return null
   const some = (key, worth, cap = 2) => Math.min(seen[key] ?? 0, cap) * worth
   const score =
     landed.size * 2.4 +
@@ -67,8 +69,7 @@ export function review(favorite, seed) {
     (landed.has(roster[favorite].rush) ? 6 : 0) +
     (landed.has('clinch') ? 4 : 0) +
     ([...landed].some(inFlight) ? 5 : 0) +
-    (moves[last.move].power > 100 ? 8 : 0) +
-    (arts[g.result] && last.move === roster[favorite].moves.X ? 12 : 0) -
+    (arts[g.result] && last.move === roster[favorite].moves.X ? 22 : 0) -
     winner.health / 24 -
     Math.max(0, lull - 110) / 4 -
     Math.abs(frames - 1250) / 28
@@ -81,7 +82,7 @@ if (!isMainThread) {
     const r = review(favorite, seed)
     if (r) best.push(r)
   }
-  parentPort.postMessage(best.sort((a, b) => b.score - a.score).slice(0, 5))
+  parentPort.postMessage(best.sort((a, b) => b.score - a.score).slice(0, 8))
 } else if (import.meta.main) {
   const wanted = process.argv.slice(2)
   const count = Number(process.env.N ?? 6000)
@@ -100,7 +101,15 @@ if (!isMainThread) {
           }),
       ),
     )
-    const [top, next] = found.flat().sort((a, b) => b.score - a.score)
-    console.log(favorite, top ? JSON.stringify(top) : 'no match found', next ? 'then ' + next.seed : '')
+    const [top, ...rest] = found.flat().sort((a, b) => b.score - a.score)
+    console.log(
+      favorite,
+      top ? JSON.stringify(top) : 'no match found',
+      'then',
+      rest
+        .slice(0, 7)
+        .map((r) => r.seed)
+        .join(' '),
+    )
   }
 }

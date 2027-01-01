@@ -1,7 +1,9 @@
 import { Vector3 as V, Euler, Quaternion as Q, Matrix4 } from 'three/webgpu'
 import type { Bone } from 'three/webgpu'
+import { dress } from './strand.ts'
+import type { Strand } from './strand.ts'
 import type { Actor } from './model.ts'
-import { isAttack, moves, legs, inFlight } from '../sim/moves.ts'
+import { isAttack, moves, legs, inFlight, SLAM } from '../sim/moves.ts'
 import { add, move, ramp, bell, clamp } from './targets.ts'
 import { readyPose, poseStrike, flair, airStyle, spins, guardStyle } from './disciplines.ts'
 import type { Combatant } from '../sim/fight.ts'
@@ -61,6 +63,8 @@ export type StagePose = {
   reaction?: Reaction
   impact?: number
   walled?: boolean
+  // Blown off both feet, rather than swept or sat down.
+  felled?: boolean
   turn?: number
 }
 export const standing = (clock = 0): StagePose => ({
@@ -725,6 +729,7 @@ function defense(p: Shape, s: StagePose, falling = false) {
       move(d > 0 ? p.ankleL : p.ankleR, tuck, 10, 18 * d, -6)
     }
   } else {
+    if (s.felled) return floored(p, s)
     // Fall on one hip, post with a palm and gather the near leg to rise.
     // A body already in the air or on its knees only has to finish the drop.
     const settle = ramp(-1, falling ? 6 : 11, t) * (1 - ramp(11, 18, t)),
@@ -745,6 +750,173 @@ function defense(p: Shape, s: StagePose, falling = false) {
     move(p.chest, recover, 26, -28, -2)
     move(p.armR, recover, -0.34, 0.153, -0.078)
   }
+}
+// Where a body flies when a blow takes it off both feet. Every version keeps
+// the same clock: it leaves the floor inside the slow motion, lands flat on
+// `slam`, and the bounce runs from the hips out to the heels and the hands.
+const laid = shape()
+function plummet(p: Shape, s: StagePose, slam: number) {
+  const t = s.tick,
+    x = t / slam,
+    after = t - slam
+  const how = s.reaction ?? 'head',
+    d = s.variation ? 1 : -1
+  impact(p, { ...s, action: 'hurt', tick: min(t, 3), damage: 1000, impact: max(0.85, s.impact ?? 0) })
+  if (how === 'body') return fold(p, t, slam, d)
+  const chin = how === 'chin',
+    swept = how === 'legs'
+  // Off the floor. Arms and head are late, because nothing is holding them.
+  const long = slam > 20,
+    rise = ramp(0.02, long ? 0.42 : 0.5, x),
+    limbs = ramp(0, long ? 0.52 : 0.72, x)
+  if (swept) {
+    move(p.hip, rise, 0, 0.9, -0.12)
+    move(p.pel, rise, -74, -8, 4 * d)
+    move(p.chest, rise, -61, -12 * d, 6 * d)
+    move(p.head, limbs, -24, 8 * d, 4)
+    move(p.legL, rise, 0.17, 1.02, 0.66)
+    move(p.legR, rise, -0.16, 0.83, 0.71)
+    move(p.armL, limbs, 0.5, 0.78, -0.39)
+    move(p.armR, limbs, -0.46, 0.69, -0.47)
+  } else {
+    move(p.hip, rise, 0, chin ? 1.16 : 1.03, chin ? -0.28 : -0.24)
+    move(p.pel, rise, chin ? -61 : -42, -6, 5 * d)
+    move(p.chest, rise, chin ? (long ? -86 : -70) : -58, 7 * d, 6 * d)
+    move(p.head, limbs, chin ? (long ? -99 : -80) : -37, 16 * d, 7 * d)
+    move(p.legL, rise, 0.16, chin ? 0.57 : 0.39, chin ? 0.44 : 0.39)
+    move(p.legR, rise, -0.17, chin ? 0.42 : 0.25, chin ? 0.33 : 0.27)
+    move(p.armL, limbs, 0.33, chin && long ? 1.53 : 1.39, chin ? 0.14 : 0.37)
+    move(p.armR, limbs, -0.31, chin && long ? 1.45 : 1.21, chin ? 0.21 : 0.44)
+  }
+  move(p.kneeL, rise, 0.24, 0.95, 0.3)
+  move(p.kneeR, rise, -0.3, 0.92, 0.42)
+  move(p.ankleL, rise, -24, 7, 6)
+  move(p.ankleR, rise, -8, -12, -6)
+  // Down. A chin shot comes in on the shoulders with the heels still overhead.
+  const drop = ramp(0.45, 1, x) ** 1.4
+  move(p.hip, drop, 0, chin ? 0.34 : 0.15, chin ? -0.36 : -0.3)
+  move(p.pel, drop, chin ? -113 : -86, -5, 2 * d)
+  move(p.chest, drop, chin ? -112 : -95, 3 * d, 2 * d)
+  move(p.head, drop, chin ? -84 : -64, 14 * d, 0)
+  move(p.legL, drop, 0.19, chin ? 1.02 : 0.63, chin ? 0.29 : 0.47)
+  move(p.legR, drop, -0.17, chin ? 0.83 : 0.47, chin ? 0.43 : 0.51)
+  move(p.ankleL, drop, -43, 12, 6)
+  move(p.ankleR, drop, -34, -15, -6)
+  move(p.armL, drop, 0.55, 0.47, -0.22)
+  move(p.armR, drop, -0.53, 0.38, -0.36)
+  move(p.poleL, drop, 1, 0.12, -0.3)
+  move(p.poleR, drop, -1, 0.12, -0.3)
+  // Flat out. Hips first, then the hands, then one heel after the other.
+  const flat = ramp(0, chin ? 9 : 5, after)
+  move(p.hip, flat, 0, 0.113, -0.27)
+  move(p.pel, flat, -83, -6, 1)
+  move(p.chest, flat, -93, 2, 1)
+  move(p.head, ramp(0, 3, after), -93, 18 * d, 0)
+  move(p.head, ramp(6, 15, after), -88, 41 * d, 0)
+  move(p.armL, ramp(0, 4, after), 0.55, 0.066, -0.2)
+  move(p.armR, ramp(1, 5, after), -0.51, 0.066, -0.56)
+  move(p.legL, ramp(1, 8, after), 0.184, 0.083, 0.55)
+  move(p.legR, ramp(0, 6, after), -0.186, 0.083, 0.45)
+  move(p.kneeR, ramp(0, 6, after), -0.46, 1, 0)
+  move(p.ankleL, ramp(3, 9, after), -67, 19, 8)
+  move(p.ankleR, ramp(2, 8, after), -66, -23, -8)
+  const hop = bell(1, 11, after) + 0.27 * bell(11, 18, after)
+  add(p.hip, hop, 0, chin ? 0.045 : 0.1, -0.03)
+  add(p.pel, hop, 7, 0, 0)
+  add(p.chest, bell(2, 13, after), 9, 0, 0)
+  add(p.head, bell(3, 12, after), 17, 0, 0)
+  for (const [q, from, side] of [
+    [p.armL, 4, 1],
+    [p.armR, 5, -1],
+  ] as const)
+    add(q, bell(from, from + 9, after), -0.05 * side, 0.1, 0)
+  add(p.legL, bell(8, 15, after), 0, 0.055, 0)
+  add(p.legR, bell(6, 13, after), 0, 0.075, 0)
+}
+// The wind goes, the knees go, and then the floor comes up to meet her face.
+function fold(p: Shape, t: number, slam: number, d: number) {
+  const x = t / slam,
+    after = t - slam
+  const lift = ramp(0, 0.24, x),
+    kneel = ramp(0.24, 0.55, x),
+    tip = ramp(0.57, 1, x) ** 1.5
+  move(p.hip, lift, 0, 0.95, -0.36)
+  move(p.pel, lift, 34, -8, 2 * d)
+  move(p.chest, lift, 73, -5, 3 * d)
+  move(p.head, lift, 49, 0, 4 * d)
+  move(p.armL, lift, 0.12, 0.86, 0.15)
+  move(p.armR, lift, -0.11, 0.9, 0.13)
+  move(p.legL, lift, 0.13, 0.2, 0.01)
+  move(p.legR, lift, -0.14, 0.16, -0.14)
+  move(p.ankleL, lift, 24, 5, 0)
+  move(p.ankleR, lift, 31, -8, 0)
+  move(p.hip, kneel, 0.01, 0.45, -0.31)
+  move(p.pel, kneel, 7, -5, 2 * d)
+  move(p.chest, kneel, 43, 4 * d, 7 * d)
+  move(p.head, kneel, 63, 9 * d, 9 * d)
+  move(p.legL, kneel, 0.166, 0.118, -0.61)
+  move(p.legR, kneel, -0.151, 0.118, -0.66)
+  move(p.ankleL, kneel, 66, 5, 0)
+  move(p.ankleR, kneel, 68, -6, 0)
+  move(p.kneeL, kneel, 0.32, -0.5, 1)
+  move(p.kneeR, kneel, -0.32, -0.5, 1)
+  move(p.armL, kneel, 0.15, 0.58, 0.02)
+  move(p.armR, kneel, -0.12, 0.55, 0)
+  const flat = ramp(0, 5, after)
+  move(p.hip, tip, 0, 0.155, -0.3)
+  move(p.pel, tip, 79, 0, 5 * d)
+  move(p.chest, tip, 91, 0, 5 * d)
+  move(p.head, tip, 66, 48 * d, 0)
+  move(p.head, flat, 82, 63 * d, 0)
+  move(p.legL, tip, 0.16, 0.14, -1.06)
+  move(p.legR, tip, -0.15, 0.2, -1.03)
+  move(p.legL, flat, 0.17, 0.11, -1.07)
+  move(p.legR, flat, -0.16, 0.11, -1.05)
+  move(p.ankleL, tip, 148, 12, 0)
+  move(p.ankleR, tip, 151, -15, 0)
+  move(p.kneeL, tip, 0.3, -1, 0.1)
+  move(p.kneeR, tip, -0.3, -1, 0.1)
+  move(p.armL, tip, 0.37, 0.16, 0.16)
+  move(p.armR, tip, -0.31, 0.16, 0.02)
+  move(p.armL, flat, 0.42, 0.06, 0.37)
+  move(p.armR, flat, -0.29, 0.06, -0.3)
+  move(p.poleL, tip, 1, 0.25, -0.2)
+  move(p.poleR, tip, -1, 0.25, 0.3)
+  const hop = bell(1, 9, after)
+  add(p.hip, hop, 0, 0.045, 0)
+  add(p.chest, hop, -5, 0, 0)
+  add(p.head, bell(1, 8, after), -11, 0, 0)
+  add(p.legL, bell(2, 10, after), 0, 0.1, 0)
+  add(p.legR, bell(3, 12, after), 0, 0.16, 0)
+}
+// How far a falling body has turned about its own spine.
+const corkscrew = (s: StagePose, slam: number) =>
+  s.reaction === 'spin' ? 2 * PI * ramp(0, 0.95, s.tick / slam) * (s.variation ? -1 : 1) : 0
+// A hard landing costs more time than a trip. Lie there, roll to one hip,
+// post a hand, and find the feet again.
+function floored(p: Shape, s: StagePose) {
+  const t = s.tick
+  copyShape(laid, p)
+  plummet(p, s, SLAM.down)
+  const sit = ramp(23, 31, t),
+    up = ramp(29, 39, t)
+  move(p.hip, sit, -0.044, 0.23, -0.2)
+  move(p.pel, sit, -38, -22, 10)
+  move(p.chest, sit, -18, -25, 17)
+  move(p.head, sit, 2, -8, 6)
+  move(p.armL, sit, 0.36, 0.55, 0.19)
+  move(p.armR, sit, -0.35, 0.1, -0.33)
+  move(p.legL, sit, 0.19, 0.098, 0.36)
+  move(p.legR, sit, -0.24, 0.1, 0.11)
+  move(p.kneeL, sit, 0.3, 0.92, 0.26)
+  move(p.kneeR, sit, -0.9, 0.6, 0.3)
+  move(p.ankleL, sit, 0, 14, 0)
+  move(p.ankleR, sit, 0, -38, 0)
+  move(p.poleL, sit, 0.74, -1, -0.34)
+  move(p.poleR, sit, -0.83, -0.4, -0.7)
+  add(p.hip, bell(27, 38, t), 0, 0.1, 0)
+  add(p.chest, bell(27, 40, t), 31, 0, 0)
+  copyShape(p, laid, up)
 }
 function touchedDown(p: Shape, state: StagePose) {
   const compress = (0.7 + 0.3 * ramp(0, 1.4, state.tick)) * (1 - ramp(1, 6, state.tick))
@@ -797,30 +969,7 @@ function showcase(p: Shape, state: StagePose, k: boolean) {
 }
 function ending(p: Shape, state: StagePose, k: boolean) {
   const t = state.tick
-  if (state.action === 'fall') {
-    const u = ramp(0, 33, t),
-      fly = bell(0, 27, t),
-      recoil = bell(29, 47, t)
-    const land = ramp(13, 35, t)
-    move(p.hip, u, 0, 0.113, -0.22)
-    add(p.hip, fly, 0, 0.14, -0.1)
-    add(p.hip, recoil, 0, 0.028, 0)
-    move(p.pel, u, -83, -6, 1)
-    move(p.chest, ramp(0, 32, t), -93, 2, 1)
-    add(p.chest, recoil, 12, 0, 0)
-    move(p.head, ramp(0, 29, t), -88, 39, 0)
-    add(p.head, recoil, 14, 0, 0)
-    for (const d of [1, -1]) {
-      const v = d == 1 ? p.legL : p.legR
-      move(v, u, d * 0.184, 0.083, d === 1 ? 0.592 : 0.5)
-      add(v, fly, 0, d === 1 ? 0.32 : 0.19, 0.11)
-      move(d == 1 ? p.kneeL : p.kneeR, u, 0.35 * d, 1, 0)
-      move(d == 1 ? p.ankleL : p.ankleR, u, -69, 18 * d, d * 8)
-      move(d == 1 ? p.armL : p.armR, u, 0.534 * d, 0.066, -0.419 + d * 0.23)
-      move(d == 1 ? p.poleL : p.poleR, land, d, -1, -0.3)
-    }
-    return
-  }
+  if (state.action === 'fall') return plummet(p, state, SLAM.fall)
   const win = state.action === 'win'
   const a = win ? ramp(3, 43, t) : 1 - ramp(33, 73, t)
   const wave = sin(state.clock * 3)
@@ -886,7 +1035,7 @@ class Chain {
     this.baseA = basis(this.mid.position.clone().normalize(), pole).invert()
     this.baseB = basis(this.end.position.clone().normalize(), pole).invert()
   }
-  solve(goal: V, pole: V, dt: number, reset: boolean, origin: V, parent: Q) {
+  solve(goal: V, pole: V, dt: number, reset: boolean, origin: V, parent: Q, floor = -9) {
     const root = this.top.position.clone().applyQuaternion(parent).add(origin)
     const dir = goal.clone().sub(root)
     const span = this.a + this.b
@@ -894,7 +1043,7 @@ class Chain {
     const d = max(abs(this.a - this.b) + (this.leg ? 0.018 : 0.09), dir.length())
     // Soften the last few centimetres of extension. The raw cosine-law
     // solution otherwise straightens a knee abruptly as it reaches full length.
-    const distance = d > span - soft ? span - max(0.00048, soft * Math.exp((span - soft - d) / soft)) : d
+    let distance = d > span - soft ? span - max(0.00048, soft * Math.exp((span - soft - d) / soft)) : d
     dir.normalize()
     // Retain the previous bend plane through singularities. A pole near the
     // limb axis must not suddenly swap the elbow or knee to the other side.
@@ -911,6 +1060,10 @@ class Chain {
           .normalize()
       }
     }
+    // A leg still swinging towards its mark points somewhere steeper than it
+    // should. Bend the knee until it gets there, or the shoe cuts the floor.
+    if (dir.y < 0 && root.y + dir.y * distance < floor)
+      distance = max(abs(this.a - this.b) + 0.018, (floor - root.y) / dir.y)
     const axis = pole.clone().addScaledVector(dir, -pole.dot(dir))
     const plane = this.lastAxis.clone().addScaledVector(dir, -this.lastAxis.dot(dir))
     if (!reset && plane.lengthSq() > 0.0001) {
@@ -954,6 +1107,17 @@ class Chain {
     return jointRotation
   }
 }
+// How thick the body is at each joint that can touch down in a roll.
+const tucked = [
+  ['Head', 0.05],
+  ['LHand', 0.03],
+  ['RHand', 0.03],
+  ['LLowerArm', 0.04],
+  ['RLowerArm', 0.04],
+  ['LLowerLeg', 0.05],
+  ['RLowerLeg', 0.05],
+] as const
+const laidOut = [...tucked, ['Hips', 0.09], ['UpperChest', 0.1]] as const
 export class Animator {
   actor: Actor
   p = shape()
@@ -967,9 +1131,9 @@ export class Animator {
   legs: Chain[]
   arms: Chain[]
   shoulder: V[]
-  tipSpeed = 0
-  tip = 0
-  lastY = 0
+  strands: Strand[]
+  // The air that hair and cloth hang in, in metres a second squared.
+  wind = v()
   // The turn of the current strike, and what is left of one cut short.
   turned = 0
   slack = 0
@@ -983,6 +1147,7 @@ export class Animator {
     this.legs = ['L', 'R'].map((side) => new Chain(actor, side, true))
     this.arms = ['L', 'R'].map((side) => new Chain(actor, side, false))
     this.shoulder = this.arms.map((a) => a.top.position.clone())
+    this.strands = dress(actor)
   }
   reset() {
     this.first = true
@@ -1047,6 +1212,7 @@ export class Animator {
     switch (action) {
       case 'hurt':
       case 'block':
+      case 'fall':
         return turned ? 0.19 : interrupted || from === 'burst' ? (raised ? 0.135 : 0.104) : 0.049
       case 'crumple':
       case 'stagger':
@@ -1077,6 +1243,19 @@ export class Animator {
       default:
         return 0.092
     }
+  }
+  // Whatever comes round lowest carries the weight. Ride over each part in
+  // turn rather than through the floor.
+  private settle(parts: readonly (readonly [string, number])[]) {
+    const { figure, bones: b } = this.actor
+    const at = v()
+    figure.updateMatrixWorld(true)
+    let low = 0
+    for (const [part, pad] of parts) low = min(low, b[part].matrixWorld.elements[13] - pad)
+    for (const foot of [b.LFoot, b.RFoot])
+      for (const z of [-0.04, 0.198])
+        for (const x of [-0.043, 0.043]) low = min(low, foot.localToWorld(at.set(x, -0.094, z)).y)
+    figure.position.y -= low
   }
   apply(state: StagePose, dt: number, instant = false) {
     const { actor, p, raw } = this
@@ -1128,14 +1307,17 @@ export class Animator {
     this.plantFeet(state, dt, instant || this.first)
     // The toe is further from the ankle than the heel. Correct its
     // contact height before IK, including when pivoting on a raised heel.
-    if (action !== 'fall') {
+    const floors = [-9, -9]
+    const slam = action === 'fall' ? SLAM.fall : action === 'down' && state.felled ? SLAM.down : 0
+    if (!slam || (action === 'down' && tick > 24)) {
       let lower = 0
       for (const j of [0, 1]) {
         const ankle = j ? p.ankleR : p.ankleL,
           foot = j ? p.legR : p.legL
         const z = ankle.x >= 0 ? 0.203 : -0.048
         const ground = -v(ankle.z >= 0 ? -0.043 : 0.043, -0.094, z).applyQuaternion(xyz(ankle)).y
-        foot.y = max(foot.y, ground + 0.002)
+        floors[j] = ground + 0.002
+        foot.y = max(foot.y, floors[j])
         if (foot.y > 0.21) continue
         const joint = this.legs[j].top.position.clone().applyQuaternion(xyz(p.pel)).add(p.hip)
         const span = this.legs[j].a + this.legs[j].b - 0.004
@@ -1190,49 +1372,12 @@ export class Animator {
         instant || this.first,
         p.hip,
         b.Hips.quaternion,
+        floors[i],
       )
       l.end.quaternion
         .copy(shin)
         .invert()
         .multiply(xyz(i ? p.ankleR : p.ankleL))
-    }
-    const y = p.hip.y + (state.height ?? 0) * 0.81
-    if (this.first || instant) {
-      this.lastY = y
-      this.tip = 0
-      this.tipSpeed = 0
-    }
-    this.tipSpeed += clamp((y - this.lastY) * 9, -0.26, 0.26) - this.tip * 94 * dt
-    this.tipSpeed *= Math.exp(-6 * dt)
-    this.tip = clamp(this.tip + this.tipSpeed * dt, -0.52, 0.5)
-    this.lastY = y
-    const falling = action === 'fall' ? ramp(7, 34, tick) : 0
-    const swing = sin(clock * 4)
-    for (const i of [0, 1, 2, 3, 4]) {
-      const h = clock * 4.7 - i * 0.71
-      b['Tail' + i].rotation.set(
-        0.038 * sin(h) + this.tip * 0.77 + state.forward * 0.035 - 0.32 * falling,
-        0.075 * cos(h) + 0.016 * state.lateral,
-        0.056 * sin(h * 0.92),
-      )
-    }
-    for (const d of [1, -1]) {
-      const side = d === 1 ? 'L' : 'R'
-      b[side + 'Lock'].rotation.set(
-        0.038 * sin(clock * 3.7) + this.tip,
-        0.024 * swing,
-        0.018 * d * cos(clock * 6),
-      )
-      b[side + 'Tassel'].rotation.set(
-        0.093 + state.forward * 0.14 + 0.062 * sin(clock * 4 + d) + this.tip - 0.47 * falling,
-        0,
-        d * (0.042 + 0.08 * swing),
-      )
-      b[side + 'Tip'].rotation.set(
-        0.085 * sin(clock * 4 - 2) + this.tip * 1.25,
-        0.18 * sin(clock * 3 + d),
-        d * 0.11,
-      )
     }
     // If a sidestep beat a locked punch, let the feet turn back into guard
     // over several pictures. Strike and hit timing stay on the fight clock.
@@ -1265,8 +1410,25 @@ export class Animator {
       shift.y += bell(4, 16, tick) * 0.123
       figure.position.add(shift.applyQuaternion(figure.quaternion))
       figure.quaternion.multiply(q)
+      this.settle(tucked)
     }
-    this.first = false
+    if (slam) {
+      const spin = corkscrew(state, slam)
+      if (spin) {
+        // About the spine and through the hips, so the head stays on its arc.
+        const axis = v(0, 1, 0).applyQuaternion(b.Hips.quaternion)
+        axis.x *= sc.x
+        const q = new Q().setFromAxisAngle(axis, spin * sc.x)
+        const pivot = p.hip.clone()
+        pivot.x *= sc.x
+        const shift = pivot.clone().sub(pivot.applyQuaternion(q))
+        figure.position.add(shift.applyQuaternion(figure.quaternion))
+        figure.quaternion.multiply(q)
+      }
+      this.settle(laidOut)
+    }
     figure.updateMatrixWorld(true)
+    for (const strand of this.strands) strand.step(dt, clock, instant || this.first, this.wind)
+    this.first = false
   }
 }
