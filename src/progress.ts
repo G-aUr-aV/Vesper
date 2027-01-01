@@ -66,7 +66,7 @@ export function readCareer(): Career {
                 isIdentity(r.split(/[.:]/)[0]) &&
                 /^[a-z]+[.:][ABCDX^>G]{1,6}$/.test(r),
             )
-            .slice(0, identities.length * 12),
+            .slice(0, identities.length * 14),
         ),
       )
     for (const hero of identities) {

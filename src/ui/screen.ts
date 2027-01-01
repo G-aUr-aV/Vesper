@@ -88,7 +88,7 @@ const life = (i: number) => `<div class="player p${i}" id="p${i}">
        <div class="rounds"><i></i><i></i></div>
      </div>
      <div class="hp"><div class="late" id="delay${i}"></div><div class="bar" id="hp${i}"></div></div>
-     <div class="strain"><div id="guard${i}"></div></div><div class="charge"><div class="fuel"><div id="fuel${i}"></div></div><span id="special${i}"></span></div>
+     <div class="strain"><div id="guard${i}"></div></div><div class="charge"><div class="fuel"><div id="fuel${i}"></div></div><div class="pips" id="trait${i}" aria-hidden="true"><i></i><i></i><i></i></div><span id="special${i}"></span></div>
    </div>
  </div>
  <div class="combo c${i}" id="combo${i}" hidden><small id="counter${i}"></small><div><strong id="hits${i}"></strong> <b id="hitWord${i}"></b></div><em id="damage${i}"></em></div>`
@@ -206,6 +206,7 @@ export function identity(hero: Identity, rival: Identity, mode: Mode, seat: numb
     el('fighter' + i).textContent = fighter.name
     el('side' + i).textContent = i ? (mode === 'duel' ? 'P2' : 'CPU') : 'P1'
     el('special' + i).textContent = fighter.special
+    el('trait' + i).title = fighter.trait.name
     el('combo' + i).hidden = true
   })
   el('trainer').hidden = mode !== 'lab'
@@ -226,7 +227,10 @@ export const routeKeys = (route: string, which: keyof typeof controlLabels, hero
         `<kbd class="${i < active ? 'done' : ''} ${b === 'X' ? 'x' : ''}">${b === '^' ? jump : b === '>' ? '→' : b === 'G' ? { keyboard: 'Space', second: '6', pad: 'LT', touch: 'Guard' }[which] : labels[b as Button]}</kbd>`,
     )
     .map((key, i) =>
-      i === 0 ? key : `<span class="arrow">${['>', 'G'].includes(route[i - 1]) ? '+' : '›'}</span>` + key,
+      i === 0 || route.slice(i - 1, i + 1) === '>>'
+        ? key
+        : `<span class="arrow">${route[i - 1] === 'G' || (route[i - 1] === '>' && route[i - 2] !== '>') ? '+' : '›'}</span>` +
+          key,
     )
     .join('')
 }
@@ -347,6 +351,8 @@ export function guideScreen(
  <div class="guideRow"><span>${moves[meta.back.A].name}</span><div>Back + <kbd>${labels.A}</kbd></div></div>
  <div class="guideRow"><span>${moves[meta.back.C].name} / ${moves[meta.back.D].name}</span><div>Back + <kbd>${labels.C}</kbd> / <kbd>${labels.D}</kbd></div></div>
  <div class="guideRow"><span>${moves[meta.forward].name}</span><div>Forward + <kbd>${labels.D}</kbd></div></div>
+ <div class="guideRow"><span>${moves[meta.rush].name}</span><div>Dash in › <kbd>${labels.D}</kbd></div></div>
+ <p class="detail"><b>${meta.trait.name}.</b> ${meta.trait.line}</p>
  <p class="detail">Launch with forward + ${labels.B}, then juggle with ${labels.A}. Chain hits to charge your art. ${meta.tip}</p>
  <p class="detail">${device === 'second' ? 'Use the number row. A second player can also use a connected gamepad.' : device === 'touch' ? 'Push the stick up to jump, or diagonally up to leap left or right. Use an attack in the air. Hold down and Guard to block a sweep.' : 'Double tap a direction to dash. Sidestep a straight punch, or duck under a high kick with low guard.'}</p>
  </div></div>
@@ -362,6 +368,10 @@ export function guideScreen(
        `<div class="guideRow"><span>${n}</span><div>${directions[4]} + <kbd>${v}</kbd></div></div>`,
    )
    .join('')}
+ <div class="guideRow"><span>Surge · half a bar</span><div>Dash in as your strike lands</div></div>
+ <div class="guideRow"><span>Break · half a bar</span><div>${directions[4]} + <kbd>${directions[2]}</kbd> while you are being hit</div></div>
+ <p class="detail">Surge cancels the strike you just landed and carries you back in for another string. It works on a blocked strike too. Break blasts your rival away to end a combo, but a rival who guards it gets a free hit.</p>
+ <p class="detail">Catch a rival mid-attack with a heavy strike and they crumple to their knees, open to anything. A heavy blow near the edge throws them into the light fence and leaves them stunned for a follow-up.</p>
  ${device === 'touch' ? `<p class="detail">Slide from Guard and release on ${labels.A} to throw or ${labels.B} to parry.</p>` : ''}
  <p class="detail">Stand guard against highs and mids. Down + Guard blocks lows and ducks highs and throws. When you see “Opening” up close, release Guard and tap ${labels.A} to hit back.</p>
  <p class="detail">Hold Guard and press the second input. Press ${labels.A} within 12 frames to escape a throw. Parry just before impact and hold down for lows.</p>
@@ -383,6 +393,7 @@ export function profileScreen(hero: Identity) {
       <h2 id="panelTitle">${f.name}</h2>
       <p class="story">${history}</p>
       <p class="technique">${technique}</p>
+      <p class="technique trait"><b>${f.trait.name}</b> ${f.trait.line}</p>
       <div class="bioActions">
         <button data-do="preview">${icon('play')}${f.special}</button>
         <button data-do="lab" title="Train ${f.special}">${icon('practice')}Train art</button>

@@ -1,8 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Fight, idle, HP } from '../src/sim/fight.ts'
-import { moves, roster } from '../src/sim/moves.ts'
-
+import { identities, moves, roster } from '../src/sim/moves.ts'
 function match(hero = 'kaia') {
   const g = new Fight({ mode: 'duel', hero, difficulty: 'rival', seed: 25 })
   g.skipIntro()
@@ -118,7 +117,7 @@ test('two air attacks can link once before touchdown and a knockdown admits a wa
   )
   const f = match()
   f.step(key('B', false, 1))
-  wait(f, 50)
+  wait(f, 54)
   assert.equal(f.players[1].action, 'down')
   f.step(idle(), { ...guard, dash: true })
   wait(f, 5)
@@ -197,25 +196,31 @@ test('a buffered dash never redirects a step or roll already in flight', () => {
       assert.equal(extra.players[0][k], plain.players[0][k], k)
   }
 })
-test('Watch demo earns both ultimates, punishes a parry and wins on a finishing blow', async () => {
-  const { tape } = await import('../src/sim/exhibition.ts')
-  const g = new Fight({ hero: 'kaia', mode: 'duel', difficulty: 'rival', entrance: true, rounds: 1 })
-  wait(g, 176)
-  const events = []
-  for (const controls of tape(true)) {
-    g.step(...controls)
-    events.push(...g.cues.splice(0))
-    if (g.phase === 'finish') break
+test('Watch demo is a close, full fight with both ultimates and a signature finish', async () => {
+  const { billing, tape } = await import('../src/sim/exhibition.ts')
+  for (const favorite of identities) {
+    const hero = billing(favorite)
+    const g = new Fight({ hero, mode: 'duel', difficulty: 'rival', entrance: true, rounds: 1 })
+    wait(g, 176)
+    const events = []
+    for (const controls of tape(true, favorite)) {
+      g.step(...controls)
+      events.push(...g.cues.splice(0))
+      if (g.phase === 'finish') break
+    }
+    const count = (event) => events.filter((c) => c.event === event).length
+    const winner = g.players[g.result]
+    assert.equal(winner.id, favorite)
+    assert.deepEqual(
+      new Set(events.filter((c) => c.event === 'ultimate').map((c) => c.side)),
+      new Set([0, 1]),
+    )
+    // Show the whole toolbox: an escape, a surge or crumple, and real defence.
+    assert.ok(count('burst') >= 1, favorite)
+    assert.ok(count('surge') + count('crumple') >= 1, favorite)
+    assert.ok(count('parry') >= 1 && count('roll') + count('evade') >= 1, favorite)
+    assert.ok(moves[g.log.at(-1).move].power > 100, favorite)
+    assert.ok(winner.health > 0 && winner.health < 200, favorite)
+    assert.ok(g.beat < 176 + 1500, favorite)
   }
-  assert.deepEqual(
-    events.filter((c) => c.event === 'ultimate').map((c) => c.side),
-    [1, 0],
-  )
-  assert.equal(events.filter((c) => c.event === 'parry').length, 2)
-  assert.ok(events.find((c) => c.event === 'roll'))
-  assert.ok(g.log.some((h) => h.move === 'clinch' && h.damage > 0))
-  assert.equal(g.log.at(-1).move, 'smash')
-  assert.equal(g.result, 0)
-  assert.equal(g.players[0].health, 102)
-  assert.equal(g.players[1].health, 0)
 })

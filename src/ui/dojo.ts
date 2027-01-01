@@ -32,6 +32,8 @@ export function dojo(g: Fight, lab: Practice, which: number, device: Device, don
   <section>
   <div class="labTitle"><b>${name}</b><span>${routeKeys(route, device, hero)}</span></div>
   ${route === 'X' ? `<p class="detail">${f.tip} Tap <b>${codes(device, hero).X}</b> when the cue turns gold. A miss resets both fighters for another try.</p>` : ''}
+  ${route === '>>D' ? `<p class="detail">Dash in, then tap <b>${codes(device, hero).D}</b> before the step ends. Stronger than your other openers, but easy to punish if it is blocked.</p>` : ''}
+  ${route.startsWith('D>>') ? '<p class="detail">Land the first strike and dash in at once. Surge spends half a bar to cancel the recovery, and the string starts over.</p>' : ''}
   <div class="menuList">${item('watch', 'Watch at ½ speed', icon('play'))}
   ${item('retry-drill', route === 'X' ? 'Try this art' : 'Try this combo', icon('practice'))}
   ${item('trace', 'Live input history', '<b>' + (lab.show ? 'On' : 'Off') + '</b>')}</div>

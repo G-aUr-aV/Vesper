@@ -34,6 +34,10 @@ export const hands = [
   'sunder',
   'maul',
   'talon',
+  'ember',
+  'dempsey',
+  'spiral',
+  'ram',
 ] as const
 export const legs = [
   'low',
@@ -63,6 +67,8 @@ export const legs = [
   'sickle',
   'stomp',
   'pounce',
+  'glide',
+  'compass',
 ] as const
 export type Strike = (typeof hands)[number] | (typeof legs)[number]
 export type State =
@@ -79,6 +85,8 @@ export type State =
   | 'tumble'
   | 'guard'
   | 'hurt'
+  | 'crumple'
+  | 'burst'
   | 'block'
   | 'fall'
   | 'win'
@@ -118,66 +126,154 @@ function attack(
 // Distances in metres, time in 60 Hz combat ticks.
 export const moves: Record<Strike, Move> = {
   clinch: attack('Throw', 10, 3, 36, 1.025, 131, 0.113, 'high', 0.23, 24),
-  jab: attack('Jab', 7, 3, 19, 1.02, 44, 0.13, 'high', 0.24, 15),
-  cross: attack('Cross', 10, 4, 26, 1.085, 72, 0.23, 'high', 0.25),
+  jab: attack('Jab', 7, 3, 18, 1.02, 44, 0.13, 'high', 0.24, 15),
+  cross: attack('Cross', 10, 4, 25, 1.085, 89, 0.23, 'high', 0.25),
   hook: attack('Check hook', 11, 4, 27, 0.96, 89, 0.1, 'high', 0.48, 20),
-  upper: attack('Rising fist', 13, 4, 34, 1.071, 95, 0.265, 'mid', 0.25, 25),
-  body: attack('Liver shot', 9, 4, 24, 0.992, 72, 0.23),
-  smash: attack('Redline', 18, 5, 44, 1.13, 194, 0.67, 'mid', 0.31, 31, true),
-  low: attack('Low kick', 11, 4, 27, 1.22, 66, 0.12, 'low', 0.45),
-  push: attack('Teep', 12, 4, 32, 1.287, 88, 0.2, 'mid', 0.28, 21),
-  round: attack('Roundhouse', 14, 4, 35, 1.29, 123, 0.3, 'high', 0.4, 22),
-  axe: attack('Axe kick', 16, 4, 37, 1.2, 133, 0.23, 'mid', 0.32, 22),
-  wheel: attack('Moonfall', 21, 5, 49, 1.41, 201, 0.56, 'high', 0.57, 31, true),
-  side: attack('Side kick', 12, 4, 33, 1.297, 99, 0.22, 'mid', 0.24, 22),
+  upper: attack('Rising fist', 13, 4, 34, 1.071, 126, 0.265, 'mid', 0.25, 25),
+  body: attack('Liver shot', 9, 4, 24, 0.992, 84, 0.23),
+  smash: attack('Redline', 18, 5, 44, 1.13, 201, 0.67, 'mid', 0.31, 31, true),
+  low: attack('Low kick', 11, 4, 27, 1.22, 71, 0.12, 'low', 0.45),
+  push: attack('Teep', 12, 4, 32, 1.287, 70, 0.2, 'mid', 0.28, 21),
+  round: attack('Roundhouse', 14, 4, 35, 1.29, 130, 0.3, 'high', 0.4, 22),
+  axe: attack('Axe kick', 15, 4, 35, 1.2, 91, 0.23, 'mid', 0.32, 22),
+  wheel: attack('Moonfall', 21, 5, 49, 1.41, 254, 0.56, 'high', 0.57, 31, true),
+  side: attack('Side kick', 12, 4, 31, 1.297, 102, 0.22, 'mid', 0.24, 22),
   sweep: attack('Reap', 15, 5, 39, 1.29, 111, 0.24, 'low', 0.53, 23),
-  knee: attack('Knee', 11, 5, 30, 0.953, 106, 0.32, 'mid', 0.29, 24),
-  lift: attack('Sky arc', 14, 4, 35, 1.22, 91, 0.214, 'mid', 0.31, 23),
+  knee: attack('Knee', 11, 5, 30, 0.953, 131, 0.32, 'mid', 0.29, 24),
+  lift: attack('Sky arc', 14, 4, 35, 1.22, 71, 0.214, 'mid', 0.31, 23),
   hammer: attack('Hammer fist', 7, 7, 23, 1.113, 78, 0.0, 'mid', 0.33, 20),
-  meteor: attack('Tiger knee', 8, 9, 25, 1.057, 119, 0.0, 'mid', 0.38, 23),
-  scissor: attack('Starfall', 10, 8, 26, 1.34, 117, 0.0, 'mid', 0.49, 23),
+  meteor: attack('Tiger knee', 8, 9, 25, 1.057, 130, 0.0, 'mid', 0.38, 23),
+  scissor: attack('Starfall', 10, 8, 26, 1.34, 150, 0.0, 'mid', 0.49, 23),
   // Rumi · tight inside punching. Even C and D stay on the gloves.
-  flick: attack('Flicker', 6, 3, 18, 1.008, 39, 0.14, 'high', 0.22, 14),
-  straight: attack('Piston', 9, 3, 23, 1.06, 63, 0.25, 'high', 0.25, 17),
-  shovel: attack('Rib dig', 10, 4, 26, 0.974, 62, 0.225, 'low', 0.33, 17),
-  overhand: attack('Overhand', 13, 4, 33, 1.092, 109, 0.44, 'mid', 0.28, 24),
-  gazelle: attack('Gazelle hook', 12, 4, 29, 1.053, 89, 0.354, 'high', 0.49, 19),
-  corkscrew: attack('Corkscrew', 12, 4, 33, 1.052, 91, 0.3, 'mid', 0.28, 24),
-  dive: attack('Comet fist', 8, 9, 25, 1.112, 112, 0, 'mid', 0.39, 24),
+  flick: attack('Flicker', 7, 3, 20, 1.008, 41, 0.14, 'high', 0.22, 14),
+  straight: attack('Piston', 10, 3, 25, 1.06, 61, 0.25, 'high', 0.25, 17),
+  shovel: attack('Rib dig', 11, 4, 26, 0.974, 61, 0.225, 'low', 0.33, 17),
+  overhand: attack('Overhand', 13, 4, 35, 1.13, 130, 0.44, 'mid', 0.28, 24),
+  gazelle: attack('Gazelle hook', 12, 4, 29, 1.053, 81, 0.354, 'high', 0.49, 19),
+  corkscrew: attack('Corkscrew', 12, 4, 33, 1.052, 82, 0.3, 'mid', 0.28, 24),
+  dive: attack('Comet fist', 8, 9, 25, 1.112, 122, 0, 'mid', 0.39, 24),
   // Zuri · ginga, rising spins, and inverted kicks.
-  galopante: attack('Galopante', 8, 4, 21, 1.048, 48, 0.32, 'high', 0.33, 16),
-  rasteira: attack('Rasteira', 12, 4, 31, 1.274, 69, 0.223, 'low', 0.51, 18),
-  armada: attack('Armada', 17, 4, 37, 1.308, 116, 0.308, 'high', 0.54, 22),
-  parafuso: attack('Parafuso', 15, 4, 36, 1.225, 96, 0.274, 'mid', 0.35, 23),
-  sunwheel: attack('Sunwheel', 21, 6, 49, 1.395, 191, 0.57, 'mid', 0.52, 31, true),
-  au: attack('Air compass', 10, 9, 27, 1.323, 119, 0, 'mid', 0.49, 23),
-  crescent: attack('Queixada', 12, 4, 31, 1.256, 89, 0.321, 'high', 0.45, 21),
+  galopante: attack('Galopante', 7, 4, 20, 1.048, 61, 0.32, 'high', 0.33, 16),
+  rasteira: attack('Rasteira', 11, 4, 31, 1.23, 73, 0.223, 'low', 0.51, 18),
+  armada: attack('Armada', 17, 4, 39, 1.2, 73, 0.308, 'high', 0.54, 22),
+  parafuso: attack('Parafuso', 15, 4, 36, 1.225, 102, 0.274, 'mid', 0.35, 23),
+  sunwheel: attack('Sunwheel', 21, 6, 49, 1.395, 158, 0.57, 'mid', 0.52, 31, true),
+  au: attack('Air compass', 10, 9, 27, 1.28, 85, 0, 'mid', 0.49, 23),
+  crescent: attack('Queixada', 11, 4, 31, 1.256, 98, 0.321, 'high', 0.45, 21),
   // Veyra · open-palm traps and circular steps.
-  chop: attack('Silk cut', 7, 3, 20, 1.064, 43, 0.126, 'high', 0.32, 15),
-  palm: attack('Orchid palm', 10, 4, 26, 1.131, 71, 0.23, 'mid', 0.29, 18),
-  silk: attack('Thread needle', 12, 4, 31, 1.098, 86, 0.283, 'high', 0.24, 19),
-  fan: attack('Fan rise', 13, 4, 34, 1.131, 93, 0.242, 'mid', 0.36, 24),
-  mirror: attack('Glass reversal', 19, 4, 46, 1.161, 173, 0.52, 'mid', 0.33, 31, true),
-  thorn: attack('Falling thorn', 9, 8, 25, 1.157, 113, 0, 'mid', 0.4, 24),
-  lotus: attack('Lotus rake', 11, 5, 30, 1.199, 66, 0.196, 'low', 0.47, 17),
-  willow: attack('Willow heel', 14, 5, 35, 1.267, 108, 0.308, 'mid', 0.44, 23),
-  reel: attack('Silk reel', 16, 4, 38, 1.243, 109, 0.24, 'low', 0.52, 22),
-  iris: attack('Iris split', 13, 4, 32, 1.29, 99, 0.279, 'high', 0.4, 22),
+  chop: attack('Silk cut', 7, 3, 20, 1.064, 49, 0.126, 'high', 0.32, 15),
+  palm: attack('Orchid palm', 10, 4, 26, 1.131, 77, 0.23, 'mid', 0.29, 18),
+  silk: attack('Thread needle', 12, 4, 31, 1.098, 90, 0.283, 'high', 0.24, 19),
+  fan: attack('Fan rise', 13, 4, 34, 1.131, 100, 0.242, 'mid', 0.36, 24),
+  mirror: attack('Glass reversal', 19, 4, 46, 1.161, 166, 0.52, 'mid', 0.33, 31, true),
+  thorn: attack('Falling thorn', 9, 8, 25, 1.157, 109, 0, 'mid', 0.4, 24),
+  lotus: attack('Lotus rake', 11, 5, 30, 1.199, 75, 0.196, 'low', 0.47, 17),
+  willow: attack('Willow heel', 14, 5, 35, 1.267, 97, 0.308, 'mid', 0.44, 23),
+  reel: attack('Silk reel', 16, 4, 38, 1.243, 120, 0.24, 'low', 0.52, 22),
+  iris: attack('Iris split', 13, 4, 32, 1.29, 112, 0.279, 'high', 0.4, 22),
   // Tara · a crouched animal guard that uncoils into elbows and heel strikes.
-  knuckle: attack('Tiger paw', 8, 3, 22, 1.022, 52, 0.21, 'high', 0.29, 16),
-  elbow: attack('Horn elbow', 11, 4, 29, 0.965, 86, 0.35, 'mid', 0.41, 19),
-  sunder: attack('Citadel', 22, 5, 52, 1.097, 188, 0.734, 'mid', 0.26, 33, true),
-  maul: attack('Bear maul', 14, 4, 37, 1.11, 112, 0.43, 'mid', 0.32, 24),
-  talon: attack('Talon rake', 11, 4, 28, 1.107, 84, 0.239, 'high', 0.45, 19),
-  anklet: attack('Ankle cut', 12, 5, 31, 1.217, 73, 0.175, 'low', 0.38, 18),
-  tusk: attack('White tusk', 14, 4, 35, 1.207, 99, 0.23, 'mid', 0.36, 24),
-  sickle: attack('Sickle heel', 16, 5, 39, 1.35, 126, 0.33, 'high', 0.47, 24),
-  stomp: attack('Earth step', 14, 5, 36, 1.16, 98, 0.25, 'low', 0.3, 23),
-  pounce: attack('Panther fall', 9, 9, 26, 1.251, 126, 0, 'mid', 0.36, 24),
-  heartbeat: attack('Heartbreaker', 16, 4, 43, 1.095, 179, 0.68, 'mid', 0.31, 30, true),
-  cabecada: attack('Cabeçada', 11, 4, 28, 1.003, 78, 0.352, 'mid', 0.29, 19),
-  ponteira: attack('Ponteira', 12, 4, 32, 1.302, 91, 0.218, 'mid', 0.23, 21),
+  knuckle: attack('Tiger paw', 8, 3, 22, 1.022, 57, 0.21, 'high', 0.29, 16),
+  elbow: attack('Horn elbow', 11, 4, 31, 0.965, 99, 0.35, 'mid', 0.41, 19),
+  sunder: attack('Citadel', 22, 5, 52, 1.097, 142, 0.734, 'mid', 0.26, 33, true),
+  maul: attack('Bear maul', 14, 4, 37, 1.11, 134, 0.43, 'mid', 0.32, 24),
+  talon: attack('Talon rake', 11, 4, 28, 1.107, 95, 0.239, 'high', 0.45, 19),
+  anklet: attack('Ankle cut', 12, 5, 31, 1.217, 68, 0.175, 'low', 0.38, 18),
+  tusk: attack('White tusk', 14, 4, 35, 1.207, 95, 0.23, 'mid', 0.36, 24),
+  sickle: attack('Sickle heel', 16, 5, 41, 1.31, 80, 0.33, 'high', 0.47, 24),
+  stomp: attack('Earth step', 14, 5, 36, 1.16, 106, 0.25, 'low', 0.3, 23),
+  pounce: attack('Panther fall', 9, 9, 26, 1.251, 103, 0, 'mid', 0.36, 24),
+  heartbeat: attack('Heartbreaker', 16, 4, 43, 1.095, 217, 0.68, 'mid', 0.31, 30, true),
+  cabecada: attack('Cabeçada', 10, 4, 27, 1.003, 84, 0.352, 'mid', 0.29, 19),
+  ponteira: attack('Ponteira', 12, 4, 32, 1.302, 122, 0.218, 'mid', 0.23, 21),
+  // Rush strikes · each school's answer to open space. Dash forward, then D.
+  ember: attack('Flashpoint', 14, 4, 35, 1.19, 140, 0.62, 'mid', 0.27, 24),
+  glide: attack('Icebreaker', 13, 6, 36, 1.32, 80, 0.7, 'low', 0.3, 21),
+  dempsey: attack('Dempsey roll', 11, 6, 31, 1.14, 95, 0.5, 'mid', 0.42, 24),
+  compass: attack('Meia lua', 15, 6, 37, 1.32, 113, 0.42, 'high', 0.58, 24),
+  spiral: attack('Ink spiral', 13, 4, 33, 1.17, 102, 0.5, 'mid', 0.47, 23),
+  ram: attack('Gate ram', 15, 6, 39, 1.02, 132, 0.82, 'mid', 0.24, 26),
 }
+// Where a clean strike lands decides how the body takes it. The renderer
+// reads this, and combat never does, so a look can change without a rule.
+export type Reaction = 'head' | 'body' | 'legs' | 'chin' | 'spin'
+const gut = new Set<Strike>([
+  'body',
+  'knee',
+  'push',
+  'side',
+  'elbow',
+  'palm',
+  'maul',
+  'ponteira',
+  'cabecada',
+  'willow',
+  'meteor',
+  'dempsey',
+  'spiral',
+  'ram',
+  'smash',
+  'sunder',
+])
+const turning = new Set<Strike>([
+  'hook',
+  'round',
+  'gazelle',
+  'armada',
+  'crescent',
+  'sickle',
+  'wheel',
+  'sunwheel',
+  'iris',
+  'overhand',
+  'compass',
+  'au',
+  'scissor',
+])
+export function reaction(move: Strike): Reaction {
+  if (moves[move].level === 'low') return 'legs'
+  if (launches(move) || move === 'heartbeat') return 'chin'
+  return gut.has(move) ? 'body' : turning.has(move) ? 'spin' : 'head'
+}
+// Blows that travel from the lead side across the body. Everything else comes
+// over from the rear. Mirrored stances make this the same for both seats.
+const leading = new Set<Strike>([
+  'hook',
+  'gazelle',
+  'talon',
+  'galopante',
+  'dempsey',
+  'chop',
+  'silk',
+  'side',
+  'axe',
+  'low',
+  'lotus',
+  'willow',
+  'anklet',
+  'crescent',
+  'iris',
+])
+export const fromLead = (s: Strike) => leading.has(s)
+// One committed strike per school folds a rival who was mid-swing. The
+// reward for reading a windup is a full combo, not only a bigger number.
+const crushers = new Set<Strike>([
+  'hook',
+  'ember',
+  'axe',
+  'overhand',
+  'body',
+  'armada',
+  'silk',
+  'spiral',
+  'maul',
+  'ram',
+])
+export const crushes = (s: State) => crushers.has(s as Strike)
+// Tara walks through one blow while these wind up. See Fight.absorbs.
+export const armored = (s: State) =>
+  s === 'elbow' || s === 'maul' || s === 'tusk' || s === 'ram' || s === 'sunder'
+// Heavy contact carries a body into the ring's light fence.
+export const heavy = (s: Strike) => moves[s].special || moves[s].power >= 96 || s === 'sickle'
 export const launches = (s: State) =>
   s === 'upper' || s === 'lift' || s === 'corkscrew' || s === 'parafuso' || s === 'fan' || s === 'tusk'
 export const inFlight = (s: State) =>
@@ -202,6 +298,10 @@ export const roster = {
     back: { A: 'hook', C: 'sweep', D: 'push' },
     tactic: 'hunter',
     tip: 'Redline drives through open space. Punish a missed kick from outside jab range.',
+    rush: 'ember',
+    trait: { name: 'Redshift', line: 'Every clean hit stokes an ember. Each one adds power and pace.' },
+    build: { forward: 2.72, back: 2.17, side: 2.29, dash: 1.04, retreat: 1, slip: 1, jump: 0.087 },
+    grab: 131,
     moves: { A: 'jab', B: 'cross', C: 'low', D: 'round', X: 'smash' },
     chain: {
       AA: 'body',
@@ -246,6 +346,10 @@ export const roster = {
     back: { A: 'hook', C: 'sweep', D: 'push' },
     tactic: 'sentinel',
     tip: 'Moonfall catches sidesteps at long range. Watch for opponents who duck the high spin.',
+    rush: 'glide',
+    trait: { name: 'Afterglow', line: 'Kicks that land on the very tip of their reach hit much harder.' },
+    build: { forward: 2.54, back: 2.38, side: 2.2, dash: 1, retreat: 1.1, slip: 1, jump: 0.091 },
+    grab: 124,
     moves: { A: 'jab', B: 'cross', C: 'low', D: 'side', X: 'wheel' },
     chain: {
       AA: 'hook',
@@ -292,6 +396,13 @@ export const roster = {
     back: { A: 'hook', C: 'shovel', D: 'body' },
     tactic: 'hunter',
     tip: 'Heartbreaker slips under highs and grabs as you wind up. Use it to get inside a jab.',
+    rush: 'dempsey',
+    trait: {
+      name: 'Sugar step',
+      line: 'A step slips high attacks. The punch that follows it hits harder.',
+    },
+    build: { forward: 2.96, back: 2.05, side: 2.34, dash: 1.1, retreat: 1, slip: 1.02, jump: 0.087 },
+    grab: 121,
     moves: { A: 'flick', B: 'straight', C: 'shovel', D: 'overhand', X: 'heartbeat' },
     chain: {
       AA: 'straight',
@@ -337,6 +448,10 @@ export const roster = {
     back: { A: 'galopante', C: 'sweep', D: 'crescent' },
     tactic: 'trickster',
     tip: 'Sunwheel vaults over lows and arcs across sidesteps. Time it against a sweep.',
+    rush: 'compass',
+    trait: { name: 'Ginga', line: 'Make a rival miss and the next strike lands as a counter-hit.' },
+    build: { forward: 2.76, back: 2.22, side: 2.58, dash: 1.04, retreat: 1.02, slip: 1.07, jump: 0.09 },
+    grab: 126,
     moves: { A: 'galopante', B: 'cabecada', C: 'rasteira', D: 'armada', X: 'sunwheel' },
     chain: {
       AB: 'cabecada',
@@ -381,6 +496,13 @@ export const roster = {
     back: { A: 'silk', C: 'reel', D: 'willow' },
     tactic: 'sentinel',
     tip: 'Glass reversal catches a high or mid strike during startup. Lows, throws and signatures beat it.',
+    rush: 'spiral',
+    trait: {
+      name: 'Petals',
+      line: 'Perfect guards and parries store petals. The next clean hit spends them all.',
+    },
+    build: { forward: 2.5, back: 2.17, side: 2.52, dash: 1, retreat: 1, slip: 1.06, jump: 0.086 },
+    grab: 118,
     moves: { A: 'chop', B: 'palm', C: 'lotus', D: 'willow', X: 'mirror' },
     chain: {
       AA: 'silk',
@@ -425,6 +547,13 @@ export const roster = {
     back: { A: 'talon', C: 'stomp', D: 'push' },
     tactic: 'hunter',
     tip: 'Citadel breaks a held guard in one hit. Commit when your rival is too late to step aside or parry.',
+    rush: 'ram',
+    trait: {
+      name: 'Bastion',
+      line: 'Heavy strikes walk through one blow. Lows, throws and signatures go straight through.',
+    },
+    build: { forward: 2.44, back: 1.98, side: 2.1, dash: 1, retreat: 0.94, slip: 0.96, jump: 0.085 },
+    grab: 130,
     moves: { A: 'knuckle', B: 'elbow', C: 'anklet', D: 'sickle', X: 'sunder' },
     chain: {
       AA: 'talon',
@@ -525,4 +654,8 @@ export const finales: Record<Identity, readonly [Strike, number][]> = {
 export function nextStrike(id: Identity, string: string, input: Button): Strike {
   return (roster[id].chain as Partial<Record<string, Strike>>)[string + input] ?? roster[id].moves[input]
 }
+// True when no named string carries on from here, so this strike may send a
+// body across the ring instead of holding it in place for the next link.
+export const closes = (id: Identity, string: string) =>
+  !Object.keys(roster[id].chain).some((s) => s.length > string.length && s.startsWith(string))
 export const isAttack = (a: State): a is Strike => Object.hasOwn(moves, a)

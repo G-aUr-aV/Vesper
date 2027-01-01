@@ -30,7 +30,7 @@ for (const id of identities) {
             const contact =
               action === 'cabecada'
                 ? point(b.Head, 0, 0.12, 0.08).z
-                : action === 'elbow' || action === 'sunder'
+                : ['elbow', 'sunder', 'ram'].includes(action)
                   ? point(b.RLowerArm).z
                   : reach(b)
             assert.ok(contact > m.range - 0.26, action + ' disconnected from strike range')
