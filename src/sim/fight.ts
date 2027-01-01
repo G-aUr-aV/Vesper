@@ -46,7 +46,7 @@ const GUARD_DANGER = 72
 // Half a focus bar buys one answer: press an advantage or escape a beating.
 export const HALF = 50
 export const TIP = 0.8
-const PETAL = 27
+const PETAL = 34
 // Once the sky is out, a clean hit by the evening star comes back after this
 // many ticks with a share of its weight. An echo alone never wins a round.
 // The dark also hands her part of her gauge. Both follow the chosen level.
@@ -622,7 +622,14 @@ export class Fight {
   private carry() {
     if (this.reach.length) for (const land of this.reach.splice(0)) land()
   }
-  startAttack(p: Combatant, q: Combatant, button: Button, route: Strike | undefined, opener?: Strike) {
+  startAttack(
+    p: Combatant,
+    q: Combatant,
+    button: Button,
+    route: Strike | undefined,
+    opener?: Strike,
+    armed = false,
+  ) {
     const key = route ?? opener ?? roster[p.id].moves[button]
     if (button === 'X' && p.power < 100) return
     const chain = (route ? p.chain : '') + button
@@ -651,10 +658,12 @@ export class Fight {
     }
     p.enter(key)
     this.charge(p, key)
-    p.armed = false
+    p.armed = armed
     p.directionMove = !!opener && !route && !inFlight(key)
     p.wake = 0
-    if (moves[key].special) p.power = 0
+    // A signature needs the whole bar and gives half of it back. Only the
+    // ultimate takes everything.
+    if (moves[key].special) p.power = armed ? 0 : HALF
     p.yaw = aim(p, q.prev)
     p.chain = chain
     p.sprint = 0
@@ -691,8 +700,8 @@ export class Fight {
     } else if (p.id === 'rumi') {
       if (p.flow && age > 20) p.flow = 0
     } else if (p.id === 'zuri') {
-      if (p.flow && age > 52) p.flow = 0
-    } else if (p.id === 'tara' && !p.flow && age > 260) {
+      if (p.flow && age > 90) p.flow = 0
+    } else if (p.id === 'tara' && !p.flow && age > 290) {
       p.flow = 1
       this.cue('trait', p.side)
     } else if (p.id === 'vesper') this.afterlight(p, q)
@@ -940,8 +949,8 @@ export class Fight {
         pending.button,
         p.canChain ? route : undefined,
         rush ? roster[p.id].rush : !follow ? pending.opener : undefined,
+        pending.guard && pending.button === 'X' && !follow,
       )
-      p.armed = pending.guard && pending.button === 'X' && p.power === 0 && !follow
     } else if (p.ready || (canExit && input.block)) {
       if (input.block) {
         if (p.action !== 'guard') p.enter('guard')
@@ -1252,9 +1261,10 @@ export class Fight {
     const tip = hit.tip && !q.airborne
     const petals = !blocked && p.id === 'veyra' && !q.airborne ? form.flow : 0
     const edge =
-      (p.id === 'kaia' ? 1 + 0.045 * form.flow : 1) *
+      (p.id === 'kaia' ? 1 + 0.09 * form.flow : 1) *
       (tip ? 1.14 : 1) *
-      (form.spark && p.id === 'rumi' ? 1.1 : 1) *
+      (form.spark && p.id === 'rumi' ? 1.13 : 1) *
+      (form.spark && p.id === 'zuri' ? 1.25 : 1) *
       (punish && count === 1 && !counter ? 1.1 : 1)
     const raw =
       Math.round(

@@ -57,9 +57,9 @@ export const steps: Step[] = [
   },
   {
     id: 'art',
-    title: 'Your signature',
+    title: 'Your ultimate',
     goal: 1,
-    text: (h) => `Your bar is full. Get close and press [X] for ${roster[h].special}.`,
+    text: (h) => `Your bar is full. Get close, hold [G] and press [X] for ${roster[h].ultimate}.`,
   },
 ]
 // What the coach says when a step goes wrong. Short, and only about the slip.
@@ -76,7 +76,8 @@ const slips = {
   follow: 'Good. Now keep hitting with [A].',
   open: 'Let go of [G] and take the first hit.',
   press: 'Press [G] and [!] while you are being hit.',
-  string: 'Tap them in order, without a pause.',
+  string: 'Tap them in order, as each one lands.',
+  guard: 'That was your signature. Hold [G] as you press [X] for the big one.',
 }
 const near = 0.97
 export class Course {
@@ -136,7 +137,7 @@ export class Course {
       case 'break':
         return p.beaten ? ['G', '!'] : []
       case 'art':
-        return g.distance > 1.15 ? ['>'] : ['X']
+        return g.distance > 1.15 ? ['>'] : ['G', 'X']
     }
   }
   private linking(g: Fight) {
@@ -153,6 +154,11 @@ export class Course {
     const [p, q] = g.players
     const swinging = q.action in moves && q.tick < moves[q.action as keyof typeof moves].start
     switch (this.step.id) {
+      case 'string':
+        // The next key is lit for as long as it takes to find it.
+        return p.canChain && !p.blocked && !p.buffer.length && this.typed < string(this.hero).length
+          ? 0.22
+          : 1
       case 'guard':
         return swinging && !p.guarding && this.count < 2 ? 0.35 : 1
       case 'low':
@@ -226,7 +232,8 @@ export class Course {
     }
     if (this.praise) {
       g.step(input, this.partner(g))
-      if (--this.praise === 0) this.advance(g)
+      // Nobody is congratulated in the middle of her own ultimate.
+      if (!g.sequence && --this.praise === 0) this.advance(g)
       this.slow = 1
       return
     }
@@ -238,7 +245,7 @@ export class Course {
     this.watch(g)
     this.slow = this.tempo(g)
     if (this.count >= this.step.goal) {
-      this.praise = this.step.id === 'art' ? 120 : 62
+      this.praise = this.step.id === 'art' ? 96 : 62
       this.slip = ''
       this.slow = 1
     }
@@ -319,8 +326,9 @@ export class Course {
       return
     }
     if (id === 'art' && !c.side && key && moves[key].special) {
-      if (c.event === 'hit') this.count++
+      if (c.event === 'ultimate') this.count++
       else if (c.event === 'strike' && g.distance > 1.9) this.trip('far')
+      else if (c.event === 'hit' && !g.sequence && !p.armed) this.trip('guard')
     }
   }
   // Slips that only show once the moment has gone by.
@@ -381,8 +389,8 @@ const advice: Record<Skill, (rival: Identity) => string> = {
   throw: (r) => `${name(r)} keeps blocking. Step in, hold [G] and tap [A] to throw her.`,
   surge: () => 'You have half a bar. Tap [!] as a heavy blow lands, and keep going.',
   break: () => 'Caught in a combo? Hold [G] and tap [!]. Half a bar sets you free.',
-  art: () => 'Your bar is full. Press [X] up close.',
-  ultimate: () => 'Full bar again. Hold [G] and press [X] for your ultimate.',
+  ultimate: () => 'Your bar is full. Get close, hold [G] and press [X] for your ultimate.',
+  art: () => 'Full bar again. End a combo with [X] for your signature. It keeps half the bar.',
 }
 export const skills = Object.keys(advice) as Skill[]
 type Tally = Record<Skill, number>
@@ -443,7 +451,8 @@ export class Coach {
         else if (c.event === 'surge') this.did('surge')
         else if (c.event === 'burst') this.did('break')
         else if (c.event === 'ultimate') this.did('ultimate')
-        else if (c.event === 'strike' && c.move && moves[c.move].special && !g.sequence) this.did('art')
+        else if (c.event === 'strike' && c.move && moves[c.move].special && !g.sequence && !p.armed)
+          this.did('art')
         else if (c.event === 'wrongGuard' && c.move && moves[c.move].level === 'low') this.need.low++
         else if (c.event === 'clash') this.need.throw++
         else if (c.event === 'opening') {
@@ -472,7 +481,7 @@ export class Coach {
     if (g.phase !== 'fight' || g.sequence) return
     this.full = p.power >= 100 ? this.full + 1 : 0
     if (this.full > 300) {
-      this.need[this.known.art >= learned ? 'ultimate' : 'art'] = 1
+      this.need[this.known.ultimate >= learned ? 'art' : 'ultimate'] = 1
       this.full = 0
     }
     if (this.current && g.beat >= this.until) {

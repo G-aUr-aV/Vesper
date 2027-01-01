@@ -164,13 +164,17 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
           .mul(smoothstep(0.1, 0.25, lamp))
           .mul(step(0.1, kind))
           .mul(step(kind, 0.42))
-        const cell = at.mul(vec2(wide, 1)).mul(74).floor()
+        const blind = at.mul(vec2(wide, 1)).mul(74).toVar()
+        const cell = blind.floor()
+        // Nothing to either side of a window may show where its cell ends.
+        const edge = blind.fract().mul(blind.fract().oneMinus()).mul(4).toVar()
         const luck = fract(sin(cell.dot(vec2(12.9898, 78.233))).mul(43758.5453)).toVar()
         out.assign(
           smoothstep(0.1, -0.1, sin(clock.mul(luck.mul(0.5).add(0.22)).add(luck.mul(97))))
             .mul(step(0.72, luck))
             .mul(step(0.42, kind))
             .mul(step(kind, 0.62))
+            .mul(smoothstep(0, 0.7, edge.x.mul(edge.y)))
             .mul(near.oneMinus()),
         )
         shine.mulAssign(flame.add(1).mul(mix(float(1), buzz, smoothstep(0.5, 1, lamp))))
@@ -207,12 +211,22 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
       paint.assign(mix(paint, other, phase.mul(2).sub(1).abs().mul(near.oneMinus())))
     })
     // A window that is out takes the colour of the wall around it, and only what
-    // burns brighter than its wall flares up as the ring goes by.
+    // burns brighter than its wall flares up as the ring goes by. It rises with
+    // how bright the lamp is, or the edge of every glow turns into a cut-out, and
+    // with the house lights down it hardly rises at all.
     If(out.add(flare).greaterThan(0.01), () => {
       const wall = view.sample(at).level(float(3.6)).rgb.toVar()
-      const lit = smoothstep(0.02, 0.1, paint.sub(wall).dot(vec3(0.3, 0.55, 0.15))).toVar()
-      paint.assign(mix(paint, wall.mul(0.9), lit.mul(out).mul(0.9)))
-      paint.mulAssign(lit.mul(flare).mul(1.5).add(1))
+      const lit = smoothstep(0.06, 0.5, paint.sub(wall).dot(vec3(0.3, 0.55, 0.15))).toVar()
+      paint.assign(
+        mix(
+          paint,
+          wall,
+          smoothstep(0.02, 0.16, paint.sub(wall).dot(vec3(0.3, 0.55, 0.15)))
+            .mul(out)
+            .mul(0.85),
+        ),
+      )
+      paint.mulAssign(lit.mul(flare).mul(light.dim.mul(0.75)).add(1))
     })
     // The sun and the lamps are as bright as paint can be. Let them be more.
     const hot = smoothstep(0.66, 0.97, paint.dot(vec3(0.34, 0.5, 0.16))).mul(light.heat)

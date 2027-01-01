@@ -6,7 +6,7 @@ import type { Actor } from './model.ts'
 import { isAttack, moves, legs, inFlight, SLAM, star } from '../sim/moves.ts'
 import { add, move, ramp, bell, clamp } from './targets.ts'
 import { readyPose, poseStrike, flair, airStyle, spins, guardStyle, glide, sweep } from './disciplines.ts'
-import type { Combatant } from '../sim/fight.ts'
+import type { Combatant, Fight } from '../sim/fight.ts'
 import type { State, Strike, Identity, Reaction } from '../sim/moves.ts'
 import { agree, converse } from './acting.ts'
 import type { Gesture } from '../story.ts'
@@ -53,6 +53,15 @@ export function drawn(p: Combatant, freeze: number, alpha: number) {
     return p.tick === moves[p.action].start ? 1 : alpha
   }
   return struckStates.includes(p.action) && p.tick === 0 ? 1 : alpha
+}
+// How far apart they are in the picture. A kick is fitted to it, and a shove
+// covers a hand's width in one tick, which a fast screen shows as a jump.
+export function apart(g: Pick<Fight, 'players' | 'freeze'>, alpha: number) {
+  const [[ax, az], [bx, bz]] = g.players.map((p) => {
+    const s = drawn(p, g.freeze, alpha)
+    return [p.prev.x + (p.x - p.prev.x) * s, p.prev.z + (p.z - p.prev.z) * s]
+  })
+  return Math.hypot(ax - bx, az - bz)
 }
 
 // Continuous control targets in model space. Longitudinal Z points at the rival.

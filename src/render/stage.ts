@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu'
 import { district } from './district'
 import type { District } from './district'
-import { Animator, drawn, standing, poseTick } from './pose'
+import { Animator, apart, drawn, standing, poseTick } from './pose'
 import { loadRole } from './model'
 import type { Actor, Who } from './model'
 import { Scaler } from './quality'
@@ -21,6 +21,7 @@ import { breeze } from './weather'
 import type { Cue, Combatant } from '../sim/fight'
 import { Fight, HP, delta } from '../sim/fight'
 import { star, counterpart, finales, identities, isAttack, moves, roster } from '../sim/moves'
+import type { Identity } from '../sim/moves'
 
 const { sin, cos, PI, max, min, exp } = Math
 const clamp = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n))
@@ -77,6 +78,14 @@ const stances: Record<Who, Gesture> = {
   vesper: 'rest',
 }
 // How far the camera steps in for each turn of a bout.
+// What each of them does with her hands as she calls her ultimate. Whoever isn't
+// here strikes the pose she's introduced with.
+const calls: Partial<Record<Identity, Gesture>> = {
+  kaia: 'point',
+  elara: 'point',
+  rumi: 'point',
+  vesper: 'open',
+}
 const weight = { crumple: 1, surge: 0.6, burst: 0.55, rim: 0.7, armor: 0.4, slam: 0, dusk: 1.1, echo: 0.34 }
 export class Stage {
   gl!: T.WebGPURenderer
@@ -133,7 +142,7 @@ export class Stage {
   private take = ''
   /** Seconds since the blow that ended it, and who landed it. */
   private blow = -1
-  private lowered = [false, false]
+  private posed = ['', '']
   /** Whether this knockout has already been spelled out behind the two of them. */
   spelled = false
   /** Before anything else: how long ago somebody knocked. Below zero, nobody has. */
@@ -692,18 +701,23 @@ export class Stage {
     figure.scale.set(p.facing, 1, 1)
     const win = g.result === p.side && g.phase !== 'fight' && !this.reduced
     breeze(this.env.current, anim.wind)
-    // Rumi fights from behind her gloves. When the camera comes to her eyes, she lowers them.
+    // An ultimate opens on a follow-through, an arm or a whole cartwheel in front
+    // of her face. Its two portraits are posed instead: her guard, then her call.
     const seq = g.sequence
-    const shown =
-      p.id === 'rumi' && !this.reduced && seq?.kind === 'ultimate' && seq.side === p.side && seq.stage < 0
-    const turned = shown !== this.lowered[p.side]
-    this.lowered[p.side] = shown
+    const call =
+      this.reduced || seq?.kind !== 'ultimate' || seq.side !== p.side || seq.stage >= 0
+        ? ''
+        : seq.tick + s < 9.5 && p.id !== 'rumi'
+          ? 'eyes'
+          : 'call'
+    const turned = call !== this.posed[p.side]
+    this.posed[p.side] = call
     anim.apply(
       {
         clock,
-        action: shown ? 'show' : p.action,
-        gesture: shown ? 'point' : undefined,
-        tick: shown
+        action: call === 'call' ? 'show' : call ? 'ready' : p.action,
+        gesture: call === 'call' ? calls[p.id] : undefined,
+        tick: call
           ? 60 + seq!.tick + s
           : p.action === 'intro' && g.limit > 120
             ? max(0, tick - (p.side ? 56 : 0))
@@ -724,7 +738,7 @@ export class Stage {
         stopped: g.freeze > 0 && p.tick === 0,
         walled: p.walled,
         felled: p.felled,
-        gap: g.distance,
+        gap: apart(g, alpha),
         defended: g.players[1 - p.side].guarding,
         guardLow: p.guardLow,
         turn: win ? -20 * ease(40, 100, g.elapsed) : 0,
@@ -736,7 +750,7 @@ export class Stage {
     const over = g.phase === 'finish' || g.phase === 'result'
     actor.wear(
       expression(actor.id, {
-        action: p.action,
+        action: call === 'call' ? 'burst' : call ? 'guard' : p.action,
         tick,
         clock,
         reaction: p.reaction,
