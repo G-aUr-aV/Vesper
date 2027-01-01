@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { identities, finales, roster } from '../src/sim/moves.ts'
+import { identities, finales, roster, star } from '../src/sim/moves.ts'
 import { Fight, idle } from '../src/sim/fight.ts'
 import { drills, demonstrate, duration, Practice, stats, signalFrame, signalEnd } from '../src/training.ts'
 import {
@@ -12,8 +12,9 @@ import {
   coatReady,
   dyeReady,
   charmReady,
+  crowned,
 } from '../src/progress.ts'
-import { venues } from '../src/arenas.ts'
+import { crown, venues } from '../src/arenas.ts'
 test('all 84 demonstrations score through the normal input buffer with no health edits', () => {
   for (const hero of identities) {
     assert.equal(drills(hero).length, 14)
@@ -53,7 +54,7 @@ test('all 84 demonstrations score through the normal input buffer with no health
     }
   }
 })
-test('arcade visits five arenas and awards a clear exactly once, existing progress survives reload', (t) => {
+test('arcade visits five arenas and the evening star, and awards a clear exactly once, existing progress survives reload', (t) => {
   const values = new Map()
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   Object.defineProperty(globalThis, 'localStorage', {
@@ -67,10 +68,11 @@ test('arcade visits five arenas and awards a clear exactly once, existing progre
   const progress = new Progress()
   progress.run = begin('arcade', 'elara', 'rival')
   const maps = new Set()
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     progress.start()
     const next = bout(progress.run)
     maps.add(next.arena)
+    assert.equal(next.options.rival === star, i === 5)
     const g = new Fight(next.options)
     assert.equal(g.options.rounds, 1)
     g.skipIntro()
@@ -82,11 +84,13 @@ test('arcade visits five arenas and awards a clear exactly once, existing progre
     progress.finish(g)
     assert.equal(progress.run.stage, i + 1)
   }
-  assert.deepEqual(maps, new Set(venues))
+  assert.deepEqual(maps, new Set([...venues, crown]))
   assert.equal(progress.run.cleared, true)
+  assert.ok(progress.rewards.includes('Vesper') && progress.rewards.includes('Evenfall'))
   const saved = readCareer()
-  assert.equal(saved.wins, 5)
+  assert.equal(saved.wins, 6)
   assert.equal(saved.arcade, 1)
+  assert.ok(crowned(saved))
   assert.ok(charmReady(saved) && coatReady(saved))
   assert.equal(progress.drill('kaia', 'AAB'), true)
   assert.equal(progress.drill('kaia', 'AAB'), false)
@@ -164,7 +168,7 @@ test('between-bout saves keep fighters and modes separate, validate data and clo
   stage(p, false)
   assert.equal(new Progress().resume('survival', 'elara'), null)
   const c = JSON.parse(values.get(careerKey))
-  c.runs['arcade:kaia'].stage = 5
+  c.runs['arcade:kaia'].stage = 6
   c.runs['survival:elara'] = { stage: 4383, hp: -66, meter: 107, level: 'bad' }
   values.set(careerKey, JSON.stringify(c))
   assert.deepEqual(readCareer().runs, {})

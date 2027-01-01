@@ -10,6 +10,7 @@ import { MeshoptDecoder as portableDecoder } from 'meshopt-js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GLTFLoader, type GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
+import { star } from '../sim/moves.ts'
 import type { Identity } from '../sim/moves.ts'
 export type Who = Identity
 // Decode once at selection, outside the draw path. Some embedded browsers
@@ -53,10 +54,13 @@ const paint = (parser: GLTFParser) => ({
     return texture
   },
 })
+// The evening star walks in a body drawn on a blank page of Veyra's archive, and
+// wears it her own way. She needs no file of her own.
+const body = (id: Who) => (id === star ? 'veyra' : id)
 // Her other expressions. Without them she still fights, with one face.
 async function visage(id: Who) {
   try {
-    const file = await fetch(art(id + '-face.webp'))
+    const file = await fetch(art(body(id) + '-face.webp'))
     if (!file.ok) return null
     const sheet = new T.Texture(await picture(await file.blob()))
     sheet.flipY = false
@@ -69,16 +73,16 @@ async function visage(id: Who) {
 export async function loadRole(id: Who) {
   const faces = visage(id)
   const loader = new GLTFLoader().setMeshoptDecoder(await decoder).register(paint)
-  const gltf = await loader.loadAsync(art(id + '.glb'))
+  const gltf = await loader.loadAsync(art(body(id) + '.glb'))
   const figure = gltf.scene
-  const body = figure.getObjectByName('Weave') as T.SkinnedMesh
+  const mesh = figure.getObjectByName('Weave') as T.SkinnedMesh
 
-  const map = (body.material as T.MeshBasicNodeMaterial).map!
+  const map = (mesh.material as T.MeshBasicNodeMaterial).map!
   // The whole stage uses display-encoded paint, with no linear-light math.
   // Pack the linear RGB from the glTF once. Four bytes per vertex are cheaper
   // to fetch than three floats and avoid a per-pixel output conversion.
   map.colorSpace = T.NoColorSpace
-  const geo = body.geometry
+  const geo = mesh.geometry
   const source = geo.getAttribute('color')
   const ink = new Uint8Array(4 * source.count)
   for (let i = 0; i < source.count; i++) {
@@ -90,12 +94,33 @@ export async function loadRole(id: Who) {
   geo.setAttribute('color', new T.Uint8BufferAttribute(ink, 4, true))
   geo.setAttribute('relief', geo.getAttribute('_relief'))
   geo.deleteAttribute('_relief')
+  if (id === star) {
+    // Everything that could be dyed is cloth, and her cloth is the sky. Her
+    // boots are the dark land under it, and whatever was enamel is gold: cloth,
+    // boot, gold, and how light the panel was that the spot belongs to.
+    const veil = new Uint8Array(4 * source.count),
+      { skinIndex, skinWeight } = geo.attributes,
+      sole = mesh.skeleton.bones.map(({ name }) => /Foot|Toe|LowerLeg/.test(name))
+    for (const [from, to] of (mesh.userData.outfit as { color: number[][] }).color)
+      for (let v = from; v < to; v++) {
+        let boot = 0
+        for (let j = 0; j < 4; j++)
+          if (sole[skinIndex.getComponent(v, j)]) boot += skinWeight.getComponent(v, j)
+        const [r, g, b] = ink.subarray(v * 4)
+        const high = Math.max(r, g, b)
+        veil[v * 4] = 255
+        veil[v * 4 + 1] = Math.round(255 * Math.min(1, boot))
+        veil[v * 4 + 2] = high > 188 && Math.min(r, g, b) < 250 ? 255 : 0
+        veil[v * 4 + 3] = high
+      }
+    geo.setAttribute('veil', new T.Uint8BufferAttribute(veil, 4, true))
+  }
   const material = new T.MeshBasicNodeMaterial({
     map,
     side: T.DoubleSide,
     toneMapped: false,
   })
-  const info = body.userData.detail as { start: number; count: number; view?: number }[]
+  const info = mesh.userData.detail as { start: number; count: number; view?: number }[]
   const indices = await Promise.all(
     info.map(async ({ start, count, view }) => {
       const bytes = await gltf.parser.getDependency(view == null ? 'buffer' : 'bufferView', view ?? 0)
@@ -118,9 +143,10 @@ function rig(
   const geo = body.geometry
   body.material = material
   const face = sheet && mask(id, sheet)
-  const rigged = skin(body, material, face)
+  const veiled = id === star
+  const rigged = skin(body, material, face, veiled)
   const ground = shadow(body, rigged, material.map!, rim)
-  const mirrored = reflection(body, rigged, material.map!, rim)
+  const mirrored = reflection(body, rigged, material.map!, rim, veiled)
   for (const { mesh } of [ground, mirrored]) {
     for (const [key, value] of Object.entries(geo.attributes)) mesh.geometry.setAttribute(key, value)
     // Both follow the body exactly, so they can share its place in the world.

@@ -1,5 +1,5 @@
 import { cleanReason, cleanSummary, count, week } from './stats.ts'
-import { arenas } from '../src/arenas.ts'
+import { venues } from '../src/arenas.ts'
 import type { Arena } from '../src/arenas.ts'
 import { cleanLook } from '../src/progress.ts'
 import { counterpart, isIdentity } from '../src/sim/moves.ts'
@@ -162,7 +162,7 @@ async function run(db: Database, pid: string, msg: RequestData, now: number) {
     const outfit = JSON.stringify(cleanLook(msg.look))
     if (action === 'join' && !codePattern.test(msg.code ?? '')) reject('Enter the six-character room code.')
     const code = action === 'join' ? msg.code! : roomCode()
-    const stage = typeof msg.arena === 'string' && Object.hasOwn(arenas, msg.arena) ? msg.arena : 'panorama'
+    const stage = venues.includes(msg.arena as Arena) ? (msg.arena as Arena) : 'panorama'
     if (msg.hero !== undefined && !isIdentity(msg.hero)) reject('Unknown fighter.')
     const hero = msg.hero ?? 'kaia'
     const ops = [
@@ -413,7 +413,7 @@ async function run(db: Database, pid: string, msg: RequestData, now: number) {
       return present(await row(code))
     }
     if (!isIdentity(msg.hero) || typeof msg.ready !== 'boolean') return reject('Choose a fighter.')
-    if (!seat && (typeof msg.arena !== 'string' || !Object.hasOwn(arenas, msg.arena)))
+    if (!seat && !venues.includes(msg.arena as Arena))
       return reject('Choose an arena.')
     const choice = JSON.stringify({
       hero: msg.hero,

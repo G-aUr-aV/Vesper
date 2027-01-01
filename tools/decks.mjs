@@ -7,6 +7,7 @@ const palettes = {
   neon: ['#474174', '#1e224d', '#121132', '#61e4ff', '#ff528a'],
   tide: ['#b9705b', '#764247', '#422538', '#f8d187', '#71f6dc'],
   summit: ['#7b98b2', '#385572', '#233456', '#d1f5ff', '#ffb66c'],
+  evenfall: ['#6a4fa6', '#2c2166', '#17113f', '#ffdca6', '#ff8f8c'],
 }
 const motifs = {
   shrine:
@@ -15,12 +16,16 @@ const motifs = {
   tide: '<path d="M0-75L-21-121L0-224L21-121Z" stroke="none"/>',
   summit:
     '<path d="M0-35V-213 M-68-160L0-113L68-160 M-34-188L0-164L34-188 M-22-48L0-77L22-48" fill="none" stroke-width="11"/>',
+  evenfall:
+    '<path d="M0-46L-19-108L0-262L19-108Z M33-33L55-92L118-118L92-55Z" stroke="none"/><path d="M-96-196A218 218 0 0 1-28-216 M34-172A175 175 0 0 1 84-154" fill="none" stroke-width="5"/>',
 }
 const ring = (r, c, n = 3, d = '') =>
   `<circle r="${r}" fill="none" stroke="${c}" stroke-width="${n}" stroke-dasharray="${d || 'none'}"/>`
 const repeat = (n, s) =>
   Array.from({ length: n }, (_, i) => `<g transform="rotate(${(i * 360) / n})">${s}</g>`).join('')
+const wanted = process.argv.slice(2)
 for (const [id, [light, dark, ink, line, accent]] of Object.entries(palettes)) {
+  if (wanted.length && !wanted.includes(id)) continue
   const timber = id === 'tide' || id === 'shrine'
   const grain = timber
     ? 'M0 0H512 M0 128H512 M0 256H512 M0 384H512 M256 256V384 M0 0V128 M0 384V512'
@@ -39,7 +44,7 @@ for (const [id, [light, dark, ink, line, accent]] of Object.entries(palettes)) {
     const w = r() * (timber ? 290 : 80)
     body += `<path d="M${x | 0} ${y | 0} q${Math.round(w / 3)} -3 ${w | 0} 0q${-Math.round(w / 2)} ${(r() * 4 + 1) | 0} ${-w | 0} 0" fill="${r() < 0.5 ? line : ink}" opacity="${r() * 0.09}"/>`
   }
-  body += `<g opacity=".52" fill="${line}" stroke="${line}">${repeat({ shrine: 5, neon: 2, tide: 16, summit: 6 }[id], motifs[id])}
+  body += `<g opacity=".52" fill="${line}" stroke="${line}">${repeat({ shrine: 5, neon: 2, tide: 16, summit: 6, evenfall: 4 }[id], motifs[id])}
   ${ring(254, line)}${ring(277, line, 7, '103 42')}${ring(708, line, 2)}
   ${repeat(12, '<path d="M-20-705L0-674L20-705L0-693Z"/><path d="M-102-698L0-662L102-698L0-651Z" opacity=".5"/>')}</g>
   ${ring(765, ink, 6)}${ring(783, line, 5)}${ring(806, accent, 6, '68 37.5')}${ring(911, ink, 170)}

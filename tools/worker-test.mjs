@@ -71,19 +71,26 @@ const instance = await start()
 try {
   const { get } = instance
   let checked = 0
-  const spared = new Set(['neon', 'shrine', 'summit', 'tide'].map((n) => path.join('art', n + '.mp3')))
+  const spared = new Set(
+    ['neon', 'shrine', 'summit', 'tide', 'evenfall'].map((n) => path.join('art', n + '.mp3')),
+  )
   for (const file of readdirSync('dist', { recursive: true })) {
     const p = path.join('dist', file)
     if (!statSync(p).isFile()) continue
     const key = file === 'index.html' ? '/' : '/' + file.split(path.sep).join('/') + '?v=5'
     const res = await get(key)
-    if (spared.has(file)) {
+    if (spared.has(file) || file.endsWith('.woff')) {
       assert.equal(res.status, 404, file)
       continue
     }
     assert.equal(res.status, 200, file)
     assert.ok(res.headers.has('content-type'), file)
-    assert.equal(hash(Buffer.from(await res.arrayBuffer())), hash(readFileSync(p)), file)
+    const body = Buffer.from(await res.arrayBuffer())
+    if (/(-face|mat)\.webp$/.test(file)) {
+      // A lighter encoding of the same picture.
+      assert.equal(body.toString('latin1', 8, 12), 'WEBP', file)
+      assert.ok(body.length < readFileSync(p).length, file)
+    } else assert.equal(hash(body), hash(readFileSync(p)), file)
     if (file === 'index.html') {
       const etag = res.headers.get('etag')
       assert.ok(etag)

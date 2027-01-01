@@ -1,11 +1,11 @@
 import { version } from '../../package.json'
 import { icon, emblem, square, wordmark, item } from './art'
-import { venues } from '../arenas'
+import { crown, venues } from '../arenas'
 import type { Arena } from '../arenas'
 import { art } from '../assets'
-import type { Button, Identity } from '../sim/moves'
+import type { Button, Identity, Playable } from '../sim/moves'
 import { fighterFiles, cycleFighter } from './fighters'
-import { identities, counterpart, roster, moves } from '../sim/moves'
+import { identities, counterpart, roster, moves, star } from '../sim/moves'
 import type { Difficulty, Fight, Mode, Bot } from '../sim/fight'
 import { accuracy } from '../tally'
 import type { Grade, Tally } from '../tally'
@@ -25,10 +25,11 @@ const shorts = {
   zuri: { ...classic, A: 'Slap', B: 'Rush', D: 'Spin' },
   veyra: { ...classic, A: 'Cut', B: 'Palm', D: 'Heel' },
   tara: { ...classic, A: 'Paw', B: 'Elbow', D: 'Heel' },
+  vesper: { ...classic, A: 'Cut', C: 'Shadow', D: 'Crescent' },
 }
 export const qualityLabels = { auto: 'Auto', speed: 'Speed', balanced: 'Balanced', ultra: 'Ultra' }
 export type Settings = {
-  hero: Identity
+  hero: Playable
   rival: Identity
   difficulty: Difficulty
   audio: boolean
@@ -65,11 +66,11 @@ export const loadSettings = (): Settings => {
       for (const k of ['audio', 'music', 'voices', 'motion', 'metrics', 'hints'] as const)
         if (typeof s[k] === 'boolean') pref[k] = s[k]
       if (order.includes(s.hero)) pref.hero = s.hero
-      pref.rival = order.includes(s.rival) ? s.rival : counterpart(pref.hero)
+      pref.rival = order.includes(s.rival) || s.rival === star ? s.rival : counterpart(pref.hero)
       if (rivals.includes(s.difficulty)) pref.difficulty = s.difficulty
       if (['auto', 'on', 'off'].includes(s.input)) pref.input = s.input
       if (Object.hasOwn(qualityLabels, s.quality)) pref.quality = s.quality
-      if (venues.includes(s.arena)) pref.arena = s.arena
+      if (venues.includes(s.arena) || s.arena === crown) pref.arena = s.arena
       if (bots.includes(s.bot)) pref.bot = s.bot
     }
   } catch {
@@ -166,15 +167,24 @@ export function mount() {
       </div>
     </div>
   </section>
+  <section id="drama" data-do="say" aria-label="Story" hidden>
+    <button data-do="skip-scene">Skip ${icon('next')}</button>
+    <div class="speech" aria-hidden="true"><b id="speaker"></b><p id="line"><span><span id="said"></span><span id="unsaid"></span></span></p><span class="onward">${icon('right')}</span></div>
+  </section>
   <div id="wipe" hidden></div>
   <section id="overlay" role="dialog" aria-modal="true" aria-labelledby="panelTitle" hidden></section>
   <div id="metrics" hidden></div>
   <div id="narrator" class="sr" aria-live="polite"></div>`
 }
-export function rivalScreen(selected: Identity, duel = false) {
+export function rivalScreen(selected: Identity, duel = false, open = false) {
+  const card = (id: Identity) =>
+    `<button data-do="rival-${id}" style="--team:${fighterFiles[id].color}" aria-pressed="${id === selected}"><span>${portrait(id)}</span><b>${roster[id].name}</b><small>${fighterFiles[id].role}</small>${id === selected ? icon('check') : ''}</button>`
+  // One more came down to join the six. She gets a row of her own.
   return panel(
     duel ? 'Player 2' : 'Opponent',
-    `<div class="rivalGrid">${identities.map((id) => `<button data-do="rival-${id}" style="--team:${fighterFiles[id].color}" aria-pressed="${id === selected}"><span>${portrait(id)}</span><b>${roster[id].name}</b><small>${fighterFiles[id].role}</small>${id === selected ? icon('check') : ''}</button>`).join('')}</div>
+
+    `<div class="rivalGrid">${identities.map((id) => card(id)).join('')}</div>
+    ${open ? `<div class="rivalGrid seventh">${card(star)}</div>` : ''}
     <p class="detail">Pick a rival for Fight, Practice and Local duel. Pick yourself for a mirror match.</p>`,
     'rivalPanel',
   )

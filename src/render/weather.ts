@@ -87,6 +87,17 @@ const skies: Record<Arena, Sky> = {
     solid: 0,
     opacity: 0.62,
   },
+  // Embers of starlight, going up.
+  evenfall: {
+    wind: [0.1, -0.24, 0.04],
+    size: 0.015,
+    sway: 0.2,
+    spin: 1.4,
+    shape: 0,
+    colors: [0xffe2a8, 0xc9b6ff],
+    solid: 0,
+    opacity: 0.8,
+  },
 }
 // How hard the same air pulls at hair and cloth.
 export function breeze(arena: Arena, out: T.Vector3) {

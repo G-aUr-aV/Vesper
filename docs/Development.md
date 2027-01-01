@@ -30,8 +30,10 @@ Run `npm run package` to type-check, build and export the static site, single-fi
 - **Music.** `themes` in `src/sound.ts` gives each arena a track. Only the one that plays is decoded, since a minute of music takes about 20 MB of memory. A pause or a knockout closes a low-pass filter over it. An arena whose track is missing borrows the Midnight District theme, which is how the hosted Worker stays under its 10 MB limit.
 - **Interface and audio.** The browser draws the HUD and touch controls at the display's own resolution. Web Audio starts after a gesture. Preferences use local storage when available. Solo and same-device play run offline. The [online lobby](Online.md) uses a same-origin Worker and D1. See [Voices](Voices.md) for the optional audio generator.
 - **Progression.** `src/progress.ts` records matches and unique drill clears in `vesper.career.1`. Between fights, Arcade and Survival store separate checkpoints per character. Practice demonstrations and online matches give no campaign XP.
+- **Story.** `src/story.ts` holds every line of Arcade as data: who speaks, the shot, her pose and her face. Each ordered pair of fighters has its own before and after. `src/drama.ts` plays a scene in fixed ticks and knows nothing about the screen, so `tests/story.test.mjs` can read all of them through. `src/render/acting.ts` holds the gestures, the stage frames the shots and `src/ui/captions.ts` shows the words.
+- **The last opponent.** Vesper is a full entry in `roster`, but `identities` lists only the six who can be picked, so nothing online can choose her. Her own four strikes are `nightfall`, `comet`, `eventide` and `moonrise`. `afterlight` in `src/sim/fight.ts` is her rule: at half health the sky goes out, and each clean hit returns as a fainter echo that can never end a round. Her share of both follows the chosen level. `src/render/model.ts` dresses her from parts of the other models under the night sky in `src/render/evening.ts`, so her only download is a portrait.
 - **Training.** `src/training.ts` drives lessons through the ordinary input buffer at half speed. The lab shows frame timing, damage and recent commands. The last drill times each signature against a scripted rival. The input and the opponent’s response must both be correct. The five valid simulation ticks run at quarter speed until the player acts. This gives a 333 ms response window. An ordinary fight never slows for this cue. The one-thumb Guard gesture commits only when released over Jab or Cross.
-- **Arenas.** `src/arenas.ts` chooses from five prepainted scenes. The stage loads the selected panorama and mat together, and disposes of the previous textures after a successful switch.
+- **Arenas.** `src/arenas.ts` chooses from five prepainted scenes and a sixth, Evenfall, that opens once Arcade is beaten to its end. Online rooms and the Survival rotation use only the first five. The stage loads the selected panorama and mat together, and disposes of the previous textures after a successful switch.
 
 ## Quality and measurement
 
@@ -87,7 +89,7 @@ npm test
 npm run package
 ```
 
-The music and combat effects are included. See [Voices](Voices.md) for the voice and additional impact samples. To regenerate them separately run `python tools/score.py` before packaging. `python tools/themes.py` composes the four other arena themes. It needs only numpy and the `ffmpeg` command. To capture new menu and practice stills use `node tools/preview.mjs` and `node tools/preview.mjs touch`.
+The music and combat effects are included. See [Voices](Voices.md) for the voice and additional impact samples. To regenerate them separately run `python tools/score.py` before packaging. `python tools/themes.py` composes the other five arena themes. `python tools/evenfall.py` paints the sky and floor of Evenfall with numpy and Pillow. It needs only numpy and the `ffmpeg` command. To capture new menu and practice stills use `node tools/preview.mjs` and `node tools/preview.mjs touch`.
 
 ## Exhibition film
 

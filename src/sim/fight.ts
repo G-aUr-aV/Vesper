@@ -43,6 +43,15 @@ const GUARD_DANGER = 72
 export const HALF = 50
 export const TIP = 0.8
 const PETAL = 27
+// Once the sky is out, a clean hit by the evening star comes back after this
+// many ticks with a share of its weight. An echo alone never wins a round.
+// The dark also hands her part of her gauge. Both follow the chosen level.
+const ECHO = 16
+const DUSK = {
+  rookie: { power: 0, share: 0.18 },
+  rival: { power: 60, share: 0.28 },
+  ace: { power: 100, share: 0.42 },
+}
 const { sin, cos, hypot, PI, min, max, abs, atan2 } = Math
 const clamp = (v: number, lo = 0, hi = 1) => max(lo, min(hi, v))
 const smooth = (t: number) => {
@@ -94,6 +103,8 @@ export type Notice =
   | 'rim'
   | 'armor'
   | 'trait'
+  | 'dusk'
+  | 'echo'
   | 'victory'
 export type Cue = {
   event: Notice
@@ -211,6 +222,9 @@ export class Combatant {
   flow = 0
   flowAt = -1000
   spark = false
+  // Ticks until her last blow lands again, and what it will be worth.
+  echo = 0
+  echoed = 0
   surging = false
   surgedAt = -1000
   // Extra ticks a linked strike or a surge keeps this body reeling. Kept apart
@@ -653,6 +667,28 @@ export class Fight {
     } else if (p.id === 'tara' && !p.flow && age > 260) {
       p.flow = 1
       this.cue('trait', p.side)
+    } else if (p.id === 'vesper') this.afterlight(p, q)
+  }
+  // The evening star fights the first half of a round with what she borrowed.
+  // Then she breaks free of whatever is happening to her, and the sky goes out.
+  private afterlight(p: Combatant, q: Combatant) {
+    if (!p.flow && p.health > 0 && p.health <= HP / 2 && p.action !== 'down') {
+      p.flow = 1
+      p.flowAt = this.beat
+      const held = p.power
+      p.power = 100
+      this.burst(p)
+      p.power = max(held, DUSK[this.options.difficulty].power)
+      this.cue('dusk', p.side)
+    }
+    if (p.echo && !--p.echo) {
+      const damage = min(p.echoed, q.health - 1)
+      p.echoed = 0
+      if (damage <= 0) return
+      q.health -= damage
+      q.lastHurt = this.beat
+      this.scored[p.side] += damage
+      this.cue('echo', p.side, undefined, damage)
     }
   }
   charge(p: Combatant, move: Strike) {
@@ -1214,6 +1250,10 @@ export class Fight {
         p.flowAt = this.beat
       }
       if (q.id === 'kaia') q.flow = 0
+      if (p.id === 'vesper' && p.flow && !trade && !m.special && raw >= 40) {
+        p.echo = ECHO
+        p.echoed = Math.round(raw * DUSK[this.options.difficulty].share)
+      }
     }
     if (inFlight(move)) p.airContact = true
     if (p.action === move) {

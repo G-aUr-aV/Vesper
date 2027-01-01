@@ -18,6 +18,7 @@ const manner: Record<Identity, { gap: number; rush: number; bait: number; grab: 
   zuri: { gap: 1.26, rush: 0.18, bait: 0.47, grab: 0.07, flow: 1 },
   veyra: { gap: 1.12, rush: 0.17, bait: 0.18, grab: 0.1, flow: 1 },
   tara: { gap: 1.0, rush: 0.22, bait: 0.04, grab: 0.22, flow: 1.15 },
+  vesper: { gap: 1.28, rush: 0.25, bait: 0.6, grab: 0.05, flow: 1.05 },
 }
 type Intention = 'in' | 'out' | 'hold' | 'low' | 'left' | 'right' | 'wait'
 export type Style = 'hunter' | 'sentinel' | 'trickster'

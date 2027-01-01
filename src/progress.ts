@@ -1,7 +1,8 @@
-import { venues } from './arenas.ts'
+import { crown, venues } from './arenas.ts'
 import type { Arena } from './arenas.ts'
 import type { Difficulty, Fight, Options, Cue } from './sim/fight.ts'
-import { counterpart, identities, isIdentity, opponents, roster } from './sim/moves.ts'
+import type { Playable } from './sim/moves.ts'
+import { counterpart, identities, isIdentity, opponents, roster, star } from './sim/moves.ts'
 import type { Identity } from './sim/moves.ts'
 import type { Style } from './sim/opponent.ts'
 import type { Grade } from './tally.ts'
@@ -22,6 +23,8 @@ export type Career = {
   games: number
   best: number
   arcade: number
+  /** Times the evening star has been beaten. The first one opens her door. */
+  stars: number
   survival: number
   parries: number
   ultimates: number
@@ -48,13 +51,15 @@ const initial = (): Career => ({
   games: 0,
   best: 0,
   arcade: 0,
+  stars: 0,
   survival: 0,
   parries: 0,
   ultimates: 0,
   drills: [],
   lesson: false,
   xp: 0,
-  look: Object.fromEntries(identities.map((id) => [id, baseLook()])) as Career['look'],
+  // The evening star has no wardrobe. She always comes as she is.
+  look: Object.fromEntries([...identities, star].map((id) => [id, baseLook()])) as Career['look'],
   runs: {},
   grades: {},
 })
@@ -62,7 +67,17 @@ export function readCareer(): Career {
   const c = initial()
   try {
     const s = JSON.parse(localStorage.getItem(careerKey) ?? '{}')
-    for (const k of ['wins', 'games', 'best', 'arcade', 'survival', 'parries', 'ultimates', 'xp'] as const)
+    for (const k of [
+      'wins',
+      'games',
+      'best',
+      'arcade',
+      'stars',
+      'survival',
+      'parries',
+      'ultimates',
+      'xp',
+    ] as const)
       if (Number.isSafeInteger(s[k]) && s[k] >= 0) c[k] = s[k]
     c.lesson = s.lesson === true
     if (Array.isArray(s.drills))
@@ -142,10 +157,17 @@ export const milestones = [
   { name: 'Iron will', goal: 'Win three Survival bouts in a row', done: (c: Career) => c.survival >= 3 },
   {
     name: 'Last train home',
-    goal: 'Clear the five-stage arcade ladder',
+    goal: 'Clear Arcade',
     done: (c: Career) => c.arcade >= 1,
   },
+  {
+    name: 'Evening star',
+    goal: 'Beat the one who waits after the last stop',
+    done: (c: Career) => c.stars >= 1,
+  },
 ]
+// Whoever has beaten her once may meet her again, and choose her arena.
+export const crowned = (c: Career) => c.stars > 0
 export const coatReady = (c: Career) => c.arcade > 0 || c.xp >= 240
 export const charmReady = (c: Career) => c.wins > 0 || c.drills.length >= 3
 export const dyeReady = (c: Career, dye: number) =>
@@ -156,6 +178,7 @@ export function awards(c: Career) {
   if (charmReady(c)) list.push('Headpieces')
   if (dyeReady(c, 2)) list.push('Orchid')
   if (dyeReady(c, 3)) list.push('Solar')
+  if (crowned(c)) list.push('Vesper', 'Evenfall')
   return list
 }
 export const circuit = [
@@ -189,7 +212,16 @@ export const circuit = [
     title: 'Same roof',
     hint: 'The old receipt is still tucked inside a glove. One fight left. Loser buys noodles.',
   },
+  // No one told them about this one.
+  {
+    arena: crown,
+    style: 'trickster',
+    title: 'Evening star',
+    hint: 'The others went ahead for noodles. The sun went down, and the light stayed.',
+  },
 ] as const
+// Survival goes round the five places on the map.
+const rota = circuit.slice(0, venues.length)
 const finals = {
   rumi: 'The docks are quiet. Zuri taps four beats against her heart. Rumi answers, glove to glove. This time the whole roof keeps count.',
   zuri: 'Rumi left an empty chair by the ring for the drummer they lost. Zuri lays her scarf over it and takes the first step.',
@@ -204,14 +236,14 @@ export const styles: Record<Style, string> = {
 export type Run = {
   track: Track
   stage: number
-  hero: Identity
+  hero: Playable
   level: Difficulty
   hp: number
   meter: number
   out: boolean
   cleared: boolean
 }
-export function begin(track: Track, hero: Identity, level: Difficulty): Run {
+export function begin(track: Track, hero: Playable, level: Difficulty): Run {
   return { track, stage: 0, hero, level, hp: 1000, meter: 24, out: false, cleared: false }
 }
 export function bout(run: Run): {
@@ -222,26 +254,28 @@ export function bout(run: Run): {
   hint: string
 } {
   const { stage, hero, track, level } = run
-  const slot = circuit[stage % circuit.length]
   const endless = track === 'survival'
+  const slot = endless ? rota[stage % rota.length] : circuit[stage]
   // Put each fighter's personal rivalry on the rooftop. Survival rotates
   // the order every five fights without repeating the last opponent.
   const last = counterpart(hero)
   const ladder = [...opponents(hero).filter((id) => id !== last), last]
   const lap = endless ? Math.floor(stage / ladder.length) : 0
-  const rival = ladder[(stage + lap) % ladder.length]
+  const summit = !endless && slot.arena === crown
+  const rival = summit ? star : ladder[(stage + lap) % ladder.length]
   const style = endless && lap > 0 ? slot.style : roster[rival].tactic
   const table: Record<Difficulty, Difficulty[]> = {
     rookie: ['rookie', 'rookie', 'rookie', 'rival', 'rival'],
     rival: ['rookie', 'rival', 'rival', 'rival', 'ace'],
     ace: ['rival', 'ace', 'ace', 'ace', 'ace'],
   }
-  const difficulty = table[level][Math.min(4, endless ? Math.floor(stage / 2) : stage)]
+  // She is hard enough as she is. Meet her at the level the player chose.
+  const difficulty = summit ? level : table[level][Math.min(4, endless ? Math.floor(stage / 2) : stage)]
   return {
     arena: endless ? venues[stage % venues.length] : slot.arena,
     style,
     title: slot.title,
-    hint: stage === 4 && hero !== 'kaia' && hero !== 'elara' ? finals[hero] : slot.hint,
+    hint: stage === 4 && hero in finals ? finals[hero as keyof typeof finals] : slot.hint,
     options: {
       hero,
       rival,
@@ -331,6 +365,7 @@ export class Progress {
         } else if (run.stage >= circuit.length) {
           run.cleared = true
           c.arcade++
+          c.stars++
           this.xp += 80
         }
       }

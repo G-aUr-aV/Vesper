@@ -73,7 +73,7 @@ const {
   legalComments: 'inline',
   write: false,
 })
-// A hosted Worker may weigh 10 MB. The four arena themes alone take 3, so they
+// A hosted Worker may weigh 10 MB. The newer arena themes alone take 4, so they
 // stay out of it and the game plays the rooftop theme there. The LAN kit has
 // no such limit and gets the whole game.
 const lan = path.resolve('.temp/lan-arena.mjs')
@@ -83,14 +83,17 @@ for (const [venue, { clip }] of Object.entries(themes)) {
   assert.ok(files[url], 'Missing ' + url)
   if (venue !== 'panorama') delete files[url]
 }
-// The second faces are pictures nobody reads up close on the hosted page, so
-// they travel there in a smaller encoding.
-for (const hero of identities) {
-  const url = '/art/' + hero + '-face.webp'
-  assert.ok(files[url], 'Missing ' + url)
-  const data = await sharp(Buffer.from(files[url][3], 'base64')).webp({ quality: 58, effort: 6 }).toBuffer()
+// The second faces and the floors are pictures nobody reads up close on the
+// hosted page, so they travel there in a smaller encoding. Every browser that
+// can draw the game reads WOFF2, so the older copies of the fonts stay home.
+const light = (url) => /^\/art\/(\w+-face|(\w+-)?mat)\.webp$/.test(url)
+for (const url of Object.keys(files)) {
+  if (url.endsWith('.woff')) delete files[url]
+  if (!light(url)) continue
+  const data = await sharp(Buffer.from(files[url][3], 'base64')).webp({ quality: 60, effort: 6 }).toBuffer()
   files[url] = [types.webp, false, etagOf(data), data.toString('base64')]
 }
+assert.equal(Object.keys(files).filter(light).length, identities.length + Object.keys(themes).length)
 const moduleText = 'const RESOURCE_FILES=' + JSON.stringify(files) + ';\n' + worker.text
 const size = gzipSync(moduleText, { level: 9 }).length
 console.log(

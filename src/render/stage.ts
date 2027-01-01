@@ -8,11 +8,13 @@ import { Scaler } from './quality'
 import type { Quality } from './quality'
 import { Flares, isTurn } from './flares'
 import { light } from './light'
-import { expression } from './face'
+import { evening } from './evening'
+import { expression, speaking } from './face'
+import type { Drama } from '../drama'
 import { breeze } from './weather'
 import type { Cue, Combatant } from '../sim/fight'
 import { Fight, HP, delta } from '../sim/fight'
-import { counterpart, isAttack, moves, roster } from '../sim/moves'
+import { star, counterpart, isAttack, moves, roster } from '../sim/moves'
 
 const { sin, cos, PI, max, min, exp } = Math
 const clamp = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n))
@@ -66,6 +68,8 @@ async function createGPU(canvas: HTMLCanvasElement, webgl: boolean, quality: Qua
   return gl
 }
 
+// How far the camera steps in for each turn of a bout.
+const weight = { crumple: 1, surge: 0.6, burst: 0.55, rim: 0.7, armor: 0.4, slam: 0, dusk: 1.1, echo: 0.34 }
 export class Stage {
   gl!: T.WebGPURenderer
   scene = new T.Scene()
@@ -97,6 +101,11 @@ export class Stage {
   roundToken: Combatant | null = null
   hero: Who = 'kaia'
   view: { angle: number; target: number; tick: number; sequence: number } | null = null
+  // A conversation, while one is playing.
+  play: Drama | null = null
+  // How bright the star is that follows the Arcade from place to place.
+  watched = 0
+  private cut = 0
   focus: CameraFrame = { x: 0, z: 0, bearing: 0, height: 2.38, center: 0.945, elevation: 0.298 }
   target = new T.Vector3()
   lean = 0
@@ -226,6 +235,7 @@ export class Stage {
     this.fx.reset()
     this.outro = this.gloom = this.drop = 0
     light.dim.value = 1
+    evening.hour.value = light.night.value = 0
     this.snapFrame = true
     this.roundToken = null
   }
@@ -280,7 +290,9 @@ export class Stage {
     const drift = this.reduced ? 0 : sin(t * 0.45)
     const turn = this.reduced ? 0 : 1 - ease(0, 0.52, this.mood)
     const yaw =
-      { kaia: -0.163, elara: 0.56, rumi: 0.36, zuri: -0.26, veyra: 0.43, tara: -0.21 }[actor.id] +
+      { kaia: -0.163, elara: 0.56, rumi: 0.36, zuri: -0.26, veyra: 0.43, tara: -0.21, vesper: 0.3 }[
+        actor.id
+      ] +
       (this.reduced ? 0 : 0.055 * drift + 0.054 * this.aimX) +
       turn * 0.41
     const actorX = compact ? (narrow ? 0.046 : 0.086) : min(0.42, 0.197 * this.aspect)
@@ -369,6 +381,109 @@ export class Stage {
       this.reduced,
     )
     view.tick += dt * 30
+  }
+  // Two people a step apart, and a camera that cuts between them. Everything
+  // they do comes from the same rig, lights and wind as a fight.
+  act(play: Drama, dt: number) {
+    const { shot, focus, held, cast } = play
+    const sky = shot === 'sky'
+    const moved = this.cut !== play.cuts
+    this.cut = play.cuts
+    this.env.deck.visible = !sky
+    evening.omen.value = play.omen
+    breeze(this.env.current, this.active[0].anim.wind)
+    this.active[1].anim.wind.copy(this.active[0].anim.wind)
+    // Close enough to touch gloves.
+    const room = 0.685
+    for (const i of [0, 1] as const) {
+      const { actor, anim } = this.active[i]
+      const { figure } = actor
+      const she = cast[i],
+        side = i ? -1 : 1,
+        clock = this.time + i * 1.7,
+        tick = she.since * 60
+      figure.visible = !sky
+      figure.position.set(-side * room, 0, 0)
+      figure.rotation.set(0, (side * PI) / 2, 0)
+      figure.scale.set(side, 1, 1)
+      const talk = i === play.speaker ? min(1, she.loud * 2.4) : 0
+      anim.apply(
+        {
+          ...standing(clock),
+          gap: 2,
+          ...(she.pose === 'arrive'
+            ? // Down out of the sky, in her own time.
+              { action: 'intro' as const, tick: min(72, tick * 0.42) }
+            : she.pose === 'ready'
+              ? { action: 'ready' as const, tick, gesture: she.pose }
+              : { action: 'show' as const, tick, gesture: she.pose, talk: this.reduced ? 0 : talk }),
+          sight: this.sight(i),
+        },
+        dt,
+        sky,
+      )
+      actor.wear(speaking(actor.id, she.face, she.loud, clock))
+    }
+    const upright = this.aspect < 0.93
+    const ratio = this.aspect
+    const turn = focus ? 1 : -1
+    // A slow push in over the length of a line, and never the same way twice.
+    const push = this.reduced ? 0 : 1 - exp(-held * 0.3)
+    const way = play.cuts % 2 ? 1 : -1
+    const head = this.pair[focus].bones.Head.matrixWorld.elements
+    const near = -turn * -room
+    const frame: CameraFrame = { x: 0, z: 0, bearing: 0, height: 2.3, center: 1, elevation: 0.05 }
+    // The words sit across the foot of the picture, so nobody's chin does.
+    const sink = upright ? 0.17 : 0.09
+    switch (shot) {
+      case 'sky':
+        frame.bearing = 0.09 * way * push
+        frame.height = 2
+        break
+      case 'near':
+        frame.x = near + (upright ? 0 : 0.11 * -turn)
+        frame.bearing = turn * (0.83 + 0.05 * push)
+        frame.height = (upright ? 0.9 : 0.66) * (1 - 0.06 * push)
+        frame.center = head[13] + 0.03 - sink * frame.height
+        frame.elevation = -0.035
+        break
+      case 'over':
+        // The evening star's shoulder is a great deal of shoulder.
+        frame.x = near + (upright ? 0.03 : cast[1 - focus].id === star ? 0.02 : 0.17) * -turn
+        frame.bearing = turn * (1.13 - 0.04 * push)
+        frame.height = (upright ? 1.45 : 1.16) * (1 - 0.04 * push)
+        frame.center = head[13] - 0.02 - sink * frame.height
+        frame.elevation = 0.11
+        break
+      case 'low':
+        frame.x = near + (upright ? 0 : 0.2 * -turn)
+        frame.bearing = turn * (0.66 - 0.06 * push)
+        frame.height = (upright ? 1.95 : 1.5) * (1 - 0.05 * push)
+        frame.center = 1.31 - sink * frame.height
+        frame.elevation = -0.62
+        break
+      case 'two':
+        frame.bearing = upright ? 0.72 * way : 0.05 * way * (1 + push)
+        frame.height = upright ? 1.66 / ratio / 1.02 : max(1.42, 1.9 / ratio) * (1 - 0.05 * push)
+        frame.center = 1.37 - sink * frame.height
+        frame.elevation = 0.02
+        break
+      default:
+        frame.bearing = (upright ? 0.66 : 0.34) * way + 0.07 * push * way
+        frame.height = (upright ? 1.86 / ratio : max(2.5, 2.3 / ratio)) * (1.03 - 0.06 * push)
+        frame.center = 1.02 - sink * 0.6 * frame.height
+        frame.elevation = 0.16
+    }
+    if (moved || this.snapFrame) Object.assign(this.focus, frame)
+    else {
+      const k = blend(dt, 9)
+      for (const key of Object.keys(frame) as (keyof CameraFrame)[])
+        this.focus[key] = lerp(this.focus[key], frame[key], k)
+    }
+    this.snapFrame = false
+    this.lens(this.focus, 0)
+    this.env.update(this.pair, this.scaler.tier, dt, this.reduced)
+    this.fx.update(this.pair, this.cam, dt, this.scaler.tier > 0, null, this.reduced)
   }
   position(p: Combatant, alpha: number, g: Fight, dt: number) {
     const s = drawn(p, g.freeze, alpha)
@@ -472,9 +587,18 @@ export class Stage {
           low = max(low, 0.52 * ease(0, 7, p.tick) * (1 - ease(start + 3, start + 17, p.tick)))
         }
       const seq = game.sequence
-      if (seq?.kind === 'ultimate') low = max(low, 0.56 * ease(0, 7, seq.tick))
+      // Her own finale brings the night instead.
+      if (seq?.kind === 'ultimate')
+        low = max(low, (game.players[seq.side].id === star ? 0.22 : 0.56) * ease(0, 7, seq.tick))
       if (game.phase === 'finish' && game.finishKO) low = max(low, 0.7 * (1 - ease(3, 24, game.elapsed)))
     }
+    // Once the evening star puts the sky out, it stays out until the round ends.
+    const dark =
+      game.phase === 'fight' &&
+      game.players.some((p) => p.id === star && (p.flow || game.sequence?.side === p.side))
+    if (dark) low = max(low, 0.12)
+    evening.hour.value = lerp(evening.hour.value, dark ? 1 : 0, blend(dt, dark ? 4 : 1.6))
+    light.night.value = evening.hour.value < 0.004 ? 0 : evening.hour.value
     this.gloom = lerp(this.gloom, low, blend(dt, low > this.gloom ? 27 : 6))
     light.dim.value = 1 - this.gloom
   }
@@ -504,12 +628,14 @@ export class Stage {
     let signature = 0,
       moonfall = 0,
       wheel = 0,
+      call = 0,
       direction = 1
     if (!this.reduced)
       for (const p of game.players) {
         if (isAttack(p.action) && moves[p.action].special) {
           signature = ease(0, 17, p.tick) * (1 - ease(28, 48, p.tick))
           if (p.action === 'wheel') moonfall = signature
+          if (p.action === 'nightfall') call = ease(0, 13, p.tick) * (1 - ease(21, 32, p.tick))
           if (p.action === 'sunwheel') wheel = ease(0, 13, p.tick) * (1 - ease(29, 47, p.tick))
           direction = p.facing
         }
@@ -526,6 +652,7 @@ export class Stage {
       load * 0.47 -
       signature * 0.194 +
       moonfall * 0.097 +
+      call * 0.52 +
       wheel * (portrait ? 0 : 0.46) -
       end * 0.164
     // A wide frame has the room, until a signature throws a body to its edge.
@@ -547,7 +674,11 @@ export class Stage {
             : 0)
     // Allow for Moonfall's jump and Sunwheel's handstand in the rig,
     // independently of simulated height. Keep the foot out of the HUD.
-    center += lift * (portrait ? 0.36 : 0.508) + moonfall * 0.082 + wheel * (thumbRoom ? 0.134 : 0.058)
+    center +=
+      lift * (portrait ? 0.36 : 0.508) +
+      moonfall * 0.082 +
+      call * 0.27 +
+      wheel * (thumbRoom ? 0.134 : 0.058)
     let elevation = 0.227 + 1.375 * load - 0.446 * signature - 0.17 * end
     const x = (a.x + b.x) * 0.5,
       z = (a.z + b.z) * 0.5
@@ -662,6 +793,17 @@ export class Stage {
           target.elevation += 0.4 * opening
         }
         target.bearing = PI * 0.5 - game.bearing + dir * (-0.72 * close - 0.31 + 0.85 * arc)
+        if (game.players[seq.side].id === star) {
+          // Six borrowed blows and one of her own take three seconds. Circle
+          // them the whole way, and look up when she calls the sky.
+          const around = ease(12, 176, t)
+          const look = ease(178, 196, t) * (1 - ease(203, 218, t))
+          target.height = lerp(portrait ? 3.1 : 2.42, portrait ? 2.1 : 1.5, close) + 0.5 * look
+          target.center = lerp(1.05, 1.12, close) + 0.27 * look
+          target.elevation = lerp(-0.3, 0.3, around) - 0.3 * look
+          target.bearing =
+            PI * 0.5 - game.bearing + dir * (-0.42 * close - 0.24 + 0.72 * around - 0.3 * look)
+        }
       } else {
         const tilt = ease(8, 24, t)
         target.height -= tilt * 0.188
@@ -712,11 +854,22 @@ export class Stage {
     // Advance the skinning cache once per presented pose.
     this.gl.updateFrame(dt)
     this.time += dt
-    if (!game) {
+    evening.clock.value = this.time
+    evening.aspect.value = this.aspect
+    if (!this.play && this.cut) {
+      this.cut = 0
+      this.snapFrame = this.env.deck.visible = true
+    }
+    if (this.play) {
+      if (this.lastGame || this.snapFrame) this.setDetail(true)
+      this.act(this.play, dt)
+      game = null
+    } else if (!game) {
       if (this.lastGame || this.snapFrame) {
         this.setDetail(!this.view)
         this.snapFrame = false
       }
+      evening.omen.value = 0
       if (this.view) this.profile(dt)
       else this.menu(dt)
     } else {
@@ -725,6 +878,7 @@ export class Stage {
         this.setDetail(false)
         this.reset()
         this.roundToken = game.players[0]
+        evening.omen.value = this.watched * 0.6
       }
       this.env.deck.visible = true
       if (game.phase === 'result') this.outro += dt
@@ -741,10 +895,9 @@ export class Stage {
             this.press(p, 0.24 + 0.5 * q.impact + (c.counter ? 0.3 : 0), c.counter ? 0.5 : 0)
         } else if (isTurn(c.event)) {
           // A body folds where it was struck. Every other turn starts at home.
-          const who = c.event === 'crumple' ? 1 - c.side : c.side
+          const who = c.event === 'crumple' || c.event === 'echo' ? 1 - c.side : c.side
           this.fx.turn(c.event, this.pair[who], game.players[who].yaw, this.reduced)
-          if (c.event !== 'trait')
-            this.press(p, 0, { crumple: 1, surge: 0.6, burst: 0.55, rim: 0.7, armor: 0.4 }[c.event])
+          if (c.event !== 'trait') this.press(p, 0, weight[c.event])
         } else if (
           !this.reduced &&
           (c.event === 'jump' || c.event === 'land' || c.event === 'dash' || c.event === 'fall')

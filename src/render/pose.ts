@@ -3,11 +3,13 @@ import type { Bone } from 'three/webgpu'
 import { dress } from './strand.ts'
 import type { Strand } from './strand.ts'
 import type { Actor } from './model.ts'
-import { isAttack, moves, legs, inFlight, SLAM } from '../sim/moves.ts'
+import { isAttack, moves, legs, inFlight, SLAM, star } from '../sim/moves.ts'
 import { add, move, ramp, bell, clamp } from './targets.ts'
-import { readyPose, poseStrike, flair, airStyle, spins, guardStyle } from './disciplines.ts'
+import { readyPose, poseStrike, flair, airStyle, spins, guardStyle, glide, sweep } from './disciplines.ts'
 import type { Combatant } from '../sim/fight.ts'
 import type { State, Strike, Identity, Reaction } from '../sim/moves.ts'
+import { agree, converse } from './acting.ts'
+import type { Gesture } from '../story.ts'
 
 const { sin, cos, PI, max, min, abs, sqrt } = Math
 const D = PI / 180
@@ -81,6 +83,9 @@ export type StagePose = {
   turn?: number
   // Degrees down to the rival's eyes, or up to them.
   sight?: number
+  // In a conversation: what her hands are doing, and how hard she is talking.
+  gesture?: Gesture
+  talk?: number
 }
 export const standing = (clock = 0): StagePose => ({
   action: 'ready',
@@ -163,7 +168,7 @@ function stance(p: Shape, state: StagePose, id: Identity, strideMix: V, dt: numb
   if (!kaia && id !== 'elara') readyPose(p, state, id, close)
   if (state.action === 'step') {
     strideMix.set(0, 0, 0)
-    return quickStep(p, state, kaia)
+    return id === star ? sweep(p, state) : quickStep(p, state, kaia)
   }
   const speed = Math.hypot(state.forward, state.lateral)
   // The stick accelerates almost instantly. Blend the direction and the
@@ -174,6 +179,7 @@ function stance(p: Shape, state: StagePose, id: Identity, strideMix: V, dt: numb
   const desired = v(state.forward * norm, amount, state.lateral * norm)
   strideMix.add(desired.sub(strideMix).clampLength(0, dt * 16))
   const weight = strideMix.y
+  if (id === star) return glide(p, strideMix)
   if (weight > 0.0001) {
     const a = state.walk * 2 * PI
     const forward = strideMix.x / weight,
@@ -1214,6 +1220,7 @@ export class Animator {
   slack = 0
   turning = ''
   falling = false
+  talking = false
   facing = new Q()
   strideMix = new V()
   soles = [0, 1].map(() => ({ fixed: false, world: v(), offset: v() }))
@@ -1336,14 +1343,16 @@ export class Animator {
     const { actor, p, raw } = this
     const k = actor.id === 'kaia',
       { action, clock, tick } = state
-    const stateKey = action === 'guard' && state.guardLow ? 'duck' : action
+    const stateKey = action === 'guard' && state.guardLow ? 'duck' : (state.gesture ?? action)
     if (
       this.lastState !== stateKey ||
       (tick < this.lastTick - 0.5 &&
         (isAttack(action) || action === 'tumble' || action === 'hurt' || action === 'block'))
     ) {
       copyShape(this.source, p)
-      this.blendDuration = this.handoff(action)
+      // Nobody is in a hurry while they are talking.
+      this.blendDuration = state.gesture || this.talking ? 0.36 : this.handoff(action)
+      this.talking = !!state.gesture
       this.blend = this.blendDuration
       this.falling = this.lastState === 'tumble' || this.lastState === 'crumple'
       this.lastState = stateKey
@@ -1364,13 +1373,21 @@ export class Animator {
         kick(raw, base, tick, state.gap, state.defended, action)
       else punch(raw, base, tick, state.gap, state.defended, action)
       poseStrike[action]?.pose(raw, state)
-    } else if (action === 'show') showcase(raw, state, k)
+    } else if (action === 'show') {
+      if (state.gesture) converse(raw, state, actor.id)
+      else showcase(raw, state, k)
+    } else if (action === 'ready' && state.gesture) agree(raw)
     else if (action === 'guard') protect(raw, !!state.guardLow)
     else if (action === 'hurt' || action === 'block') impact(raw, state)
     else if (action === 'crumple') collapse(raw, state)
     else if (action === 'burst') release(raw, state)
     else if (action === 'fall' || action === 'win' || action === 'intro') ending(raw, state, k)
-    if (action === 'win' || action === 'intro' || action === 'show' || action === 'throw')
+    if (
+      action === 'win' ||
+      action === 'intro' ||
+      (action === 'show' && !state.gesture) ||
+      action === 'throw'
+    )
       flair(raw, state, actor.id)
     if (action === 'guard' || action === 'block') guardStyle(raw, state, actor.id)
     regard(raw, state)

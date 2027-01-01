@@ -33,6 +33,7 @@ const jaw: Record<Identity, readonly [number, number]> = {
   zuri: [363, 762],
   veyra: [324, 780],
   tara: [322, 780],
+  vesper: [324, 780],
 }
 export const mouthOf = (id: Identity) => ({ x: jaw[id][0], y: jaw[id][1], w: 400, h: 240 })
 export const onAtlas = (px: number) => px / ATLAS
@@ -91,12 +92,18 @@ const manner: Record<Identity, { win: Look; after: Look; enter: Look; ease: Look
     enter: ['fierce', 'own'],
     ease: ['shut', 'smile'],
   },
+  vesper: {
+    win: ['half', 'own'],
+    after: ['half', 'smile'],
+    enter: ['shut', 'own'],
+    ease: ['half', 'smile'],
+  },
 }
 const hash = (n: number) => {
   const x = Math.sin(n * 127.1 + 11.7) * 43758.5453
   return x - Math.floor(x)
 }
-const seed = { kaia: 1, elara: 2, rumi: 3, zuri: 4, veyra: 5, tara: 6 }
+const seed = { kaia: 1, elara: 2, rumi: 3, zuri: 4, veyra: 5, tara: 6, vesper: 7 }
 // A blink takes a sixth of a second and comes every few. Some come in pairs.
 export function blink(id: Identity, clock: number): Eyes | null {
   const beat = 3.1
@@ -184,5 +191,13 @@ export function expression(id: Identity, s: Feeling): Look {
   const closing = calm && blink(id, s.clock)
   if (closing) lid = closing
   if (s.voice && s.voice >= 0.1 && lid !== 'wince' && lid !== 'out') mouth = speak(s.voice, s.clock)
+  return [lid, mouth]
+}
+// The same face in a conversation. The script says how she feels, and the line
+// she is on says what her mouth does.
+export function speaking(id: Identity, look: Look, loud: number, clock: number): Look {
+  let [lid, mouth] = look
+  if (lid === 'own' || lid === 'half' || lid === 'sorrow') lid = blink(id, clock) ?? lid
+  if (loud >= 0.1) mouth = speak(Math.min(0.6, loud), clock)
   return [lid, mouth]
 }

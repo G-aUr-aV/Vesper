@@ -51,6 +51,13 @@ const moods: Record<Arena, Mood> = {
     shade: 0xb794b0,
     gloss: 0.17,
   },
+  evenfall: {
+    sun: { u: 0.5, height: 0.36, color: 0xffc98a, power: 1 },
+    glow: { u: 0.02, height: 0.4, color: 0x8f8cff, power: 0.8 },
+    day: [1.07, 0.99, 1.02],
+    shade: 0x9684dc,
+    gloss: 0.3,
+  },
 }
 // One set of uniforms lights both fighters. Everything here is display colour,
 // like the paint it falls on.
@@ -71,6 +78,9 @@ export const light = {
   // The sky and the boards go dark for the blows that decide a round, and the
   // fighters do not.
   dim: uniform(1),
+  // How far the sky has gone over to the evening star. At 1 the painting keeps
+  // its shapes, loses its day, and star trails turn above it.
+  night: uniform(0),
 }
 const right = new T.Vector3(),
   ahead = new T.Vector3()
