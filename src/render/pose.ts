@@ -15,6 +15,19 @@ const v = (x = 0, y = 0, z = 0) => new V(x, y, z)
 const front = v(0, 0, 1),
   back = v(0, 0, -1)
 const xyz = (p: V) => new Q().setFromEuler(new Euler(p.x * D, p.y * D, p.z * D, 'YXZ'))
+// The same turn, and then a roll about the spine. Only a body on the floor
+// needs it: lying down, the three angles above can no longer show a cheek.
+const rolled = (p: V, roll: number) => {
+  const q = xyz(p)
+  return roll ? q.multiply(new Q().setFromAxisAngle(new V(0, 1, 0), roll * D)) : q
+}
+// The angles of a foot from where its toes and its instep point.
+const foot = (toes: V, instep: V) => {
+  const z = toes.normalize(),
+    x = new V().crossVectors(instep, z).normalize()
+  const e = new Euler().setFromRotationMatrix(new Matrix4().makeBasis(x, z.clone().cross(x), z), 'YXZ')
+  return new V(e.x / D, e.y / D, e.z / D)
+}
 // At contact the game holds the exact strike pose for hit stop. Sample the
 // windup up to that instant instead of repeating the opening frame then
 // skipping the last frame before a hit, especially noticeable at 120 Hz.
@@ -66,6 +79,8 @@ export type StagePose = {
   // Blown off both feet, rather than swept or sat down.
   felled?: boolean
   turn?: number
+  // Degrees down to the rival's eyes, or up to them.
+  sight?: number
 }
 export const standing = (clock = 0): StagePose => ({
   action: 'ready',
@@ -94,6 +109,9 @@ function shape() {
     ankleR: v(),
     kneeL: v(),
     kneeR: v(),
+    // Degrees of roll about the spine: hips, chest, head. Below zero turns
+    // that part toward the camera.
+    twist: v(),
   }
 }
 export type Shape = ReturnType<typeof shape>
@@ -755,6 +773,21 @@ function defense(p: Shape, s: StagePose, falling = false) {
 // the same clock: it leaves the floor inside the slow motion, lands flat on
 // `slam`, and the bounce runs from the hips out to the heels and the hands.
 const laid = shape()
+// Feet that nothing holds up. On her back they fall open or stand on the heel,
+// on her front they lie along the instep.
+const soles = {
+  right: [
+    foot(v(-0.66, 0.67, 0.34), v(0.1, 0.36, -1)),
+    foot(v(0.2, -0.04, 1), v(0, 1, 0)),
+    foot(v(0.74, 0.3, 0.6), v(0.05, 1, -0.5)),
+  ],
+  left: [
+    foot(v(0.66, 0.67, 0.34), v(-0.1, 0.36, -1)),
+    foot(v(-0.2, -0.04, 1), v(0, 1, 0)),
+    foot(v(-0.74, 0.3, 0.6), v(-0.05, 1, -0.5)),
+  ],
+  prone: [foot(v(0.34, -0.2, -1), v(0.05, -1, 0.2)), foot(v(-0.56, -0.18, -0.8), v(-0.1, -1, 0.2))],
+}
 function plummet(p: Shape, s: StagePose, slam: number) {
   const t = s.tick,
     x = t / slam,
@@ -806,20 +839,37 @@ function plummet(p: Shape, s: StagePose, slam: number) {
   move(p.armR, drop, -0.53, 0.38, -0.36)
   move(p.poleL, drop, 1, 0.12, -0.3)
   move(p.poleR, drop, -1, 0.12, -0.3)
-  // Flat out. Hips first, then the hands, then one heel after the other.
-  const flat = ramp(0, chin ? 9 : 5, after)
+  // Flat out, and limp. Nothing lands square: one leg lies long with its foot
+  // fallen open, the other knee stays up for a moment and then gives way.
+  const flat = ramp(0, chin ? 9 : 5, after),
+    give = ramp(17, 39, after)
+  const near = d < 0
+  const long_ = near ? p.legR : p.legL,
+    bent = near ? p.legL : p.legR
+  const w = near ? 1 : -1
   move(p.hip, flat, 0, 0.113, -0.27)
-  move(p.pel, flat, -83, -6, 1)
-  move(p.chest, flat, -93, 2, 1)
-  move(p.head, ramp(0, 3, after), -93, 18 * d, 0)
-  move(p.head, ramp(6, 15, after), -88, 41 * d, 0)
-  move(p.armL, ramp(0, 4, after), 0.55, 0.066, -0.2)
-  move(p.armR, ramp(1, 5, after), -0.51, 0.066, -0.56)
-  move(p.legL, ramp(1, 8, after), 0.184, 0.083, 0.55)
-  move(p.legR, ramp(0, 6, after), -0.186, 0.083, 0.45)
-  move(p.kneeR, ramp(0, 6, after), -0.46, 1, 0)
-  move(p.ankleL, ramp(3, 9, after), -67, 19, 8)
-  move(p.ankleR, ramp(2, 8, after), -66, -23, -8)
+  move(p.pel, flat, -84, -5 * w, 1)
+  move(p.chest, flat, -93, 7 * w, 1)
+  move(p.head, ramp(0, 3, after), -93, 0, 0)
+  move(p.head, ramp(6, 15, after), -86, -9 * w, 0)
+  move(p.twist, flat, -13 * w, -5, 0)
+  move(p.twist, ramp(5, 17, after), -13 * w, -7, -47)
+  move(p.twist, give, -5 * w, -9, -64)
+  move(near ? p.armL : p.armR, ramp(0, 4, after), 0.49 * w, 0.06, -0.9)
+  move(near ? p.armR : p.armL, ramp(1, 6, after), -0.53 * w, 0.06, -0.53)
+  move(near ? p.poleL : p.poleR, flat, w, 0.16, 0.5)
+  move(near ? p.poleR : p.poleL, flat, -w, 0.14, -0.35)
+  move(long_, ramp(0, 7, after), -0.27 * w, 0.083, 0.57)
+  move(bent, ramp(1, 8, after), 0.13 * w, 0.088, 0.24)
+  move(bent, give, 0.29 * w, 0.076, 0.37)
+  move(near ? p.kneeR : p.kneeL, ramp(0, 6, after), -0.9 * w, 0.72, 0)
+  move(near ? p.kneeL : p.kneeR, ramp(0, 6, after), 0.36 * w, 1, 0.12)
+  move(near ? p.kneeL : p.kneeR, give, 1.1 * w, 0.26, 0.05)
+  const [fallen, planted, spent] = near ? soles.right : soles.left
+  const [far, close] = near ? [p.ankleR, p.ankleL] : [p.ankleL, p.ankleR]
+  far.lerp(fallen, ramp(2, 11, after))
+  close.lerp(planted, ramp(2, 8, after))
+  close.lerp(spent, give)
   const hop = bell(1, 11, after) + 0.27 * bell(11, 18, after)
   add(p.hip, hop, 0, chin ? 0.045 : 0.1, -0.03)
   add(p.pel, hop, 7, 0, 0)
@@ -862,26 +912,33 @@ function fold(p: Shape, t: number, slam: number, d: number) {
   move(p.kneeR, kneel, -0.32, -0.5, 1)
   move(p.armL, kneel, 0.15, 0.58, 0.02)
   move(p.armR, kneel, -0.12, 0.55, 0)
-  const flat = ramp(0, 5, after)
-  move(p.hip, tip, 0, 0.155, -0.3)
-  move(p.pel, tip, 79, 0, 5 * d)
-  move(p.chest, tip, 91, 0, 5 * d)
-  move(p.head, tip, 66, 48 * d, 0)
-  move(p.head, flat, 82, 63 * d, 0)
-  move(p.legL, tip, 0.16, 0.14, -1.06)
-  move(p.legR, tip, -0.15, 0.2, -1.03)
-  move(p.legL, flat, 0.17, 0.11, -1.07)
-  move(p.legR, flat, -0.16, 0.11, -1.05)
-  move(p.ankleL, tip, 148, 12, 0)
-  move(p.ankleR, tip, 151, -15, 0)
-  move(p.kneeL, tip, 0.3, -1, 0.1)
-  move(p.kneeR, tip, -0.3, -1, 0.1)
-  move(p.armL, tip, 0.37, 0.16, 0.16)
-  move(p.armR, tip, -0.31, 0.16, 0.02)
-  move(p.armL, flat, 0.42, 0.06, 0.37)
-  move(p.armR, flat, -0.29, 0.06, -0.3)
-  move(p.poleL, tip, 1, 0.25, -0.2)
-  move(p.poleR, tip, -1, 0.25, 0.3)
+  const flat = ramp(0, 5, after),
+    give = ramp(13, 33, after)
+  move(p.hip, tip, 0, 0.15, -0.3)
+  move(p.pel, tip, 81, 0, 4 * d)
+  move(p.chest, tip, 92, 0, 5 * d)
+  move(p.chest, flat, 95, 0, 4 * d)
+  move(p.head, tip, 71, 0, 0)
+  move(p.head, flat, 92, 0, 7)
+  // Her cheek finds the boards, and the last of her breath lets the rest go.
+  move(p.twist, tip, -6, -4, -38)
+  move(p.twist, ramp(1, 11, after), -11, -9, -73)
+  move(p.legL, tip, 0.17, 0.13, -1.05)
+  move(p.legR, tip, -0.19, 0.19, -0.98)
+  move(p.legL, flat, 0.21, 0.07, -1.07)
+  move(p.legR, flat, -0.25, 0.07, -0.95)
+  move(p.legR, give, -0.33, 0.066, -0.87)
+  move(p.kneeL, tip, 1, -0.16, 0.1)
+  move(p.kneeR, tip, -1, -0.1, 0.16)
+  p.ankleL.lerp(soles.prone[0], tip)
+  p.ankleR.lerp(soles.prone[1], tip)
+  move(p.armL, tip, 0.37, 0.16, 0.3)
+  move(p.armR, tip, -0.33, 0.16, 0.05)
+  move(p.armL, flat, 0.41, 0.055, 0.49)
+  move(p.armR, flat, -0.39, 0.055, -0.06)
+  move(p.armR, give, -0.41, 0.05, -0.19)
+  move(p.poleL, tip, 1, 0.16, -0.25)
+  move(p.poleR, tip, -1, 0.16, 0.3)
   const hop = bell(1, 9, after)
   add(p.hip, hop, 0, 0.045, 0)
   add(p.chest, hop, -5, 0, 0)
@@ -904,6 +961,7 @@ function floored(p: Shape, s: StagePose) {
   move(p.pel, sit, -38, -22, 10)
   move(p.chest, sit, -18, -25, 17)
   move(p.head, sit, 2, -8, 6)
+  move(p.twist, sit, 0, 0, 0)
   move(p.armL, sit, 0.36, 0.55, 0.19)
   move(p.armR, sit, -0.35, 0.1, -0.33)
   move(p.legL, sit, 0.19, 0.098, 0.36)
@@ -1117,7 +1175,24 @@ const tucked = [
   ['LLowerLeg', 0.05],
   ['RLowerLeg', 0.05],
 ] as const
+// Her eyes stay on the rival: down at one on the floor, up at one in the air.
+// A strike or a blow moves the head itself, and the gaze waits.
+function regard(p: Shape, state: StagePose) {
+  const { action, tick } = state
+  const hold =
+    action === 'ready' || action === 'guard' || action === 'step' || action === 'landing'
+      ? 1
+      : action === 'win'
+        ? 1 - ramp(22, 52, tick)
+        : action === 'block'
+          ? 0.5
+          : action === 'down'
+            ? 0.7 * ramp(27, 40, tick)
+            : 0
+  if (hold) p.head.x += hold * clamp(state.sight ?? 0, -32, 36)
+}
 const laidOut = [...tucked, ['Hips', 0.09], ['UpperChest', 0.1]] as const
+const facedown = [...tucked, ['Hips', 0.12], ['UpperChest', 0.112]] as const
 export class Animator {
   actor: Actor
   p = shape()
@@ -1298,6 +1373,7 @@ export class Animator {
     if (action === 'win' || action === 'intro' || action === 'show' || action === 'throw')
       flair(raw, state, actor.id)
     if (action === 'guard' || action === 'block') guardStyle(raw, state, actor.id)
+    regard(raw, state)
     copyShape(p, raw)
     if (this.first || instant) this.blend = 0
     if (this.blend > 0) {
@@ -1319,7 +1395,7 @@ export class Animator {
         floors[j] = ground + 0.002
         foot.y = max(foot.y, floors[j])
         if (foot.y > 0.21) continue
-        const joint = this.legs[j].top.position.clone().applyQuaternion(xyz(p.pel)).add(p.hip)
+        const joint = this.legs[j].top.position.clone().applyQuaternion(rolled(p.pel, p.twist.x)).add(p.hip)
         const span = this.legs[j].a + this.legs[j].b - 0.004
         const projected = (joint.x - foot.x) ** 2 + (joint.z - foot.z) ** 2
         const dz = joint.y - foot.y - sqrt(max(0, span * span - projected))
@@ -1333,12 +1409,14 @@ export class Animator {
     const yaw = figure.quaternion,
       sc = figure.scale
     b.Hips.position.copy(p.hip)
-    b.Hips.quaternion.copy(xyz(p.pel))
-    const relative = b.Hips.quaternion.clone().invert().multiply(xyz(p.chest))
+    const upper = rolled(p.chest, p.twist.y),
+      face = rolled(p.head, p.twist.z)
+    b.Hips.quaternion.copy(rolled(p.pel, p.twist.x))
+    const relative = b.Hips.quaternion.clone().invert().multiply(upper)
     b.Spine.quaternion.identity().slerp(relative, 0.26)
     b.Chest.quaternion.identity().slerp(relative, 0.38)
     b.UpperChest.quaternion.identity().slerp(relative, 0.36)
-    b.Neck.quaternion.identity().slerp(xyz(p.chest).invert().multiply(xyz(p.head)), 0.36)
+    b.Neck.quaternion.identity().slerp(upper.clone().invert().multiply(face), 0.36)
     const chestRotation = b.Hips.quaternion.clone()
     const chest = p.hip.clone()
     const offset = new V()
@@ -1346,7 +1424,7 @@ export class Animator {
       chest.add(offset.copy(part.position).applyQuaternion(chestRotation))
       chestRotation.multiply(part.quaternion)
     }
-    b.Head.quaternion.copy(chestRotation).multiply(b.Neck.quaternion).invert().multiply(xyz(p.head))
+    b.Head.quaternion.copy(chestRotation).multiply(b.Neck.quaternion).invert().multiply(face)
     for (const i of [0, 1]) {
       const a = this.arms[i],
         l = this.legs[i]
@@ -1425,7 +1503,7 @@ export class Animator {
         figure.position.add(shift.applyQuaternion(figure.quaternion))
         figure.quaternion.multiply(q)
       }
-      this.settle(laidOut)
+      this.settle(state.reaction === 'body' ? facedown : laidOut)
     }
     figure.updateMatrixWorld(true)
     for (const strand of this.strands) strand.step(dt, clock, instant || this.first, this.wind)

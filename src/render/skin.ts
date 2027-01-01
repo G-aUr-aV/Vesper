@@ -5,7 +5,6 @@ import {
   cameraProjectionMatrix,
   cameraViewMatrix,
   float,
-  mat3,
   materialColor,
   mix,
   modelWorldMatrix,
@@ -16,20 +15,55 @@ import {
   uniform,
   uniformArray,
   varyingProperty,
-  vertexColor,
   vec2,
   vec3,
   vec4,
   Discard,
+  dFdx,
+  dFdy,
   Fn,
   If,
+  uv,
 } from 'three/tsl'
 import { light } from './light'
+import { brow, mouthOf, onAtlas, slide, eyes, lips } from './face'
+import type { Look } from './face'
+import type { Identity } from '../sim/moves.ts'
+
+// The part of a fighter that changes her mind. Two windows in the painting, one
+// over the eyes and one over the mouth, can show a picture from a second sheet.
+export function mask(id: Identity, sheet: T.Texture) {
+  const windows = [brow, mouthOf(id)].map((home) => ({ home, pick: uniform(new T.Vector3()) }))
+  const wear = ([lid, mouth]: Look) => {
+    windows[0].pick.value.set(...slide(id, 'eyes', eyes.indexOf(lid)))
+    windows[1].pick.value.set(...slide(id, 'lips', lips.indexOf(mouth)))
+  }
+  // Most pixels of a body are not a face. They only pay for two comparisons.
+  const paint = (color: T.Node<'vec3'>) => {
+    const at = uv().toVar(),
+      across = dFdx(at).toVar(),
+      down = dFdy(at).toVar()
+    for (const { home, pick } of windows) {
+      const from = at.sub(vec2(onAtlas(home.x), onAtlas(home.y))).toVar()
+      const inside = from.x
+        .greaterThan(0)
+        .and(from.y.greaterThan(0))
+        .and(from.x.lessThan(onAtlas(home.w)))
+        .and(from.y.lessThan(onAtlas(home.h)))
+      If(inside.and(pick.z.greaterThan(0)), () => {
+        const other = texture(sheet, at.add(pick.xy)).grad(across, down)
+        ;(color as any).assign(mix(color, other.rgb, other.a))
+      })
+    }
+  }
+  return { wear, paint }
+}
+export type Mask = ReturnType<typeof mask>
 
 // This fixed rig fits into a 2.1 KiB block on both graphics backends.
 // Fold the bind transforms into each joint once per draw. Keep the
 // artwork, all four weights and the existing skinned mesh for animation.
-export function skin(body: T.SkinnedMesh, material: T.MeshBasicNodeMaterial) {
+export function skin(body: T.SkinnedMesh, material: T.MeshBasicNodeMaterial, face: Mask | null) {
   const { bones, boneInverses } = body.skeleton
   const matrices = bones.map(() => new T.Matrix4())
   const palette = uniformArray(matrices, 'mat4' as const)
@@ -44,91 +78,152 @@ export function skin(body: T.SkinnedMesh, material: T.MeshBasicNodeMaterial) {
   // Each mesh has its own uniform block. The GPU pipeline still shares
   // the same shader code, but a mirror cannot reuse the first pose.
   material.customProgramCacheKey = () => 'VesperSkin:' + body.uuid
-  const pose = Fn(([p, w]: any[]) => {
+  // One blended transform serves the position and the relief alike.
+  const bent = Fn(() => {
     const joints = attribute('skinIndex', 'uvec4')
     const weights = attribute('skinWeight', 'vec4')
-    const v = vec4(p, w)
-    const point = palette.element(joints.x).mul(v).mul(weights.x).toVar()
+    const joint = (n: any, share: any) => palette.element(n).mul(share as any) as any
+    const blend = joint(joints.x, weights.x).toVar()
     If(weights.y.greaterThan(0), () => {
-      point.addAssign(palette.element(joints.y).mul(v).mul(weights.y))
+      blend.addAssign(joint(joints.y, weights.y))
     })
     If(weights.z.add(weights.w).greaterThan(0), () => {
-      point.addAssign(palette.element(joints.z).mul(v).mul(weights.z))
-      point.addAssign(palette.element(joints.w).mul(v).mul(weights.w))
+      blend.addAssign(joint(joints.z, weights.z))
+      blend.addAssign(joint(joints.w, weights.w))
     })
-    return point.xyz
+    return blend
   })
-  const place = varyingProperty('vec3', 'vPlace'),
-    slope = varyingProperty('vec3', 'vSlope'),
-    skull = varyingProperty('float', 'vSkull')
-  material.setupPosition = () => {
-    const bump = attribute('relief', 'vec4')
-    positionLocal.assign(pose(positionGeometry, float(1)))
-    place.assign(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz)
-    slope.assign(mat3(modelWorldMatrix).mul(pose(bump.xyz, float(0))))
-    skull.assign(bump.w)
-    return positionLocal
-  }
+  const pose = bent as unknown as () => any
   // The paint already holds its own soft shading. Add only what paint cannot
   // know: which side faces away, where the sun catches an edge, and a blow.
-  material.colorNode = Fn(() => {
-    const ink = vertexColor().toVar()
-    const paint = materialColor.rgb.mul(ink.rgb).toVar()
+  // There are more vertices on a fighter than a phone can tell apart, so all of
+  // it is worked out there. A pixel reads the paint and blends three colours.
+  const cast = varyingProperty('vec3', 'vCast'),
+    trim = varyingProperty('vec3', 'vTrim'),
+    blow = varyingProperty('vec3', 'vBlow'),
+    edge = varyingProperty('float', 'vEdge')
+  material.setupPosition = () => {
+    const bump = attribute('relief', 'vec4')
+    const ink = attribute('color', 'vec4')
+    const skull = bump.w
+    const bend = pose().toVar()
+    positionLocal.assign(bend.mul(vec4(positionGeometry, 1)).xyz)
+    const place = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.toVar()
+    const raw = vec4(modelWorldMatrix.mul(bend.mul(vec4(bump.xyz, 0)) as T.Node<'vec4'>))
+      .xyz.normalize()
+      .toVar()
     // Folds, collars and the gaps between layers hold the arena's shade.
-    const fold = smoothstep(0.02, 0.62, ink.a)
-    const view = cameraPosition.sub(place).normalize()
-    const raw = slope.normalize()
-    const facing = raw.dot(view)
+    const fold = smoothstep(0.02, 0.62, ink.a).toVar()
+    const facing = raw.dot(cameraPosition.sub(place).normalize()).toVar()
     // Cloth is a single sheet. Seen from behind, its relief points away.
-    const n = raw.mul(facing.lessThan(0).select(float(-1), float(1))).toVar()
-    const edge = float(1).sub(facing.abs())
-    const lit = smoothstep(-0.34, 0.1, n.dot(light.key))
+    const n = raw.mul(facing.lessThan(-0.12).select(float(-1), float(1))).toVar()
+    const lit = smoothstep(-0.34, 0.1, n.dot(light.key)).toVar()
     const tone = mix(light.shade, light.day, mix(lit, lit.mul(0.45).add(0.55), skull)).mul(
       mix(light.shade.mul(0.78), vec3(1), mix(fold, fold.mul(0.55).add(0.45), skull)),
     )
-    const line = smoothstep(0.38, 0.72, edge)
-    const rim = light.sunColor
-      .mul(smoothstep(-0.12, 0.5, n.dot(light.sun)))
-      .add(light.glowColor.mul(smoothstep(0.02, 0.62, n.dot(light.glow))))
-      .mul(line)
-      .mul(fold)
-      .mul(mix(float(0.95), float(0.55), skull))
-    const gap = light.flash.sub(place)
-    const reach = float(1).div(gap.dot(gap).mul(7).add(1))
-    const struck = light.flashColor.mul(reach).mul(n.dot(gap.normalize()).mul(0.5).add(0.5).pow(1.6))
+    const gap = light.flash.sub(place).toVar()
+    const struck = light.flashColor
+      .mul(n.dot(gap.normalize()).mul(0.5).add(0.5).pow(1.6))
+      .div(gap.dot(gap).mul(7).add(1))
+      .toVar()
+    cast.assign(tone.mul(struck.add(1)).mul(ink.rgb))
+    blow.assign(struck.mul(0.2))
+    trim.assign(
+      light.sunColor
+        .mul(smoothstep(-0.12, 0.5, n.dot(light.sun)))
+        .add(light.glowColor.mul(smoothstep(0.02, 0.62, n.dot(light.glow))))
+        .mul(fold)
+        .mul(mix(float(0.95), float(0.55), skull)),
+    )
+    edge.assign(facing)
+    return positionLocal
+  }
+  material.colorNode = Fn(() => {
+    const paint = materialColor.rgb.toVar()
+    face?.paint(paint)
+    const rim = trim.mul(smoothstep(0.38, 0.72, float(1).sub(edge.abs())))
     return vec4(
       paint
-        .mul(tone)
-        .mul(struck.add(1))
+        .mul(cast)
         .add(rim.mul(paint.mul(0.55).add(0.45)))
-        .add(struck.mul(0.2)),
+        .add(blow),
       1,
     )
   })()
-  const world = Fn(() => modelWorldMatrix.mul(vec4(pose(positionGeometry, float(1)), 1)).xyz)
+  const world = Fn(() => modelWorldMatrix.mul(pose().mul(vec4(positionGeometry, 1)) as T.Node<'vec4'>).xyz)
   return { palette, world }
 }
 type Skin = ReturnType<typeof skin>
+// The bone that moves each vertex most.
+function lead(geo: T.BufferGeometry, v: number) {
+  const { skinIndex, skinWeight } = geo.attributes
+  let best = 0
+  for (let j = 1; j < 4; j++) if (skinWeight.getComponent(v, j) > skinWeight.getComponent(v, best)) best = j
+  return skinIndex.getComponent(v, best)
+}
+// A floor gives back hardly anything above the hip of a fighter on her feet.
+export function legs(body: T.SkinnedMesh, index: T.BufferAttribute) {
+  const upper = body.skeleton.bones.map((bone) => {
+    let at: T.Object3D | null = bone
+    while (at && at.name !== 'Spine') at = at.parent
+    return !!at
+  })
+  const list: number[] = []
+  for (let i = 0; i < index.count; i += 3) {
+    const tri = [index.getX(i), index.getX(i + 1), index.getX(i + 2)]
+    if (!tri.every((v) => upper[lead(body.geometry, v)])) list.push(...tri)
+  }
+  return new T.Uint16BufferAttribute(list, 1)
+}
+// A shadow is only an outline. Gather the vertices of each bone into small
+// cells and keep one from each, and a quarter of the triangles draw the same one.
+export function outline(geo: T.BufferGeometry, index: T.BufferAttribute, cell = 0.055) {
+  const { position } = geo.attributes
+  const cells = new Map<number, number>()
+  const near = new Map<number, number>()
+  const gather = (v: number) => {
+    let kept = near.get(v)
+    if (kept === undefined) {
+      let key = lead(geo, v)
+      for (let j = 0; j < 3; j++) key = key * 128 + Math.round(position.getComponent(v, j) / cell) + 64
+      kept = cells.get(key) ?? v
+      cells.set(key, kept)
+      near.set(v, kept)
+    }
+    return kept
+  }
+  const list: number[] = [],
+    seen = new Set<number>()
+  for (let i = 0; i < index.count; i += 3) {
+    const tri = [gather(index.getX(i)), gather(index.getX(i + 1)), gather(index.getX(i + 2))]
+    if (tri[0] === tri[1] || tri[1] === tri[2] || tri[2] === tri[0]) continue
+    const [a, b, c] = [...tri].sort((a, b) => a - b)
+    const key = (a * 65536 + b) * 65536 + c
+    if (seen.has(key)) continue
+    seen.add(key)
+    list.push(...tri)
+  }
+  return new T.Uint16BufferAttribute(list, 1)
+}
 // The printed floor, seen through a shadow. Painting the floor's own picture a
 // shade darker needs no blending, so limbs that overlap never darken twice.
 export function shadow(body: T.SkinnedMesh, { world }: Skin, floor: T.Texture, radius: number) {
   const centre = uniform(new T.Vector2())
   const map = texture(floor)
   const material = new T.MeshBasicNodeMaterial({ side: T.DoubleSide, toneMapped: false })
-  const spot = varyingProperty('vec2', 'vSpot')
+  const spot = varyingProperty('vec2', 'vSpot'),
+    dark = varyingProperty('vec3', 'vDark')
   material.customProgramCacheKey = () => 'VesperShadow:' + body.uuid
   material.vertexNode = Fn(() => {
     const p = world().toVar()
     const flat = p.xz.add(light.cast.mul(p.y.max(0))).toVar()
-    spot.assign(flat)
+    // Stop at the rim here, so that no pixel has to be thrown away later.
+    flat.mulAssign(float(radius).div(flat.length().max(radius)))
+    spot.assign(vec2(flat.x.div(radius).mul(0.5).add(0.5), float(0.5).sub(flat.y.div(radius).mul(0.5))))
+    dark.assign(mix(vec3(0.46, 0.4, 0.58), vec3(1), smoothstep(0.35, 1.75, flat.sub(centre).length())))
     return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(flat.x, 0.0042, flat.y, 1))
   })()
-  material.colorNode = Fn(() => {
-    Discard(spot.length().greaterThan(radius))
-    const uv = vec2(spot.x.div(radius).mul(0.5).add(0.5), float(0.5).sub(spot.y.div(radius).mul(0.5)))
-    const fade = smoothstep(0.35, 1.75, spot.sub(centre).length())
-    return vec4(map.sample(uv).rgb.mul(mix(vec3(0.46, 0.4, 0.58), vec3(1), fade)), 1)
-  })()
+  material.colorNode = vec4(map.sample(spot).rgb.mul(dark), 1)
   // Where two fighters overlap, the darker shadow wins.
   material.blending = T.CustomBlending
   material.blendEquation = T.MinEquation

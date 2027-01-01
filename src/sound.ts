@@ -49,7 +49,9 @@ export class AudioDesk {
   music = true
   voices = true
   speaking?: AudioBufferSourceNode
-  request?: { name: Clip; expires: number; volume: number }
+  // The line in the air: whose it is, and when it began.
+  private line?: { side: number; since: number; wave: Float32Array; rate: number }
+  request?: { name: Clip; expires: number; volume: number; side?: number }
   lastCry = -1000
   localSide = 0
   network = false
@@ -121,7 +123,7 @@ export class AudioDesk {
       const buf = await ctx.decodeAudioData(await this.read(name))
       this.assets[name] = buf
       if (this.request?.name === name && performance.now() < this.request.expires)
-        this.voice(name, this.request.volume)
+        this.voice(name, this.request.volume, this.request.side)
     } catch {
       this.blocked = true
     }
@@ -215,15 +217,36 @@ export class AudioDesk {
     this.speaking?.stop()
     this.speaking = undefined
     this.request = undefined
+    this.line = undefined
   }
-  voice(name: Clip, volume = 1) {
+  // How loud a fighter's own voice is right now, from 0 to 1. Her lips follow.
+  loudness(side: number) {
+    if (!this.ctx || this.line?.side !== side) return 0
+    const { since, wave, rate } = this.line
+    const from = Math.floor((this.ctx.currentTime - since) * rate)
+    if (from < 0 || from >= wave.length) return 0
+    let sum = 0,
+      n = 0
+    for (let i = from; i < Math.min(wave.length, from + rate * 0.04); i += 12, n++) sum += wave[i] ** 2
+    return Math.min(1, 4.2 * Math.sqrt(sum / n))
+  }
+  voice(name: Clip, volume = 1, side?: number) {
     this.silence()
     if (!this.voices || !this.enabled) return
     if (!this.assets[name] && this.ctx) {
-      this.request = { name, expires: performance.now() + 460, volume }
+      this.request = { name, expires: performance.now() + 460, volume, side }
       return
     }
     this.speaking = this.sample(name, volume)
+    if (this.speaking && side !== undefined) {
+      const sound = this.assets[name]!
+      this.line = {
+        side,
+        since: this.ctx!.currentTime,
+        wave: sound.getChannelData(0),
+        rate: sound.sampleRate,
+      }
+    }
   }
   beep(f = 573, hz = 992, vol = 0.109, delay = 0) {
     const ctx = this.ctx
@@ -300,13 +323,13 @@ export class AudioDesk {
     const pitch = (c.side === 0 ? 1 : 0.963) * (0.956 + Math.random() * 0.094)
     switch (c.event) {
       case 'entrance':
-        this.voice(`${fighter.id}-intro`, 0.93)
+        this.voice(`${fighter.id}-intro`, 0.93, c.side)
         break
       case 'announce':
         this.voice(g.round === 1 ? 'round1' : g.round === 2 ? 'round2' : 'finalround')
         break
       case 'salute':
-        if (g.matchOver) this.voice(`${fighter.id}-win`, 0.91)
+        if (g.matchOver) this.voice(`${fighter.id}-win`, 0.91, c.side)
         break
       case 'tech':
       case 'perfect':
@@ -321,7 +344,7 @@ export class AudioDesk {
         break
       case 'ultimate':
         this.sample('surge', 0.74)
-        this.voice(`${fighter.id}-ult`, 1.04)
+        this.voice(`${fighter.id}-ult`, 1.04, c.side)
         break
       case 'bell':
         this.lastCry = -1000

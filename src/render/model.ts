@@ -1,4 +1,5 @@
-import { reflection, shadow, skin } from './skin'
+import { legs, mask, outline, reflection, shadow, skin } from './skin'
+import type { Look as Expression } from './face'
 import { light } from './light'
 import { rim } from './district'
 import type { Look } from '../progress'
@@ -7,7 +8,7 @@ import * as T from 'three/webgpu'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { MeshoptDecoder as portableDecoder } from 'meshopt-js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { GLTFLoader, type GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 import type { Identity } from '../sim/moves.ts'
 export type Who = Identity
@@ -19,8 +20,55 @@ const decoder = MeshoptDecoder.supported
       () => portableDecoder,
     )
   : Promise.resolve(portableDecoder)
+async function picture(file: Blob) {
+  try {
+    return await createImageBitmap(file, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+  } catch {
+    // Older Safari has no such options.
+    const url = URL.createObjectURL(file)
+    try {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return image
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
+}
+// The stock loader fetches each picture back through a blob address, which a
+// page with a strict content policy refuses. Decode the bytes directly.
+const paint = (parser: GLTFParser) => ({
+  name: 'EXT_texture_webp',
+  async loadTexture(index: number) {
+    const { textures, images } = parser.json
+    const { source, extensions } = textures[index]
+    const { bufferView, mimeType } = images[extensions?.EXT_texture_webp.source ?? source]
+    const file = new Blob([await parser.getDependency('bufferView', bufferView)], { type: mimeType })
+    const texture = new T.Texture(await picture(file))
+    texture.flipY = false
+    texture.wrapS = texture.wrapT = T.RepeatWrapping
+    texture.needsUpdate = true
+    parser.associations.set(texture, { textures: index })
+    return texture
+  },
+})
+// Her other expressions. Without them she still fights, with one face.
+async function visage(id: Who) {
+  try {
+    const file = await fetch(art(id + '-face.webp'))
+    if (!file.ok) return null
+    const sheet = new T.Texture(await picture(await file.blob()))
+    sheet.flipY = false
+    sheet.needsUpdate = true
+    return sheet
+  } catch {
+    return null
+  }
+}
 export async function loadRole(id: Who) {
-  const loader = new GLTFLoader().setMeshoptDecoder(await decoder)
+  const faces = visage(id)
+  const loader = new GLTFLoader().setMeshoptDecoder(await decoder).register(paint)
   const gltf = await loader.loadAsync(art(id + '.glb'))
   const figure = gltf.scene
   const body = figure.getObjectByName('Weave') as T.SkinnedMesh
@@ -55,7 +103,7 @@ export async function loadRole(id: Who) {
     }),
   )
   indices.push(geo.index!)
-  return rig(id, figure, material, indices, ink)
+  return rig(id, figure, material, indices, ink, await faces)
 }
 function rig(
   id: Who,
@@ -63,12 +111,14 @@ function rig(
   material: T.MeshBasicNodeMaterial,
   indices: T.BufferAttribute[],
   ink: Uint8Array,
+  sheet: T.Texture | null,
 ): Actor {
   const body = figure.getObjectByName('Weave') as T.SkinnedMesh
   const bones = Object.fromEntries(body.skeleton.bones.map((b) => [b.name, b]))
   const geo = body.geometry
   body.material = material
-  const rigged = skin(body, material)
+  const face = sheet && mask(id, sheet)
+  const rigged = skin(body, material, face)
   const ground = shadow(body, rigged, material.map!, rim)
   const mirrored = reflection(body, rigged, material.map!, rim)
   for (const { mesh } of [ground, mirrored]) {
@@ -83,6 +133,7 @@ function rig(
   figure.renderOrder = -2
   const pattern = body.userData.outfit as { base: number; coat: number; color: number[][] }
   const cuts = new Map<number, T.BufferAttribute>()
+  const shapes = new Map<number, Record<'whole' | 'shade' | 'legs', T.BufferAttribute>>()
   let selection = 0,
     dye = 0,
     level = 1
@@ -106,11 +157,23 @@ function rig(
     }
     return index
   }
+  const gloss = () => {
+    const { whole, legs } = shapes.get(selection)!
+    const index = bones.Hips.matrixWorld.elements[13] > 0.58 ? legs : whole
+    const { geometry } = mirrored.mesh
+    if (geometry.index !== index) geometry.setIndex(index)
+  }
   const detail = (value: number) => {
     level = value
     const index = cut(level)
     if (geo.index !== index) geo.setIndex(index)
-    for (const { mesh } of [ground, mirrored]) mesh.geometry.setIndex(cut(0))
+    let shape = shapes.get(selection)
+    if (!shape) {
+      const whole = cut(0)
+      shapes.set(selection, (shape = { whole, shade: outline(geo, whole), legs: legs(body, whole) }))
+    }
+    ground.mesh.geometry.setIndex(shape.shade)
+    gloss()
   }
   // What the floor shows of this fighter: where her light stops, and, on a
   // good graphics tier, her reflection.
@@ -119,6 +182,7 @@ function rig(
     ground.mesh.visible = on
     mirrored.mesh.visible = on && polished
     if (!on) return
+    gloss()
     ground.map.value = floor
     const hips = bones.Hips.matrixWorld.elements
     ground.centre.value.set(
@@ -176,7 +240,7 @@ function rig(
     for (const [key, value] of Object.entries(geo.attributes)) g.setAttribute(key, value)
     g.setAttribute('color', new T.Uint8BufferAttribute(ink, 4, true))
     mesh.geometry = g
-    return rig(id, other, material.clone(), indices, ink)
+    return rig(id, other, material.clone(), indices, ink, sheet)
   }
   return {
     id,
@@ -185,6 +249,8 @@ function rig(
     body,
     material,
     floor: [mirrored.mesh, ground.mesh],
+    paints: sheet ? [material.map!, sheet] : [material.map!],
+    wear: (look: Expression) => face?.wear(look),
     stand,
     detail,
     outfit,
@@ -198,6 +264,9 @@ export type Actor = {
   bones: Record<string, T.Bone>
   material: T.MeshBasicNodeMaterial
   floor: T.Mesh[]
+  // What the graphics card holds for her.
+  paints: T.Texture[]
+  wear: (look: Expression) => void
   stand: (floor: T.Texture | null, polished: boolean) => void
   detail: (level: number) => void
   outfit: (look: Look) => void
