@@ -74,6 +74,8 @@ export type StagePose = {
   lateral: number
   walk: number
   gap?: number
+  // Seen from the front, by someone who came to look at her.
+  faced?: boolean
   height?: number
   airTime?: number
   dashForward?: number
@@ -286,7 +288,7 @@ function impact(p: Shape, state: StagePose) {
   // The first frames of the stop belong to the contact: glove on jaw, and only
   // then does the head go.
   const shock =
-    (0.34 + 0.66 * max(ramp(0, 2.4, t), ramp(0.014, 0.058, state.held ?? 0))) *
+    (0.4 + 0.6 * max(ramp(0, 2.6, t), ramp(0.01, 0.068, state.held ?? 0))) *
     (1 - 0.13 * ramp(3, 9, t)) *
     (1 - ramp(0.27 * span + 1, span, t))
   if (state.action === 'block') {
@@ -357,7 +359,7 @@ function impact(p: Shape, state: StagePose) {
   p.legR.y += drive * 0.081 * bell(-1, 7, t)
   p.legL.y += drive * 0.068 * bell(3, 12, t)
   add(p.ankleR, drive * reset * a, 21, 0, 0)
-  const stretch = ramp(0.014, 0.075, state.held ?? 0) * clamp((w - 0.3) * 1.5) * (1 - ramp(0, 7, t))
+  const stretch = ramp(0.014, 0.084, state.held ?? 0) * clamp((w - 0.3) * 1.5) * (1 - ramp(0, 7, t))
   if (stretch) jolt(p, state, stretch)
 }
 // A neck thrown straight back hides the face behind her own collar from where
@@ -1384,6 +1386,8 @@ export class Animator {
       case 'hurt':
       case 'block':
       case 'fall':
+        // Up off her knees is a long way for a leg to come in one frame.
+        if (from === 'crumple') return 0.125
         return turned ? 0.19 : interrupted || from === 'burst' ? (raised ? 0.135 : 0.104) : 0.049
       case 'crumple':
       case 'stagger':

@@ -50,6 +50,8 @@ export function readyPose(p: Shape, s: StagePose, id: Identity, close: number) {
       1.071 + 0.231 * step + 0.074 * wave,
       0.231 + 0.163 * step - 0.045 * close,
     )
+    // Her profile looks her in the face, so there the arm sweeps lower.
+    if (s.faced) for (const hand of [p.armL, p.armR]) hand.y = 1.01 + 0.36 * (hand.y - 1.071)
     p.poleL.set(0.94, -0.53, 0.37)
     p.poleR.set(-0.94, -0.53, 0.37)
     p.legL.set(0.297 - 0.133 * right, 0.098 + 0.045 * right, 0.147 - 0.55 * right * right)

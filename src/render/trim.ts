@@ -170,8 +170,10 @@ export function trim() {
       )
       .mul(mood.y)
       .toVar()
-    const ply = sin(reach.xy.dot(ripple.yz).add(own).sub(clock.mul(ripple.x))).add(
-      sin(reach.xy.dot(ripple.yz).mul(1.9).add(own).sub(clock.mul(ripple.x).mul(1.43))).mul(0.4),
+    // What is lifted keeps its top and its bottom together, or a wing crumples.
+    const crease = reach.x.mul(ripple.y).add(mood.z.greaterThan(0).select(float(0), reach.y.mul(ripple.z)))
+    const ply = sin(crease.add(own).sub(clock.mul(ripple.x))).add(
+      sin(crease.mul(1.9).add(own).sub(clock.mul(ripple.x).mul(1.43))).mul(0.4),
     )
     const wave = mood.z
       .mul(ply)

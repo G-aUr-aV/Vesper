@@ -320,7 +320,7 @@ export class Stage {
     this.cam.aspect = this.aspect
     const { width, height } = this.scaler.fit(this.width, this.height, window.devicePixelRatio || 1)
     this.density = width / this.width
-    this.setDetail(!this.lastGame && !this.view)
+    this.setDetail(!this.lastGame)
     if (this.canvas.width !== width || this.canvas.height !== height) this.gl.setSize(width, height, false)
     this.cam.updateProjectionMatrix()
   }
@@ -427,7 +427,10 @@ export class Stage {
     actor.figure.scale.setScalar(1)
     actor.figure.rotation.set(0, (k ? 0.535 : 0.072) - base, 0)
     this.active[0].anim.wind.set(-cos(base), 0.12, -sin(base)).multiplyScalar(12)
-    this.active[0].anim.apply({ ...standing(this.time), action, tick, gap: 1.17 }, dt * (active ? 0.5 : 1))
+    this.active[0].anim.apply(
+      { ...standing(this.time), action, tick, gap: 1.17, faced: true },
+      dt * (active ? 0.5 : 1),
+    )
     actor.wear(expression(actor.id, { action, tick, clock: this.time }))
     this.lens(
       { x: -offset * cos(bearing), z: -offset * sin(bearing), height, center, elevation: 0.24, bearing },
@@ -944,7 +947,7 @@ export class Stage {
       (right - left) * 0.5 * (1 - victory) +
       (portrait
         ? 0
-        : 0.224 * height * ratio * victory + (thumbRoom ? 0.028 * space * ratio * (1 - victory) : 0))
+        : 0.224 * height * ratio * victory + (thumbRoom ? 0.046 * space * ratio * (1 - victory) : 0))
     const target: Shot = {
       x: lerp(x, winner.x, victory) + lead * cos(bearing),
       z: lerp(z, winner.z, victory) + lead * sin(bearing),
@@ -1245,21 +1248,24 @@ export class Stage {
       )
       drawing.show('rush')
       const spot = this.target.set(x, 1.12, z).project(this.cam)
+      // An upright screen has no room for the whole name to run past, so there
+      // its last word stands over them.
+      const name = roster[p.id].ultimate.toUpperCase()
       drawing.rush(
         // Held sideways, the two letters stand on either side of them.
-        !ko ? roster[p.id].ultimate.toUpperCase() : portrait ? 'K.O.' : 'K.         O.',
+        !ko ? (portrait ? name.split(' ').pop()! : name) : portrait ? 'K.O.' : 'K.         O.',
         color,
         spot.x * 0.5 * this.aspect,
         spot.y * 0.5,
-        ko ? (portrait ? 0.036 : 0) : 0.9 - t * 0.9,
+        portrait ? 0.036 : ko ? 0 : 0.9 - t * 0.9,
         1.4 - t,
       )
       drawing.mark(emblem, 1 + 0.5 * ease(0, 0.5, t))
-      if (ko) {
+      if (ko || portrait) {
         const swell = 1 + 0.06 * (t / long) + 0.5 * exp(-max(0, t - INK) * 26)
         const size = min(portrait ? 0.34 : 0.84, (this.aspect * (portrait ? 0.9 : 0.97)) / drawing.length)
         drawing.still(portrait ? 0.27 : 0.02, size * swell)
-        this.spelled = true
+        if (ko) this.spelled = true
       }
       // For a few frames it isn't a picture at all, only ink.
       if (t < INK) {
@@ -1312,7 +1318,7 @@ export class Stage {
       game = null
     } else if (!game) {
       if (this.lastGame || this.snapFrame) {
-        this.setDetail(!this.view)
+        this.setDetail(true)
         this.snapFrame = false
       }
       evening.omen.value = 0

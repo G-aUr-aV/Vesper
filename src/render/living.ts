@@ -48,6 +48,16 @@ const natures: Record<Arena, Nature> = {
   evenfall: { drift: [0, 0.022], breath: 15, horizon: 0.45, swell: 0, sway: [0, 0], flutter: 0 },
 }
 const TAU = Math.PI * 2
+/** The koi sign hangs right behind two fighters. Across a ring it burns lower and
+ * bluer, or whoever wears its colour is lost in front of it. */
+export const calm = (paint: T.Node<'vec3'>, near: T.Node<'float'>) =>
+  mix(
+    vec3(1),
+    vec3(0.6, 0.66, 0.9),
+    smoothstep(0.08, 0.42, paint.r.sub(paint.g))
+      .mul(smoothstep(0.3, 0.6, paint.r))
+      .mul(near.oneMinus()),
+  )
 const load = new T.TextureLoader()
 /** The map that goes with a painting. */
 export const lifeOf = async (venue: Arena) => {
@@ -82,6 +92,7 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
     ring = uniform(new T.Vector4(0, 0, 0, 0)),
     // How much harder than usual the air is moving, and how well the signs burn.
     gust = uniform(0),
+    hush = uniform(0),
     buzz = uniform(1)
   const { clock } = evening
 
@@ -228,6 +239,9 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
       )
       paint.mulAssign(lit.mul(flare).mul(light.dim.mul(0.75)).add(1))
     })
+    If(hush.greaterThan(0).and(near.lessThan(0.99)), () => {
+      paint.mulAssign(calm(paint, near))
+    })
     // The sun and the lamps are as bright as paint can be. Let them be more.
     const hot = smoothstep(0.66, 0.97, paint.dot(vec3(0.34, 0.5, 0.16))).mul(light.heat)
     return paint.mul(shine).mul(hot.mul(0.42).add(1))
@@ -271,6 +285,7 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
       swell.value = nature.swell
       sway.value.set(...nature.sway)
       flutter.value = nature.flutter
+      hush.value = venue === 'neon' ? 1 : 0
       age = 9
       force = wind = 0
     },
