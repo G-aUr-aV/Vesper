@@ -745,6 +745,10 @@
   height: 0.95em;
   transform: skew(7deg);
 }
+.fighterFile .swap,
+.bioActions button {
+  white-space: nowrap;
+}
 .fighterFile .swap {
   min-height: 39px;
   font-size: 1em;
@@ -773,7 +777,7 @@
   font-size: clamp(12px, calc(2 * var(--unit)), 26px);
   text-shadow: 0 1px 6px #0c0713;
   white-space: nowrap;
-  background: linear-gradient(90deg, transparent, #0b0716d9 18% 82%, transparent);
+  background: linear-gradient(90deg, transparent, #0b0716d9 18%, #0b0716d9 82%, transparent);
   padding: 0.3em 1.6em;
 }
 .orbitKeys span {
@@ -823,7 +827,7 @@
 }
 @media (max-aspect-ratio: 93/100) {
   #overlay:has(.viewer) {
-    background: linear-gradient(0deg, #080712 0 33%, #090715eb 41%, transparent 55%);
+    background: linear-gradient(0deg, #080712 0%, #080712 34%, #090715eb 42%, transparent 56%);
     align-items: flex-end;
   }
   .viewer {
@@ -872,6 +876,7 @@
     transform: none;
     justify-content: space-between;
     pointer-events: none;
+    background: none;
   }
   .orbitKeys span {
     display: none;
