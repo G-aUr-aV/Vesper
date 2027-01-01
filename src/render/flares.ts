@@ -257,12 +257,20 @@ const owner: Partial<Record<Strike, Identity>> = {
 // How far towards the camera light has to sit to fall behind her face. A blow
 // drawn back past her cheek would otherwise hide it behind its own glow.
 const face = new T.Vector3()
+let dim = 1
 function behind(actor: Actor, from: V, eye: V, reach: number, usual: number) {
   actor.bones.Head.getWorldPosition(face).sub(from)
   const depth = face.dot(eye)
-  // It comes forward again smoothly as the limb leaves her face.
+  // Sliding it through her head would wash over her cheek on the way. It goes out
+  // as the limb leaves her face, and lights up again on the other side.
   const k = clip(3.5 - (2.6 * face.addScaledVector(eye, -depth).length()) / reach)
-  return usual + k * (min(usual, depth - 0.19) - usual)
+  const back = depth - 0.19
+  if (back >= usual) {
+    dim = 1
+    return usual
+  }
+  dim = Math.abs(2 * k - 1)
+  return k > 0.5 ? back : usual
 }
 // How long the light behind a strike hangs in the air, and its four stations
 // around each pair of samples. The blow moves half a metre between two frames,
@@ -915,6 +923,7 @@ export class Flares {
         n = detail ? 22 : 14
       const strike = clip((u - 0.36) * 1.67)
       const near = behind(actor, tip, eye, 0.46, 0)
+      const power = energy * dim
       for (let line = 0; line < coils; line++) {
         const at = (out: V, t: number, spread: number) => {
           const x = (t * 1.46 + 0.063 * clock + line / coils) * PI * 2
@@ -935,10 +944,10 @@ export class Flares {
           at(b, r, 0)
           at(c, r, size)
           at(d, t, size)
-          batch.ribbon(a, b, c, d, edge, energy * 0.75)
+          batch.ribbon(a, b, c, d, edge, power * 0.75)
           at(c, r, size * 0.24)
           at(d, t, size * 0.24)
-          batch.ribbon(a, b, c, d, glow, energy * 0.95)
+          batch.ribbon(a, b, c, d, glow, power * 0.95)
         }
       }
     } else if (role === 'elara') {
@@ -977,9 +986,10 @@ export class Flares {
       // marks just in front of the limb so a turn cannot hide the gesture.
       const right = v().crossVectors(up, eye).normalize()
       const charge = clip((u - 0.17) * 1.39)
-      const power = Math.min(1, energy * 1.56)
       // A crest of solid petals opens behind her head, a thin outline in front.
-      const near = role === 'tara' || role === 'veyra' ? behind(actor, tip, eye, 0.62, 0.148) : 0.148
+      const crest = role === 'tara' || role === 'veyra'
+      const near = crest ? behind(actor, tip, eye, 0.62, 0.148) : 0.148
+      const power = Math.min(1, energy * 1.56) * (crest ? dim : 1)
       core.copy(tip).addScaledVector(eye, near)
       const mark = (out: V, x: number, y: number) =>
         out.copy(core).addScaledVector(right, x).addScaledVector(up, y)
@@ -1282,7 +1292,9 @@ export class Flares {
       if (power > brightest) {
         brightest = power
         light.flash.value.copy(p)
-        light.flashColor.value.copy(col).multiplyScalar(min(2.6, power * 1.9) * (reduced ? 0.3 : 1))
+        light.flashColor.value
+          .copy(col)
+          .multiplyScalar(min(2.6, 2.4 * pow(power, 1.7)) * (reduced ? 0.3 : 1))
       }
       halo.copy(p).addScaledVector(eye, near)
       const point = (out: V, axis: number[], radius: number) =>
@@ -1332,8 +1344,10 @@ export class Flares {
           actor.material.color.setScalar(1 + energy * 0.105)
           if (!reduced) this.art(actor, hero.tick, m.start, eye, fp, energy * open, detail, owner[move])
           // The glow burns behind her fist, so the fist and the one it's meant for stay in view.
-          lamp(fp, base, 0.72, energy * 0.66 * open, 1, behind(actor, fp, eye, 0.46, -0.16))
-          lamp(fp, hot, 0.24, energy * 0.74 * open, 1, behind(actor, fp, eye, 0.3, -0.05))
+          const wide = behind(actor, fp, eye, 0.46, -0.16)
+          lamp(fp, base, 0.72, energy * 0.66 * open * dim, 1, wide)
+          const core = behind(actor, fp, eye, 0.36, -0.05)
+          lamp(fp, hot, 0.24, energy * 0.74 * open * dim, 1, core)
         }
         if ((inFlight(move) || launches(move)) && rel >= -7 && rel <= 5 && !reduced) {
           const energy = Math.sin((Math.PI * (rel + 7)) / 12)
