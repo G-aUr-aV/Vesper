@@ -499,6 +499,7 @@ export class Game {
   wipe() {
     if (!this.config.motion) return
     const w = el('wipe')
+    this.sound.sweep()
     w.hidden = false
     for (const anim of w.getAnimations({ subtree: true })) {
       anim.cancel()
@@ -1611,6 +1612,10 @@ export class Game {
     const st = this.stage
     this.sound.travel(st.env.current)
     this.sound.breathe(st.env.wind, st.env.passing)
+    const s = this.session
+    if (s && s.phase === 'fight' && !s.sequence && !s.lab && !this.cinema && this.scene === null)
+      if (s.options.mode !== 'duel' || this.sound.network)
+        this.sound.heart(s.players[this.sound.localSide].health / 1000)
     if (this.needsSize) this.resize()
     if (this.hud.usingPad !== this.controls.padActivity) this.applyInput()
     if (

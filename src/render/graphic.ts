@@ -275,7 +275,9 @@ export function graphic() {
   sign.material.depthWrite = true
   sign.material.alphaTest = 0.05
   sign.renderOrder = 4
-  let since = -1
+  let since = -1,
+    held = false,
+    raise = 0
   const group = new T.Group()
   group.add(burst, left, right, sign)
   const spot = new T.Vector3()
@@ -325,27 +327,37 @@ export function graphic() {
       spark.value = hot
     },
     /** Throws a word up behind them, or takes it away. */
-    cry(text: string, tint = '#ffffff') {
+    cry(text: string, tint = '#ffffff', stay = false) {
       since = text ? 0 : -1
+      held = stay
       sign.visible = false
       if (!text) return
       shout.write(text)
       cryTint.value.setStyle(tint, T.LinearSRGBColorSpace)
     },
+    /** How far a result has come up over the bottom of an upright screen. */
+    lift(k: number) {
+      raise = k
+    },
     /** `depth` is how far from the lens the thing stands that's between the fighters and the world. */
     aim(camera: T.PerspectiveCamera, dt: number, depth?: number) {
       if (since >= 0) {
         since += dt
-        const t = since
+        const t = held ? Math.min(0.6, since) : since
         sign.visible = t < 0.78 && !shown
         if (t >= 0.78) since = -1
         const land = 1 + 0.9 * Math.exp(-t * 34) + 0.05 * t
         const go = Math.max(0, (t - 0.6) / 0.18) ** 2
         const upright = camera.aspect < 0.93
-        const size = Math.min(upright ? 0.2 : 0.36, (camera.aspect * 0.92) / shout.length.value)
+        // The name of whoever won stays up, and leaves the other side to the result.
+        const beside = held && !upright
+        const size = Math.min(
+          upright ? 0.2 : beside ? 0.64 : 0.36,
+          (camera.aspect * (beside ? 0.58 : 0.92)) / shout.length.value,
+        )
         crySpot.value.set(
-          0,
-          upright ? 0.19 : 0.13,
+          beside ? -0.19 * camera.aspect + 0.012 * Math.min(6, since) : 0,
+          upright ? (held ? 0.27 + 0.13 * raise : 0.19) : held ? 0.16 : 0.13,
           size * land * 1.16 * (1 - 0.8 * go),
           size * land * shout.length.value * 1.06 * (1 + 0.35 * go),
         )

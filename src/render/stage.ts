@@ -1255,6 +1255,10 @@ export class Stage {
         const p = game.players[c.side],
           q = game.players[1 - c.side]
         const said = this.reduced ? '' : shouted(c, game)
+        if (c.event === 'salute' && game.matchOver && !this.reduced && !this.rig) {
+          const { id } = game.players[c.side]
+          this.env.drawing.cry(roster[id].name.toUpperCase(), fighterFiles[id].color, true)
+        }
         // The one who was thrown into the ropes didn't land anything.
         if (said) {
           const her = c.event === 'rim' ? 1 - c.side : c.side
@@ -1314,6 +1318,7 @@ export class Stage {
     lensing.iris.value = min(1, this.gloom * 1.1)
     if (this.card === null) {
       const { x, z, height } = this.focus
+      this.env.drawing.lift(ease(0, 0.7, this.outro))
       // Behind the farther of them, and in front of everything else.
       const near = Math.hypot(this.cam.position.x - x, this.cam.position.z - z)
       this.env.drawing.aim(this.cam, dt, game ? near + 0.9 : height)
