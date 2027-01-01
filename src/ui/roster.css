@@ -71,6 +71,7 @@
 .heroPick {
   --card: min(10.3dvh, 6.85vw);
   --gap: calc(1.09 * var(--unit));
+  width: calc(6 * var(--card) + 5 * var(--gap));
   flex-direction: column;
   align-items: stretch;
   gap: calc(2.05 * var(--unit));
@@ -80,6 +81,7 @@
   justify-content: space-between;
 }
 .fighter {
+  flex: none;
   width: var(--card);
   height: calc(var(--card) * 1.04);
   background: linear-gradient(146deg, color-mix(in srgb, var(--team) 80%, #221631), #130d24 92%);
@@ -145,6 +147,7 @@
   height: 1em;
 }
 .rivalPick span {
+  flex: none;
   width: 2.06em;
   align-self: stretch;
   position: relative;
@@ -271,6 +274,7 @@
     --gap: 1.56vw;
     left: 11%;
     right: 11%;
+    width: auto;
     gap: min(3.3vw, 1.67dvh);
     bottom: calc(37.5% + var(--bottom));
   }

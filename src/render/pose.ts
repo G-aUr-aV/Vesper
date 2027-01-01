@@ -274,7 +274,9 @@ function impact(p: Shape, state: StagePose) {
     span = state.damage || 19
   const sign = state.variation ? 1 : -1
   const shock =
-    (0.64 + 0.36 * max(ramp(0, 3, t), ramp(0, 0.04, state.held ?? 0))) * (1 - 0.13 * ramp(3, 9, t)) * (1 - ramp(0.27 * span + 1, span, t))
+    (0.64 + 0.36 * max(ramp(0, 3, t), ramp(0, 0.05, state.held ?? 0))) *
+    (1 - 0.13 * ramp(3, 9, t)) *
+    (1 - ramp(0.27 * span + 1, span, t))
   if (state.action === 'block') {
     protect(p, !!state.guardLow)
     const a = shock * (0.72 + 0.66 * w)
@@ -316,7 +318,7 @@ function impact(p: Shape, state: StagePose) {
     add(p.hip, a, 0.066 * sign, -0.067, -0.094)
     move(p.pel, a, -3, 29 * sign - 9, -7 * sign)
     move(p.chest, a, -11, 64 * sign, -23 * sign)
-    move(p.head, neck, -12, 79 * sign, -27 * sign)
+    move(p.head, neck, -12, 63 * sign, -22 * sign)
     move(near, a, 0.479 * sign, 1.085, -0.196)
     move(far, a, -0.276 * sign, 1.166, 0.414)
   } else if (reaction === 'chin') {
@@ -343,7 +345,7 @@ function impact(p: Shape, state: StagePose) {
   p.legR.y += drive * 0.081 * bell(-1, 7, t)
   p.legL.y += drive * 0.068 * bell(3, 12, t)
   add(p.ankleR, drive * reset * a, 21, 0, 0)
-  const stretch = ramp(0, 0.055, state.held ?? 0) * clamp((w - 0.3) * 1.5) * (1 - ramp(0, 7, t))
+  const stretch = ramp(0, 0.063, state.held ?? 0) * clamp((w - 0.3) * 1.5) * (1 - ramp(0, 7, t))
   if (stretch) jolt(p, state, stretch)
 }
 // Hit stop exists so that a blow can be read, so the body it lands on spends it
@@ -377,7 +379,7 @@ function jolt(p: Shape, s: StagePose, k: number) {
       add(p.hip, k, 0.03 * d, 0.02, -0.06)
       move(p.pel, k, -6, 44 * d - 9, -9 * d)
       move(p.chest, k, -18, 88 * d, -28 * d)
-      move(p.head, k, -17, 112 * d, -37 * d)
+      move(p.head, k, -16, 91 * d, -31 * d)
       move(near, k, 0.6 * d, 1.29, -0.3)
       move(far, k, -0.52 * d, 1.4, 0.34)
       add(p.legL, k, 0.02, 0.16, 0.02)
@@ -388,7 +390,7 @@ function jolt(p: Shape, s: StagePose, k: number) {
       add(p.hip, k, 0, 0.085, -0.08)
       move(p.pel, k, -31, -9, 0)
       move(p.chest, k, -66, -8 * d, 5 * d)
-      move(p.head, k, -101, 13 * d, 7 * d)
+      move(p.head, k, -90, 12 * d, 7 * d)
       move(p.armL, k, 0.6, 1.5, 0.22)
       move(p.armR, k, -0.58, 1.59, 0.03)
       add(p.legL, k, 0.01, 0.21, 0.07)
@@ -399,7 +401,7 @@ function jolt(p: Shape, s: StagePose, k: number) {
       add(p.hip, k, 0, 0.03, -0.1)
       move(p.pel, k, -21, -13, -3 * d)
       move(p.chest, k, -56, 25 * d - 5, -11 * d)
-      move(p.head, k, -83, 42 * d, 19 * d)
+      move(p.head, k, -77, 39 * d, 18 * d)
       move(p.armL, k, 0.59, 1.27, 0.41)
       move(p.armR, k, -0.57, 1.37, -0.07)
       add(p.legL, k, 0.02, 0.17, 0.06)
@@ -1431,7 +1433,6 @@ export class Animator {
     // Counted here, because nothing in the fight's own clock moves in a stop. It
     // stays put once the ring lets go, and the pose lets go of it.
     if (state.stopped) this.held += dt
-    else if (!tick) this.held = 0
     if (this.held && state.held === undefined) state = { ...state, held: this.held }
     stance(raw, state, actor.id, this.strideMix, this.first || instant ? 1 : dt)
     if (action === 'jump' || inFlight(action)) {

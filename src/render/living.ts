@@ -173,7 +173,7 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
             .mul(step(kind, 0.62))
             .mul(near.oneMinus()),
         )
-        shine.mulAssign(flame.add(1).mul(mix(float(1), buzz, smoothstep(0.55, 0.95, lamp))))
+        shine.mulAssign(flame.add(1).mul(mix(float(1), buzz, smoothstep(0.5, 1, lamp))))
       })
       puff.assign(alive.r)
       pull.assign(

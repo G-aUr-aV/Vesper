@@ -6,6 +6,7 @@ import {
   Fn,
   fract,
   hash,
+  If,
   mix,
   positionGeometry,
   smoothstep,
@@ -81,6 +82,8 @@ const clock = uniform(0),
   rushHeat = uniform(1),
   /** The front row of type: how high it runs, how tall it is, and whether it runs at all. */
   row = uniform(new T.Vector3(0, 0.5, 0)),
+  /** Whose drawing it is: which mark is behind her, how big it is, and whether the page is dark. */
+  mark = uniform(new T.Vector3(-1, 1, 0)),
   /** One drawing in two colours: a pale page, with everything on it in ink. */
   page = uniform(0),
   /** How far the type has come. */
@@ -127,6 +130,104 @@ const tilt = (at: any, angle: number) => {
   return vec2(at.x.mul(c).add(at.y.mul(s)), at.y.mul(c).sub(at.x.mul(s))) as any
 }
 
+// Each of the seven has a mark of her own, and it opens behind her when she
+// means it. All of them are worked out where they're drawn, so they stay sharp
+// at any size: three claws, a moon, a heart, a sun, an iris, a gate and a star.
+const emblem = (at: any, which: any, size: any) => {
+  const e = at.div(size).toVar()
+  const m = float(0).toVar()
+  const r = e.length().toVar()
+  const a = atan(e.y, e.x).toVar()
+  const inside = (d: any) => smoothstep(0.004, -0.004, d) as any
+  const line = (d: any, w: number) => inside(d.abs().sub(w))
+  const turned = (k: any) =>
+    vec2(e.x.mul(k.cos()).add(e.y.mul(k.sin())), e.y.mul(k.cos()).sub(e.x.mul(k.sin())))
+  const marks: (() => void)[] = [
+    () => {
+      const u = tilt(e, 1.02).toVar()
+      for (const [x, slip] of [
+        [-0.2, -0.07],
+        [0, 0.05],
+        [0.2, -0.03],
+      ])
+        m.assign(
+          m.max(
+            inside(
+              u.y
+                .sub(x)
+                .sub(u.x.mul(u.x).mul(0.16))
+                .abs()
+                .sub(float(0.066).sub(u.x.sub(slip).abs().pow(1.7).mul(0.17))),
+            ),
+          ),
+        )
+    },
+    () => {
+      const moon = inside(r.sub(0.42)).mul(inside(e.sub(vec2(0.17, 0.09)).length().sub(0.35)).oneMinus())
+      m.assign(moon.max(line(r.sub(0.53), 0.007)).max(line(r.sub(0.47), 0.003)))
+    },
+    () => {
+      const d = vec2(e.x.mul(1.08), e.y.add(0.1).sub(e.x.abs().sqrt().mul(0.46)))
+        .length()
+        .toVar()
+      const beat = fract(clock.mul(1.6)).toVar()
+      m.assign(
+        inside(d.sub(0.34))
+          .max(line(d.sub(0.4), 0.008))
+          .max(line(d.sub(beat.mul(0.3).add(0.42)), 0.006).mul(beat.oneMinus())),
+      )
+    },
+    () => {
+      const ray = fract(a.div(TAU).mul(12).add(r.mul(2.6)).sub(clock.mul(0.5)))
+        .sub(0.5)
+        .abs()
+      m.assign(
+        inside(r.sub(0.19)).max(
+          inside(ray.sub(float(0.36).mul(smoothstep(0.62, 0.24, r))))
+            .mul(step(0.235, r))
+            .mul(step(r, 0.62)),
+        ),
+      )
+    },
+    () => {
+      const petal = a.mul(3).add(clock.mul(0.5)).cos().abs().pow(0.55).toVar()
+      m.assign(
+        inside(r.sub(petal.mul(0.52)))
+          .sub(inside(r.sub(petal.mul(0.4))))
+          .max(inside(r.sub(petal.mul(0.34))).sub(inside(r.sub(0.13))))
+          .max(inside(r.sub(0.085))),
+      )
+    },
+    () => {
+      const box = (v: any) => v.x.abs().max(v.y.abs())
+      const turn = clock.mul(0.16)
+      m.assign(
+        line(box(turned(turn)).sub(0.4), 0.016)
+          .max(line(box(turned(turn.add(TAU / 8))).sub(0.4), 0.016))
+          .max(line(r.sub(0.3), 0.01))
+          .max(
+            inside(box(turned(turn.negate())).sub(0.17)).sub(
+              inside(box(turned(turn.negate().add(TAU / 8))).sub(0.1)),
+            ),
+          ),
+      )
+    },
+    () => {
+      const point = (v: any, k: number) =>
+        inside(v.x.abs().add(0.0001).sqrt().add(v.y.abs().add(0.0001).sqrt()).sub(k))
+      m.assign(
+        point(e, 0.82)
+          .max(point(turned(float(TAU / 8)), 0.56))
+          .max(line(r.sub(0.5), 0.004)),
+      )
+    },
+  ]
+  marks.forEach((draw, i) => {
+    If(which.sub(i).abs().lessThan(0.5), draw)
+  })
+  return m
+}
+
 function rush(word: Strip) {
   return Fn(() => {
     const p = uv().sub(0.5).mul(vec2(aspect, 1)).toVar()
@@ -137,7 +238,15 @@ function rush(word: Strip) {
       .add(vec3(0.02, 0.008, 0.04))
       .toVar()
     const c = mix(rushTint.mul(0.92), deep, smoothstep(0.02, 0.86, r)).toVar()
+    // Every other cut is the same drawing by night, with the light at its edges.
+    c.assign(mix(c, mix(deep.mul(0.8), rushTint.mul(0.5), smoothstep(0.1, 1.05, r)), mark.z))
     c.assign(mix(c, deep, dots(p, smoothstep(0.1, 1.0, r).mul(0.8), 46).mul(0.55)))
+    If(mark.x.greaterThan(-0.5), () => {
+      const sign = emblem(q, mark.x, mark.y)
+      c.assign(
+        mix(c, rushTint.mul(mark.z.mul(-0.35).add(1.3)).add(0.04), sign.mul(mark.z.mul(0.08).add(0.42))),
+      )
+    })
     // Three rows of the same word, and the middle one is meant to be read.
     const t = tilt(p, 0.13)
     const back = run(word, t, 0.43, 0.36, travel.mul(-0.7))
@@ -298,6 +407,7 @@ export function graphic() {
       word.write(text)
       row.value.set(0, 0.5, 0)
       page.value = 0
+      mark.value.x = -1
       rushTint.value.setStyle(tint, T.LinearSRGBColorSpace)
       centre.value.set(x, y)
       travel.value = run
@@ -306,6 +416,10 @@ export function graphic() {
     /** Stands the word still, this high and this tall, instead of running it past. */
     still(high: number, size: number) {
       row.value.set(high, size, 1)
+    },
+    /** Puts her mark behind her: whose it is, how tall it is, and if it's a night. */
+    mark(which: number, size: number, night = false) {
+      mark.value.set(which, size, night ? 1 : 0)
     },
     /** Draws the burst in ink on a pale page. */
     print() {
@@ -370,7 +484,17 @@ export function graphic() {
             : beside
               ? Math.max(half - 0.48 * camera.aspect, -0.235 * camera.aspect)
               : 0,
-          side ? (upright ? 0.21 : 0.235) : upright ? (held ? 0.27 + 0.13 * raise : 0.19) : held ? 0.16 : 0.13,
+          side
+            ? upright
+              ? 0.21
+              : 0.235
+            : upright
+              ? held
+                ? 0.27 + 0.13 * raise
+                : 0.19
+              : held
+                ? 0.16
+                : 0.13,
           size * land * 1.16 * (1 - 0.8 * go),
           size * land * shout.length.value * 1.06 * (1 + 0.35 * go),
         )

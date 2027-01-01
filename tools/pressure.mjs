@@ -1,4 +1,4 @@
-import { Fight, idle } from '../src/sim/fight.ts'
+import { Fight, HP, idle } from '../src/sim/fight.ts'
 import { identities, counterpart } from '../src/sim/moves.ts'
 import assert from 'node:assert/strict'
 

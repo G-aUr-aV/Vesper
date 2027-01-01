@@ -1229,8 +1229,44 @@ kbd.done {
   font-size: clamp(34px, min(8.4vw, 13vh), 132px);
   margin-top: 0.02em;
 }
-#match.closeup :is(.hud, .actions, #sessionInfo, .combo, #touch) {
+/* While she's ending it there's nothing on top of her but the name of it, and
+   that goes too once the first blow is on its way. The bars come back to fall. */
+#match.climax :is(.hud, .actions, #sessionInfo, .combo, #touch),
+#match.crowned .hud {
   opacity: 0;
+}
+.hud {
+  transition: opacity 0.22s;
+}
+#match.climax .hud {
+  transition-duration: 0.08s;
+}
+#match.climax:not(.closeup) #director {
+  opacity: 0;
+  animation: none;
+  transition: opacity 0.14s;
+}
+/* A film has a wider frame than a match. */
+#match.climax:not(.closeup):before,
+#match.climax:not(.closeup):after {
+  height: 8.5%;
+  background: #06040b;
+}
+[data-motion='on'] #match.climax:not(.closeup):before {
+  animation: shutter 0.14s ease-out;
+}
+[data-motion='on'] #match.climax:not(.closeup):after {
+  animation: shutter2 0.14s ease-out;
+}
+@keyframes shutter {
+  from {
+    transform: translateY(-100%);
+  }
+}
+@keyframes shutter2 {
+  from {
+    transform: translateY(100%);
+  }
 }
 /* For half a second there's nothing in the picture but the two of them. */
 #match.burst :is(.hud, .actions, #sessionInfo, .combo, #touch, #hints, #trainer, #labLink, #history) {

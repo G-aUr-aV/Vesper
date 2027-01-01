@@ -20,7 +20,7 @@ import type { Shot } from '../orbit'
 import { breeze } from './weather'
 import type { Cue, Combatant } from '../sim/fight'
 import { Fight, HP, delta } from '../sim/fight'
-import { star, counterpart, finales, isAttack, moves, roster } from '../sim/moves'
+import { star, counterpart, finales, identities, isAttack, moves, roster } from '../sim/moves'
 
 const { sin, cos, PI, max, min, exp } = Math
 const clamp = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n))
@@ -789,7 +789,7 @@ export class Stage {
       const seq = game.sequence
       // Her own finale brings the night instead.
       if (seq?.kind === 'ultimate')
-        low = max(low, (game.players[seq.side].id === star ? 0.22 : 0.56) * ease(0, 7, seq.tick))
+        low = max(low, (game.players[seq.side].id === star ? 0.22 : 0.4) * ease(0, 7, seq.tick))
       if (game.phase === 'finish' && game.finishKO) low = max(low, 0.7 * (1 - ease(3, 24, game.elapsed)))
     }
     // Once the evening star puts the sky out, it stays out until the round ends.
@@ -1053,6 +1053,7 @@ export class Stage {
     const color = fighterFiles[p.id].color
     const dir = side ? -1 : 1
     const portrait = this.aspect < 0.93
+    const emblem = p.id === star ? identities.length : identities.indexOf(p.id)
     const base = PI * 0.5 - game.bearing
     let take = this.take
     if (seq) {
@@ -1093,13 +1094,38 @@ export class Stage {
           0.9 - t * 0.085,
           eyes ? 1.2 : 0.4,
         )
+        if (!eyes) drawing.mark(emblem, 1.1 + 0.5 * exp(-k * 9) + 0.1 * k)
       } else {
-        drawing.show(null)
         const strike = isAttack(p.action) ? moves[p.action] : null
         const count = finales[p.id].length
         const last = seq.stage === count - 1
         const k = clamp((p.tick + s) / (strike?.start ?? 20))
         take = 's' + seq.stage
+        // The blows before the last one land in a world of her own, a word of
+        // its name to each. For the last she brings them back to the boards.
+        if (last) drawing.show(null)
+        else {
+          const words = roster[p.id].ultimate.toUpperCase().split(' ')
+          // The evening star fights with six borrowed arts, and signs each of them.
+          const lender = p.id === star ? identities[seq.stage] : null
+          const word = lender ? roster[lender].name.toUpperCase() : words[seq.stage % words.length]
+          const age = p.tick + s
+          drawing.show('rush')
+          drawing.rush(
+            word,
+            lender ? fighterFiles[lender].color : color,
+            0,
+            0.08,
+            portrait ? 0.036 : 0,
+            0.5,
+          )
+          drawing.mark(lender ? seq.stage : emblem, 1.15 + 0.02 * age, seq.stage % 2 === 0)
+          drawing.still(
+            portrait ? 0.27 : 0.03,
+            min(portrait ? 0.34 : 0.86, (this.aspect * 0.94) / drawing.length) *
+              (1 + 0.5 * exp(-age * 0.55) + 0.004 * age),
+          )
+        }
         // Inverted kicks, leaps and a sky called down all need headroom.
         const tall =
           p.action === 'sunwheel' ? 0.42 : p.action === 'wheel' ? 0.3 : p.action === 'nightfall' ? 0.55 : 0
@@ -1107,8 +1133,8 @@ export class Stage {
         target.z = z
         if (last) {
           // From the boards, drawing closer as she winds up.
-          target.height = (portrait ? 3.1 : 2.5) + tall - 0.42 * k
-          target.center = 1.02 + tall * 0.42
+          target.height = (portrait ? 3.1 : 2.36) + tall - 0.42 * k
+          target.center = 0.94 + tall * 0.42
           target.elevation = -0.5
           target.bearing = base - dir * (0.62 - 0.34 * k)
           target.roll = dir * (0.1 - 0.05 * k)
@@ -1168,6 +1194,7 @@ export class Stage {
         ko ? (portrait ? 0.036 : 0) : 0.9 - t * 0.9,
         1.4 - t,
       )
+      drawing.mark(emblem, 1 + 0.5 * ease(0, 0.5, t))
       if (ko) {
         const swell = 1 + 0.06 * (t / long) + 0.5 * exp(-t * 26)
         const size = min(portrait ? 0.34 : 0.84, (this.aspect * (portrait ? 0.9 : 0.97)) / drawing.length)
@@ -1257,7 +1284,12 @@ export class Stage {
         if (said) {
           const her = c.event === 'rim' ? 1 - c.side : c.side
           const over = this.pair[her].figure.position.clone().project(this.cam).x
-          this.env.drawing.cry(said.toUpperCase(), fighterFiles[game.players[her].id].color, false, over < 0 ? -1 : 1)
+          this.env.drawing.cry(
+            said.toUpperCase(),
+            fighterFiles[game.players[her].id].color,
+            false,
+            over < 0 ? -1 : 1,
+          )
         }
         if (c.event === 'hit' || c.event === 'clash') {
           this.fx.hit(c, this.pair, this.reduced, q.impact)
