@@ -246,6 +246,28 @@
   color: var(--paper);
   white-space: nowrap;
 }
+/* Her last word, said from the picture and not from the panel. */
+.parting {
+  position: absolute;
+  left: calc(3vw + var(--left));
+  bottom: calc(7% + var(--bottom));
+  width: 46vw;
+  margin: 0;
+  text-align: center;
+  pointer-events: none;
+  font: 700 clamp(17px, calc(3.5 * var(--unit)), 44px) / 1.22 var(--type);
+  color: var(--paper);
+  text-wrap: balance;
+  animation: lift 0.34s 0.42s ease-out backwards;
+}
+.parting span {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.34em 1.1em 0.5em;
+  background: linear-gradient(90deg, #0b071600, #0b0716d9 14%, #0b0716d9 86%, #0b071600);
+  border-bottom: max(3px, 0.11em) solid var(--team);
+  transform: skewX(-6deg);
+}
 .tape {
   margin: 0 0 1em;
 }
@@ -367,6 +389,29 @@
     background: #ff6035;
   }
 }
+/* Upright, there is a strip of picture over the panel. She is in it. */
+@media (max-aspect-ratio: 93/100) {
+  #overlay:has(.result) {
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    padding-bottom: calc(var(--bottom) + 6%);
+    background: linear-gradient(0deg, #0b0716ca, transparent 70%);
+  }
+  .parting {
+    position: static;
+    width: 90%;
+    flex: none;
+    margin-bottom: 0.5em;
+  }
+  .result {
+    margin: 0;
+    width: min(100%, 620px);
+  }
+  .parting + .panel {
+    min-height: 0;
+  }
+}
 @media (max-width: 720px) and (orientation: portrait) {
   #overlay {
     padding-left: 6vw;
@@ -399,13 +444,9 @@
   .menu-item {
     min-height: 2.55em;
   }
-  #overlay:has(.result) {
-    align-items: flex-end;
-    padding-bottom: calc(var(--bottom) + 6%);
-    background: linear-gradient(0deg, #0b0716ca, transparent 70%);
-  }
-  .result {
-    margin: 0;
+  .parting {
+    width: 100%;
+    font-size: clamp(16px, 4.6vw, 27px);
   }
   .result h2 {
     font-size: 2.39em;

@@ -165,6 +165,7 @@ function stance(p: Shape, state: StagePose, id: Identity, strideMix: V, dt: numb
   const close = 1 - ramp(0.84, 1.32, state.gap ?? 2)
   add(p.armL, close, kaia ? 0.012 : -0.018, kaia ? 0.034 : 0.076, kaia ? -0.128 : -0.148)
   p.reach.set(0.023, 0.009, 0)
+  p.twist.set(0, 0, 0)
   if (!kaia && id !== 'elara') readyPose(p, state, id, close)
   if (state.action === 'step') {
     strideMix.set(0, 0, 0)

@@ -5,7 +5,7 @@ const safe = (value: string) =>
   String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 import type { Link } from '../net/client'
 import type { LobbyData } from '../net/protocol'
-import { panel } from './screen'
+import { panel, parting } from './screen'
 import { icon, item } from './art'
 import { fighterFiles } from './fighters'
 import { art } from '../assets'
@@ -146,14 +146,18 @@ export function onlineEnd(link: Link, room: LobbyData | null, error: string) {
       ${icon('info')}${routeLine(summary)} · ${Math.round(summary.fps)} FPS${icon('right')}</button>
       ${link.detailsOpen ? `<div class="netBreakdown">${lines(receipt(link.room, summary))}</div>` : ''}`
       : ''
-  return panel(
-    verdict,
-    `<p class="caption">${caption}</p>
+  const word = link.match?.done && !error ? parting(link.match.game) : ''
+  return (
+    word +
+    panel(
+      verdict,
+      `<p class="caption">${caption}</p>
     ${link.error ? `<p class="netError" role="status">${safe(link.error)}</p>` : ''}
     ${room?.series?.departed ? '<p class="caption" role="status">Your rival left the room.</p>' : ''}
     ${replay ? nextFight(link, room!) : `<div class="menuList">${item('online', 'Back to Online', icon('world'))}${item('home', 'Main menu', icon('back'))}</div>`}
     ${report}`,
-    'result netResult' + (replay ? ' series' : ''),
-    false,
+      'result netResult' + (replay ? ' series' : ''),
+      false,
+    )
   )
 }

@@ -692,6 +692,16 @@ export class Stage {
     const raised = winning === 'rumi' || winning === 'zuri'
     center = lerp(center, portrait ? 1.05 : raised ? 1.31 : 1.23, victory)
     height = lerp(height, portrait ? 1.98 : raised ? 1.84 : winning === 'kaia' ? 1.67 : 1.32, victory)
+    // Held upright, the result fills the screen from below. Lift her into what
+    // is left above it, so that whoever won can still be seen winning.
+    const perch = portrait && !this.rig ? victory * ease(0, 0.7, this.outro) : 0
+    const arms = raised || winning === 'kaia' ? 1 : 0
+    // A phone keeps a narrow strip for her, a tablet the better half.
+    const [eye, tallness] = this.width <= 720 ? [0.38, 2.76] : [0.68, 2.34]
+    // Vesper does not stand for it. She hangs in the air, arms wide.
+    const afloat = winning === star ? 0.32 : 0
+    center = lerp(center, eye + 0.12 * arms + afloat, perch)
+    height = lerp(height, tallness + 0.34 * arms, perch)
     const lead =
       (right - left) * 0.5 * (1 - victory) +
       (portrait

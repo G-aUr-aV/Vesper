@@ -1,6 +1,7 @@
 import { idle } from './sim/fight.ts'
 import type { Input, Mode, Side } from './sim/fight.ts'
 import type { Button } from './sim/moves'
+import type { Hand } from './rumble'
 
 export const actions: Button[] = ['A', 'B', 'C', 'D', 'X']
 export const keys: Record<Button, string> = { A: 'J', B: 'K', C: 'U', D: 'I', X: 'L' }
@@ -95,6 +96,7 @@ export class Controls {
   ]
   padLast = new Set<string>()
   padCount = 0
+  pads: Gamepad[] = []
   padOrder = ''
   padActivity = false
   mode: Mode = 'versus'
@@ -307,6 +309,7 @@ export class Controls {
     }
     if (!pads.length) this.padActivity = false
     this.padCount = pads.length
+    this.pads = pads
     const now = new Set<string>()
     this.padAxes.forEach((a) => {
       a.x = 0
@@ -350,6 +353,19 @@ export class Controls {
     }
     for (const id of this.padLast) if (!now.has(id)) this.release(id)
     this.padLast = now
+  }
+  /** Which of these sides a person here is playing, and with what in their hands. */
+  hands(seats: readonly Side[], touch: boolean): Hand[] {
+    return seats.map((side) => {
+      // The same seats poll() gives out: one controller in a duel is the guest's.
+      const pad =
+        this.mode === 'duel'
+          ? this.pads[this.pads.length === 1 ? side - 1 : side]
+          : this.padActivity
+            ? this.pads[0]
+            : undefined
+      return { side, pad: pad ?? null, screen: touch && !pad && (this.mode !== 'duel' || side === 0) }
+    })
   }
   take(side: Side) {
     const input = this.queue[side]
