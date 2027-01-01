@@ -994,7 +994,7 @@ export class Stage {
     const focus = this.focus
     if (snap) Object.assign(focus, target)
     else {
-      const k = blend(dt, seq ? 24 : 17)
+      const k = blend(dt, this.blow >= 0 ? 44 : seq ? 24 : 17)
       focus.x = lerp(focus.x, target.x, k)
       focus.z = lerp(focus.z, target.z, k)
       // A step around somebody at arm's length turns their line faster than an
@@ -1006,7 +1006,7 @@ export class Stage {
       focus.height = lerp(
         focus.height,
         target.height,
-        blend(dt, seq ? 23 : target.height > focus.height ? 16 : 9),
+        blend(dt, this.blow >= 0 ? 44 : seq ? 23 : target.height > focus.height ? 16 : 9),
       )
       focus.center = lerp(focus.center, target.center, k)
       focus.elevation = lerp(focus.elevation, target.elevation, k)
@@ -1141,13 +1141,21 @@ export class Stage {
       // Hold the shot the blow was thrown from.
       if (take) Object.assign(target, this.focus)
       target.height *= 1 - dt * 0.2
-      // She's flying out of it, so drift after the two of them.
-      const after = 1 - exp(-dt * (portrait ? 13 : 6))
-      target.x = lerp(target.x, x, after)
-      target.z = lerp(target.z, z, after)
-      const [one, two] = this.pair.map((who) => who.figure.position)
-      const room = (Math.hypot(one.x - two.x, one.z - two.z) + 1.3) / this.aspect
-      target.height = lerp(target.height, clamp(room, target.height, portrait ? 6 : 3.2), after)
+      // She's flying out of it, and lands a body's length further on than her
+      // feet. Be looking there by the time she is.
+      const from = this.pair[side].figure.position
+      const to = this.pair[1 - side].figure.position
+      const span = Math.hypot(to.x - from.x, to.z - from.z) || 1
+      const far = max(span, 0.9 + 0.85 * ease(0.03, 0.2, t)) + 0.8 * ease(0.03, 0.18, t) + 0.2
+      const mid = (far - 0.45) / 2 / span
+      const after = 1 - exp(-dt * 40)
+      target.x = lerp(target.x, from.x + (to.x - from.x) * mid, after)
+      target.z = lerp(target.z, from.z + (to.z - from.z) * mid, after)
+      target.height = lerp(
+        target.height,
+        clamp((far + 0.5) / this.aspect, target.height, portrait ? 6.6 : 3.2),
+        after,
+      )
       drawing.show('rush')
       const spot = this.target.set(x, 1.12, z).project(this.cam)
       drawing.rush(
