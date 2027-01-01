@@ -243,11 +243,11 @@ export function trimmings(venue: Arena): Trimmings {
       n = 8,
       r = 7.6
     const flags = [s.blue, s.white, s.red, s.green, s.yellow]
-    const at = (i: number): [number, number] => [((i + 0.5) / n) * turn, i % 2 ? 1.95 : 4.75]
+    const at = (i: number): [number, number] => [((i + 0.5) / n) * turn, i % 2 ? 3.1 : 5.1]
     for (let i = 0; i < n; i++) {
       const [a, top] = at(i)
       post(s.pole, a, r, top + 0.14, 0.17)
-      rope(s.rope, at(i), at(i + 1), r, 0.5, 14, (b, d, y, k, give) => {
+      rope(s.rope, at(i), at(i + 1), r, 0.4, 14, (b, d, y, k, give) => {
         const tall = 0.36
         // Each flag hangs along its own piece of the rope.
         const t = (k + 0.5) / 14,
