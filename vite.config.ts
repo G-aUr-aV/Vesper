@@ -2,6 +2,9 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 // Both renderer backends are part of the single offline script. Keep a
 // small margin above its measured 1 MB minified size.
+// A link preview needs the picture's full address, so it is only written when
+// you say where the page will live: VESPER_URL=https://example.com/vesper npm run build
+const home = process.env.VESPER_URL?.replace(/\/+$/, '')
 export default defineConfig({
   base: './',
   // The reference decoder is the package's JS fallback for hosts that
@@ -15,6 +18,22 @@ export default defineConfig({
   },
   // Optional. This API is never bundled into the standalone game.
   plugins: [
+    {
+      name: 'vesper-preview',
+      transformIndexHtml: () =>
+        home
+          ? [
+              ['og:url', home + '/'],
+              ['og:image', home + '/share.jpg'],
+              ['og:image:width', '1200'],
+              ['og:image:height', '630'],
+            ].map(([property, content]) => ({
+              tag: 'meta',
+              attrs: { property, content },
+              injectTo: 'head' as const,
+            }))
+          : [],
+    },
     {
       name: 'vesper-lobby',
       apply: 'serve',

@@ -175,9 +175,9 @@ the same origin. Only POST is accepted at the lobby. Apply pending migrations
 in order before serving new traffic. Never reapply or edit a migration that
 has already run.
 
-Aftershock 0.9.0 uses protocol version 10, the same as 0.8.0, so both players
-and the server resolve the combat rules identically. There is no database change
-from 0.6.0 through 0.9.0. For a 0.5 database, apply only
+Aftershock 1.0.0 uses protocol version 11, because the combat rules changed.
+Update the server and the page together: a player on 0.9 and a player on 1.0
+can't meet in a lobby. There is no database change from 0.6.0 through 1.0.0. For a 0.5 database, apply only
 `drizzle/0003_series.sql`. For a 0.4 database, apply
 `drizzle/0002_guest_fighter.sql` first. The new migration adds series fields
 to `bouts` and creates `match_stats`. Existing ranked profiles are preserved.

@@ -12,7 +12,12 @@ const archive = process.env.VESPER_SITE ?? 'release/Vesper-Sites.zip'
 const members = execFileSync('unzip', ['-Z1', archive], { encoding: 'utf-8' }).trim().split('\n')
 assert.ok(
   members.every(
-    (f) => !f.includes('..') && !path.isAbsolute(f) && /^(art\/|assets\/|index.html$|credits.txt$)/.test(f),
+    (f) =>
+      !f.includes('..') &&
+      !path.isAbsolute(f) &&
+      /^(art\/|assets\/|index.html$|credits.txt$|share.jpg$|manifest.webmanifest$|icon-(192|512|mask).png$)/.test(
+        f,
+      ),
   ),
   'Unexpected archive member',
 )
@@ -29,6 +34,8 @@ const types = {
   '.css': 'text/css',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
+  '.jpg': 'image/jpeg',
+  '.webmanifest': 'application/manifest+json',
 }
 const server = createServer((req, res) => {
   const uri = new URL(req.url, 'http://localhost')
