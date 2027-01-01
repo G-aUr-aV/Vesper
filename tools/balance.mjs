@@ -23,7 +23,7 @@ for (let hero of ['kaia', 'elara']) {
     )
   }
 }
-for (let diff of ['rookie', 'rival', 'ace']) {
+for (let diff of ['rookie', 'rival', 'veteran', 'ace']) {
   for (let skill of ['none', 'spam', 'strikes', 'smart', 'walk']) {
     let w = 0,
       t = 0,

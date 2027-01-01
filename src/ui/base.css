@@ -341,7 +341,7 @@ h1 {
   letter-spacing: 0.075em;
 }
 .difficulty #level {
-  min-width: 4em;
+  min-width: 5em;
   font-weight: 800;
   color: var(--paper);
 }

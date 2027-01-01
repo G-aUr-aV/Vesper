@@ -40,7 +40,7 @@ test('a better fight never earns a worse grade, and a win never earns a D', () =
   }
   const rough = { thrown: 90, landed: 30, best: 2, reads: 0, arts: 0 }
   const clean = { thrown: 40, landed: 34, best: 8, reads: 4, arts: 3 }
-  for (const level of ['rookie', 'rival', 'ace']) {
+  for (const level of ['rookie', 'rival', 'veteran', 'ace']) {
     assert.ok(mark(rough, true, 1, level) >= 1)
     assert.ok(mark(clean, true, 0, level, 1) > mark(rough, true, 1, level))
     assert.ok(mark(clean, true, 0, level) >= mark(clean, true, 1, level))

@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 // Every fighter against every fighter, from both seats, with the same CPU on
 // each side. Use it before and after a balance change. Seeds are fixed, so two
 // runs of the same rules always print the same table.
-//   node tools/matchups.mjs            all three levels, 100 matches a pairing
+//   node tools/matchups.mjs            all four levels, 100 matches a pairing
 //   N=300 node tools/matchups.mjs ace  one level, more matches
 //   SRC=../old/src node tools/matchups.mjs  compare another checkout
 const source = resolve(process.env.SRC ?? 'src')
@@ -71,9 +71,10 @@ if (!isMainThread) {
   parentPort.on('message', async (job) => parentPort.postMessage(await play(job)))
 } else {
   const { identities } = await load('moves')
-  const levels = process.argv.slice(2).filter((a) => ['ace', 'rival', 'rookie'].includes(a))
+  const all = ['ace', 'veteran', 'rival', 'rookie']
+  const levels = process.argv.slice(2).filter((a) => all.includes(a))
   const count = Number(process.env.N ?? 100)
-  const jobs = (levels.length ? levels : ['ace', 'rival', 'rookie']).flatMap((level) =>
+  const jobs = (levels.length ? levels : all).flatMap((level) =>
     identities.map((hero) => ({ level, hero, count })),
   )
   const done = []

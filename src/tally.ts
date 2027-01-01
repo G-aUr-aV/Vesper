@@ -96,7 +96,7 @@ export class Tally {
       part(s.reads * 3.5, 14) +
       part(s.arts * 3, 9) +
       part(this.flawless * 8, 16) +
-      { rookie: -6, rival: 0, ace: 6 }[level]
+      { rookie: -6, rival: 0, veteran: 3, ace: 6 }[level]
     return score >= 82 ? 'S' : score >= 69 ? 'A' : score >= 53 ? 'B' : won || score >= 36 ? 'C' : 'D'
   }
   /**

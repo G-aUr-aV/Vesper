@@ -67,6 +67,8 @@ async function createGPU(canvas: HTMLCanvasElement, webgl: boolean) {
 }
 
 const white = new T.Color(1, 1, 1)
+// How long a last blow stays a drawing in ink before its word lands, in seconds.
+const INK = 0.085
 // How each of them stands for a fight card.
 const stances: Record<Who, Gesture> = {
   kaia: 'hips',
@@ -1254,13 +1256,13 @@ export class Stage {
       )
       drawing.mark(emblem, 1 + 0.5 * ease(0, 0.5, t))
       if (ko) {
-        const swell = 1 + 0.06 * (t / long) + 0.5 * exp(-t * 26)
+        const swell = 1 + 0.06 * (t / long) + 0.5 * exp(-max(0, t - INK) * 26)
         const size = min(portrait ? 0.34 : 0.84, (this.aspect * (portrait ? 0.9 : 0.97)) / drawing.length)
         drawing.still(portrait ? 0.27 : 0.02, size * swell)
         this.spelled = true
       }
       // For a few frames it isn't a picture at all, only ink.
-      if (t < 0.085) {
+      if (t < INK) {
         drawing.print()
         lensing.ink.value = 1
         lensing.pale.value.setStyle(color, T.LinearSRGBColorSpace).lerp(white, 0.35)
@@ -1416,7 +1418,7 @@ export class Stage {
       this.env.drawing.aim(this.cam, dt, game ? near + 0.9 : height)
     }
     // The sparks of the blow before belong to the evening, and she has left it.
-    if (lensing.ink.value || this.alone) this.fx.hide(this.pair)
+    if (lensing.ink.value || this.alone) this.fx.hide(this.pair, lensing.ink.value > 0)
     if (show) this.env.render(this.gl, this.cam)
   }
   /** The same moment again, at the size of a poster. The screen gets its own back. */

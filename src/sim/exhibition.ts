@@ -17,13 +17,13 @@ export function billing(favorite: Identity): Playable {
 }
 // Each fighter wins her own feature. The benchmark keeps one fixed bout.
 export const reels: Record<Playable | 'benchmark', number> = {
-  kaia: 2123,
-  elara: 8135,
-  rumi: 1636,
-  zuri: 6659,
-  veyra: 10747,
-  tara: 10482,
-  benchmark: 773,
+  kaia: 3689,
+  elara: 646,
+  rumi: 6104,
+  zuri: 7630,
+  veyra: 3890,
+  tara: 6083,
+  benchmark: 6844,
 }
 export const reelLimit = 2400
 

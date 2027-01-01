@@ -84,7 +84,7 @@ const clock = uniform(0),
   row = uniform(new T.Vector3(0, 0.5, 0)),
   /** Whose drawing it is: which mark is behind her, how big it is, and whether the page is dark. */
   mark = uniform(new T.Vector3(-1, 1, 0)),
-  /** One drawing in two colours: a pale page, with everything on it in ink. */
+  /** One drawing in two colours: a pale page, with the bodies on it in ink. The word comes after. */
   page = uniform(0),
   /** How far the type has come. */
   travel = uniform(0),
@@ -290,7 +290,7 @@ function rush(word: Strip) {
           ? mix(c, mix(rushTint, vec3(1), 0.55).mul(rushHeat.mul(1.1).add(1)), on)
           : mix(c, deep.mul(0.6), on.mul(0.88)),
       )
-      if (!bright) c.assign(mix(c, vec3(float(1).sub(on.max(front))), page))
+      if (!bright) c.assign(mix(c, vec3(float(1).sub(on)), page))
     }
     return vec4(c, 1)
   })()

@@ -30,6 +30,7 @@ import type { Stage } from './render/stage'
 import { dojo, presses } from './ui/dojo'
 import { graduation, spell } from './ui/school'
 import { Practice, command, duration, signalFrame } from './training'
+import { levels } from './sim/levels'
 import { Coach, Course, skills } from './lesson'
 import type { Skill } from './lesson'
 import { FrameRun } from './render/frames'
@@ -54,7 +55,6 @@ import {
   bots,
   loadSettings,
   saveSettings,
-  rivals,
   pauseScreen,
   settingScreen,
   reportScreen,
@@ -987,7 +987,7 @@ export class Game {
         break
       case 'prevLevel':
       case 'level':
-        s.difficulty = cycle(rivals, s.difficulty, id === 'level' ? 1 : -1)
+        s.difficulty = cycle(levels, s.difficulty, id === 'level' ? 1 : -1)
         break
       case 'bot':
         s.bot = cycle(bots, s.bot)
