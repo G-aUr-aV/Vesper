@@ -270,10 +270,10 @@ export function bout(run: Run): {
   // Each stop is a step up, and the evening star is the last of them. She
   // brings a kit of her own, so her step is a small one.
   const table: Record<Difficulty, number[]> = {
-    rookie: [0, 0, 0.12, 0.25, 0.4, 0.45],
-    rival: [0.55, 0.75, 0.9, 1, 1.25, 1.35],
-    veteran: [1.2, 1.5, 1.7, 1.85, 2, 2.15],
-    ace: [2.35, 2.55, 2.8, 3, 3, 3],
+    rookie: [0, 0, 0.12, 0.25, 0.4, 0.66],
+    rival: [0.55, 0.75, 0.9, 1, 1.25, 1.75],
+    veteran: [1.2, 1.5, 1.7, 1.85, 2, 2.8],
+    ace: [2.35, 2.55, 2.8, 3, 3, 3.9],
   }
   const climb = table[level][summit ? 5 : Math.min(4, endless ? Math.floor(stage / 2) : stage)]
   const difficulty = levels[Math.floor(climb)]

@@ -43,6 +43,8 @@ export class Strand {
   // How much of its shape it keeps on someone lying down.
   least: number
   private ready = false
+  // How high the root was a picture ago.
+  private height = 0
   constructor(
     actor: Actor,
     parts: [name: string, stiff: number, bend: number][],
@@ -98,7 +100,11 @@ export class Strand {
     // A styled ponytail holds itself up on someone standing, and goes limp
     // on someone who is not.
     const t = Math.max(0, Math.min(1, (-hang.y - 0.1) / 0.75))
-    const hold = this.least + (1 - this.least) * t * t * (3 - 2 * t)
+    // Head down, even the stiffest hair has to fall. Held to its shape it would
+    // stand up off her like a horn.
+    const inverted = Math.max(0, Math.min(1, (hang.y - 0.05) / 0.45))
+    const least = this.least + (0.06 - this.least) * inverted
+    const hold = least + (1 - least) * t * t * (3 - 2 * t)
     // Cloth that has let go of its shape has only its weight. Taking all of the
     // upright pull away from it would push it toward the head of someone lying
     // on her front, and stand her coat tails on end.
@@ -106,6 +112,14 @@ export class Strand {
     // Someone just put down gets a moment to settle before she is seen.
     const count = placed ? 24 : dt > 0 ? Math.max(1, Math.min(5, Math.ceil(dt * 100))) : 0
     const h = placed ? 0.01 : dt / (count || 1)
+    // A body on its way down face first takes its hair along. Left behind, it
+    // would hit the floor with every strand on end.
+    const { 13: height } = root.matrixWorld.elements
+    const prone = Math.max(0, Math.min(1, (hang.y + 0.7) / 0.5))
+    const fall = placed ? 0 : (Math.min(0, height - this.height) * 0.85 * prone) / (count || 1)
+    this.height = height
+    // What still stands above her head lies down, quicker the higher it is.
+    const lay = 1 - Math.exp(-16 * prone * h)
     const keep = Math.exp(-this.drag * (1.9 - 0.9 * hold) * h)
     for (let n = 1; n <= count; n++) {
       const s = n / count
@@ -114,6 +128,7 @@ export class Strand {
         const before = links[i - 1]
         // Carry the bend above it down the strand.
         if (before) goal.add(before.at).sub(c.lerpVectors(before.from, before.to, s))
+        l.at.y += fall - Math.max(0, l.at.y - height - 0.1) * lay
         was.copy(l.at)
         l.speed.addScaledVector(goal.sub(l.at), l.stiff * hold * h).addScaledVector(down, h)
         const breeze = (0.55 + 0.35 * i) * h

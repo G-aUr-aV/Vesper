@@ -60,7 +60,7 @@ The hit counter shows only hits that your rival could not have escaped. Longer c
 | Retreating attack | Hold away and tap Jab, Low or Kick                                                                           |
 | Launcher          | Hold toward the opponent and tap Cross                                                                       |
 | Advancing strike  | Hold toward the opponent and tap Kick                                                                        |
-| Throw             | Guard + Jab at close range. Jab within 12 frames to escape.                                                  |
+| Throw             | Guard + Jab at close range. Tap Jab as soon as you are grabbed to escape.                                    |
 | Parry             | Guard + Cross just before impact. Hold down against a low.                                                   |
 | Evasive roll      | Guard + Dash. After a knockdown, tap Dash to roll or hold Guard to stand earlier.                            |
 | Perfect guard     | Start guarding within four ticks of contact. A perfect guard relieves pressure and stops chip damage.        |
@@ -93,8 +93,9 @@ The strip shows both health lines, with a mark at every counter, long combo, sig
 
 Nothing in Vesper works forever. Rivals and people have the same answers, and a good one uses them.
 
-- **Thrown again and again?** Tap Jab within 12 frames of the grab to escape it. Ducking lets a grab go over your head.
-- **Caught by the same string?** Guard its first blow at the right height, then hit back when **Opening** shows. A string you repeat is one your rival learns too.
+- **Thrown again and again?** Tap Jab as soon as you are grabbed, within a quarter of a second, and you slip out. Ducking lets a grab go over your head.
+- **Caught by the same string?** Guard it at the right height. The third time in a row, its last blow leaves your rival wide open and **Opening** shows, so hit back. A string you repeat is one your rival learns too.
+- **Somebody keeps jumping in?** Guard the kick. Whoever lands from a guarded air strike lands heavily, and the next move is yours.
 - **Stuck in a long combo?** Spend half a bar on a Break.
 - **Against the ring light?** Sidestep. You change places faster going around someone than through them.
 

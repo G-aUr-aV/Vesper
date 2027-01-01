@@ -395,6 +395,66 @@ test('a 200 ms response punishes a close repeat but ordinary quick strikes stay 
   }
 })
 
+test('the same string for the third time running gives its last blow away', () => {
+  for (const hero of identities) {
+    const [, string] = roster[hero].routes.find(([, s]) => !s.includes('X'))
+    const g = duel(hero)
+    const [p, q] = g.players
+    const openings = []
+    for (let round = 0; round < 3; round++) {
+      const landed = g.log.length
+      let i = 0
+      for (let t = 0; t < 200 && !(i === string.length && p.ready); t++) {
+        const due = i < string.length && (i ? p.connected && !p.buffer.length && p.canChain : p.ready)
+        const next = moves[p.route(string[i] ?? 'A')?.move ?? 'jab']
+        const io = due ? tap(string[i++]) : idle()
+        // Guard whatever is on its way at the right height.
+        const coming = moves[p.action]?.level ?? next?.level
+        g.step(io, { ...guard, z: coming === 'low' ? -1 : 0 })
+        if (g.cues.some((c) => c.event === 'opening')) openings.push(round)
+        g.cues.length = 0
+      }
+      assert.ok(g.log.length > landed, hero)
+      for (let t = 0; t < 30; t++) g.step(idle(), guard)
+      p.x = -0.46
+      q.x = 0.46
+      p.strain = q.strain = 0
+    }
+    assert.ok(openings.length && openings.every((n) => n === 2), hero + ' ' + openings)
+  }
+})
+
+test('whoever lands from a guarded air strike is the one on the back foot', () => {
+  const settle = (block) => {
+    const g = duel('kaia')
+    const [p] = g.players
+    g.step({ ...idle(), jump: true }, guard)
+    for (let t = 0; t < 90 && p.action !== 'landing'; t++)
+      g.step(p.airTime > 12 && !p.usedAirMove ? tap('D') : idle(), block ? guard : idle())
+    assert.equal(p.action, 'landing')
+    assert.equal(g.log[0]?.blocked, block)
+    return p.landingDelay
+  }
+  assert.ok(settle(true) >= settle(false) + 6)
+})
+
+test('a grab can be escaped for a little over a quarter of a second', () => {
+  const late = (wait) => {
+    const g = duel('tara')
+    const [p, q] = g.players
+    for (let t = 0; t < 40 && q.action !== 'caught'; t++)
+      g.step(t ? idle() : { ...tap('A'), block: true }, idle())
+    assert.equal(q.action, 'caught')
+    for (let t = 0; t < wait; t++) g.step(idle(), idle())
+    g.step(idle(), tap('A'))
+    for (let t = 0; t < 60; t++) g.step(idle(), idle())
+    assert.ok(p)
+    return q.health === HP
+  }
+  assert.ok(late(1) && late(13))
+  assert.ok(!late(19))
+})
+
 test('a perfect guard on a repeat keeps the same counter window and relieves pressure', () => {
   for (const timed of [false, true]) {
     const g = duel('zuri')
