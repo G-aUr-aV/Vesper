@@ -12,8 +12,25 @@ export type Sheet = {
   // Parries, perfect guards and throw escapes.
   reads: number
   arts: number
+  // How the other one was opened up: under the guard, by a throw, and after
+  // swinging at nothing. Then how many of her own blows were met by a guard.
+  lows: number
+  throws: number
+  punishes: number
+  stopped: number
 }
-const blank = (): Sheet => ({ thrown: 0, landed: 0, damage: 0, best: 0, reads: 0, arts: 0 })
+const blank = (): Sheet => ({
+  thrown: 0,
+  landed: 0,
+  damage: 0,
+  best: 0,
+  reads: 0,
+  arts: 0,
+  lows: 0,
+  throws: 0,
+  punishes: 0,
+  stopped: 0,
+})
 export const accuracy = (s: Sheet) =>
   s.thrown ? Math.min(100, Math.round((100 * s.landed) / s.thrown)) : 0
 export type Grade = 'S' | 'A' | 'B' | 'C' | 'D'
@@ -37,9 +54,17 @@ export class Tally {
           mine.damage += c.amount ?? 0
           mine.best = Math.max(mine.best, g.players[c.side].hits)
           if (c.move && moves[c.move].special) mine.arts++
+          if (c.move && moves[c.move].level === 'low') mine.lows++
           break
         case 'clash':
           mine.damage += c.amount ?? 0
+          mine.stopped++
+          break
+        case 'grab':
+          mine.throws++
+          break
+        case 'punish':
+          mine.punishes++
           break
         case 'armor':
           // Raised by the one who walked through the blow.
@@ -73,5 +98,28 @@ export class Tally {
       part(this.flawless * 8, 16) +
       { rookie: -6, rival: 0, ace: 6 }[level]
     return score >= 82 ? 'S' : score >= 69 ? 'A' : score >= 53 ? 'B' : won || score >= 36 ? 'C' : 'D'
+  }
+  /**
+   * The one thing worth trying next time, read off this very match. Keys stand
+   * in brackets, the way the coach writes them. Nothing to say is an answer too.
+   */
+  advice(won: boolean, rival: string): string {
+    const [me, her] = this.sheets
+    const often = (n: number) => (n === 2 ? 'twice' : n + ' times')
+    const notes: [number, string][] = [
+      [her.throws * 3, `${rival} threw you ${often(her.throws)}. Tap [A] as she grabs and you break free.`],
+      [her.lows * 1.4 - 1, `${her.lows} low blows slipped under your guard. Hold [v] with [G] to stop them.`],
+      [
+        her.punishes * 2.2,
+        `${rival} made you pay for a miss ${often(her.punishes)}. Step in first, then swing.`,
+      ],
+      [me.stopped * 0.9 - me.throws * 4, `${rival} blocked ${me.stopped} of your blows. Hold [G] and tap [A] to throw her.`],
+      [her.landed > 14 && !her.stopped ? 9 : 0, 'You never raised your guard. Hold [G] when she swings. It costs nothing.'],
+      [!me.arts && me.landed > 6 ? 6.5 : 0, 'You never landed an art. Press [X] up close with a full bar.'],
+      [me.thrown > 12 ? (52 - accuracy(me)) * 0.45 : 0, `${100 - accuracy(me)}% of your strikes didn’t land. Get close before you swing.`],
+    ]
+    const [weight, line] = notes.reduce((a, b) => (b[0] > a[0] ? b : a))
+    // Winners only hear it when it nearly cost them.
+    return weight >= (won ? 8 : 4) ? line : ''
   }
 }

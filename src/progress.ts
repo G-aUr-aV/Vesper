@@ -231,11 +231,6 @@ const finals = {
   veyra: 'Tara holds up the missing page. “The last move was never written down.” Veyra closes the book.',
   tara: 'The archive is safe. Veyra wants one last thing for the record. A lesson, full speed, from the last keeper of the gate.',
 }
-export const styles: Record<Style, string> = {
-  hunter: 'Pressure',
-  sentinel: 'Counter',
-  trickster: 'Evasion',
-}
 export type Run = {
   track: Track
   stage: number
@@ -275,7 +270,7 @@ export function bout(run: Run): {
   // brings a kit of her own, so her step is a small one.
   const table: Record<Difficulty, number[]> = {
     rookie: [0, 0, 0.12, 0.25, 0.4, 0.45],
-    rival: [0.55, 0.75, 0.9, 1.05, 1.25, 1.3],
+    rival: [0.55, 0.75, 0.9, 1, 1.1, 1.15],
     ace: [1.5, 1.7, 1.85, 2, 2, 2],
   }
   const climb = table[level][summit ? 5 : Math.min(4, endless ? Math.floor(stage / 2) : stage)]

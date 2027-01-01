@@ -77,6 +77,10 @@ export type StagePose = {
   // Where the last clean strike landed, and how much of it arrived.
   reaction?: Reaction
   impact?: number
+  // The ring has stopped for the blow that just landed on her.
+  stopped?: boolean
+  // Seconds of that stop so far. The animator keeps the count.
+  held?: number
   walled?: boolean
   // Blown off both feet, rather than swept or sat down.
   felled?: boolean
@@ -270,7 +274,7 @@ function impact(p: Shape, state: StagePose) {
     span = state.damage || 19
   const sign = state.variation ? 1 : -1
   const shock =
-    (0.64 + 0.36 * ramp(0, 3, t)) * (1 - 0.13 * ramp(3, 9, t)) * (1 - ramp(0.27 * span + 1, span, t))
+    (0.64 + 0.36 * max(ramp(0, 3, t), ramp(0, 0.04, state.held ?? 0))) * (1 - 0.13 * ramp(3, 9, t)) * (1 - ramp(0.27 * span + 1, span, t))
   if (state.action === 'block') {
     protect(p, !!state.guardLow)
     const a = shock * (0.72 + 0.66 * w)
@@ -339,6 +343,69 @@ function impact(p: Shape, state: StagePose) {
   p.legR.y += drive * 0.081 * bell(-1, 7, t)
   p.legL.y += drive * 0.068 * bell(3, 12, t)
   add(p.ankleR, drive * reset * a, 21, 0, 0)
+  const stretch = ramp(0, 0.055, state.held ?? 0) * clamp((w - 0.3) * 1.5) * (1 - ramp(0, 7, t))
+  if (stretch) jolt(p, state, stretch)
+}
+// Hit stop exists so that a blow can be read, so the body it lands on spends it
+// at full stretch: further than a neck should go, arms flung, a foot off the
+// boards. It only lasts as long as the ring holds its breath.
+function jolt(p: Shape, s: StagePose, k: number) {
+  const d = s.variation ? 1 : -1
+  switch (s.reaction ?? (s.lowHit ? 'legs' : 'head')) {
+    case 'legs':
+      add(p.hip, k, -0.04, -0.1, -0.05)
+      move(p.chest, k, 39, -42, -24)
+      move(p.head, k, 34, -30, -15)
+      add(p.legL, k, -0.13, 0.25, -0.16)
+      move(p.armL, k, 0.64, 1.19, 0.16)
+      move(p.armR, k, -0.63, 1.33, -0.12)
+      return
+    case 'body':
+      add(p.hip, k, 0, 0.055, -0.14)
+      move(p.pel, k, 32, -9, 2 * d)
+      move(p.chest, k, 79, -5, 5 * d)
+      move(p.head, k, 52, -6, 8 * d)
+      move(p.armL, k, 0.29, 1, 0.6)
+      move(p.armR, k, -0.27, 0.95, 0.56)
+      add(p.legL, k, 0, 0.09, -0.02)
+      add(p.ankleL, k, 27, 0, 0)
+      add(p.ankleR, k, 24, 0, 0)
+      return
+    case 'spin': {
+      const near = d > 0 ? p.armL : p.armR,
+        far = d > 0 ? p.armR : p.armL
+      add(p.hip, k, 0.03 * d, 0.02, -0.06)
+      move(p.pel, k, -6, 44 * d - 9, -9 * d)
+      move(p.chest, k, -18, 88 * d, -28 * d)
+      move(p.head, k, -17, 112 * d, -37 * d)
+      move(near, k, 0.6 * d, 1.29, -0.3)
+      move(far, k, -0.52 * d, 1.4, 0.34)
+      add(p.legL, k, 0.02, 0.16, 0.02)
+      add(p.ankleR, k, 19, 0, 0)
+      return
+    }
+    case 'chin':
+      add(p.hip, k, 0, 0.085, -0.08)
+      move(p.pel, k, -31, -9, 0)
+      move(p.chest, k, -66, -8 * d, 5 * d)
+      move(p.head, k, -101, 13 * d, 7 * d)
+      move(p.armL, k, 0.6, 1.5, 0.22)
+      move(p.armR, k, -0.58, 1.59, 0.03)
+      add(p.legL, k, 0.01, 0.21, 0.07)
+      add(p.ankleL, k, -24, 0, 0)
+      add(p.ankleR, k, 34, 0, 0)
+      return
+    default:
+      add(p.hip, k, 0, 0.03, -0.1)
+      move(p.pel, k, -21, -13, -3 * d)
+      move(p.chest, k, -56, 25 * d - 5, -11 * d)
+      move(p.head, k, -83, 42 * d, 19 * d)
+      move(p.armL, k, 0.59, 1.27, 0.41)
+      move(p.armR, k, -0.57, 1.37, -0.07)
+      add(p.legL, k, 0.02, 0.17, 0.06)
+      add(p.ankleL, k, -26, 0, 0)
+      add(p.ankleR, k, 23, 0, 0)
+  }
 }
 // Out on her feet. The breath goes first, then the knees, then the floor.
 function collapse(p: Shape, s: StagePose) {
@@ -801,7 +868,7 @@ function plummet(p: Shape, s: StagePose, slam: number) {
     after = t - slam
   const how = s.reaction ?? 'head',
     d = s.variation ? 1 : -1
-  impact(p, { ...s, action: 'hurt', tick: min(t, 3), damage: 1000, impact: max(0.85, s.impact ?? 0) })
+  impact(p, { ...s, action: 'hurt', tick: min(t, 3), damage: 1000, impact: 1 })
   if (how === 'body') return fold(p, t, slam, d)
   const chin = how === 'chin',
     swept = how === 'legs'
@@ -908,9 +975,9 @@ function fold(p: Shape, t: number, slam: number, d: number) {
   move(p.ankleL, lift, 24, 5, 0)
   move(p.ankleR, lift, 31, -8, 0)
   move(p.hip, kneel, 0.01, 0.45, -0.31)
-  move(p.pel, kneel, 7, -5, 2 * d)
-  move(p.chest, kneel, 43, 4 * d, 7 * d)
-  move(p.head, kneel, 63, 9 * d, 9 * d)
+  move(p.pel, kneel, 19, -5, 2 * d)
+  move(p.chest, kneel, 68, 4 * d, 7 * d)
+  move(p.head, kneel, 74, 9 * d, 9 * d)
   move(p.legL, kneel, 0.166, 0.118, -0.61)
   move(p.legR, kneel, -0.151, 0.118, -0.66)
   move(p.ankleL, kneel, 66, 5, 0)
@@ -1207,6 +1274,7 @@ export class Animator {
   source = shape()
   lastState = ''
   lastTick = 0
+  held = 0
   blend = 0
   blendDuration = 0
   first = true
@@ -1299,7 +1367,7 @@ export class Animator {
         return turned ? 0.19 : interrupted || from === 'burst' ? (raised ? 0.135 : 0.104) : 0.049
       case 'crumple':
       case 'stagger':
-        return turned ? 0.19 : from === 'armada' ? 0.26 : raised ? 0.17 : 0.14
+        return turned ? 0.19 : from === 'armada' ? 0.26 : raised ? 0.16 : 0.085
       case 'tumble':
         return turned ? 0.17 : 0.115
       case 'jump':
@@ -1355,10 +1423,16 @@ export class Animator {
       this.blendDuration = state.gesture || this.talking ? 0.36 : this.handoff(action)
       this.talking = !!state.gesture
       this.blend = this.blendDuration
+      this.held = 0
       this.falling = this.lastState === 'tumble' || this.lastState === 'crumple'
       this.lastState = stateKey
     }
     this.lastTick = tick
+    // Counted here, because nothing in the fight's own clock moves in a stop. It
+    // stays put once the ring lets go, and the pose lets go of it.
+    if (state.stopped) this.held += dt
+    else if (!tick) this.held = 0
+    if (this.held && state.held === undefined) state = { ...state, held: this.held }
     stance(raw, state, actor.id, this.strideMix, this.first || instant ? 1 : dt)
     if (action === 'jump' || inFlight(action)) {
       airborne(raw, state, k)

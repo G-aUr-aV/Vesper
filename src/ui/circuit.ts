@@ -14,9 +14,9 @@ import {
   crowned,
   bout,
   MEND,
-  styles,
 } from '../progress'
 import type { Progress, Look, Run } from '../progress'
+import { HP } from '../sim/fight'
 import type { Fight } from '../sim/fight'
 import type { Tally } from '../tally'
 import { fighterFiles } from './fighters'
@@ -55,7 +55,7 @@ export function circuitScreen(p: Progress, hero: Identity, tapes = 0) {
   return panel(
     'The circuit',
     `<div class="routes">
-  <button data-do="arcade"> ${banner(arcade, 'Arcade', saved ? 'Resume · ' + stops(saved) : crowned(c) ? 'Six stages' : 'Five stages')}<span>${saved ? `Continue with ${roster[hero].name} at ${arenas[arcade].name}.` : `Follow ${roster[hero].name} from the coast to the rooftop${crowned(c) ? ', and past it' : ''}. One round per stop, and a story on the way.`}</span></button>
+  <button data-do="arcade"> ${banner(arcade, 'Arcade', saved ? 'Resume · ' + stops(saved) : crowned(c) ? 'Six stages' : 'Five stages')}<span>${saved ? `Continue with ${roster[hero].name} at ${arenas[arcade].name}.` : `Follow ${roster[hero].name} from the coast to the rooftop${crowned(c) ? ', and past it' : ''}. One round decides the first two stops, then it’s best of three.`}</span></button>
   <button data-do="survival">${banner(survival, 'Survival', streak ? 'Resume · Bout ' + (streak.stage + 1) : 'Best streak · ' + c.survival)}<span>${streak ? `Continue with ${roster[hero].name} at ${streak.hp} HP and ${streak.meter}% meter.` : `Keep your meter. Win back ${MEND} HP after each bout. One loss ends the run.`}</span></button>
   </div><div class="menuList">
   ${item('records', 'Medals', `<b>${c.wins} ${victories} · ${c.xp} XP</b>${icon('right')}`)}
@@ -90,6 +90,11 @@ export function recordsScreen(p: Progress) {
     'recordsPanel',
   )
 }
+const pairing = (hero: Identity, rival: Identity, middle: string) => {
+  const face = (id: Identity, way: string) =>
+    `<span class="${way}" style="--team: ${fighterFiles[id].color}"><i><img src="${art(id + '.png')}" alt=""></i><b>${roster[id].name}</b></span>`
+  return `<div class="pairing">${face(hero, 'one')}<strong>${middle}</strong>${face(rival, 'two')}</div>`
+}
 export function cardScreen(p: Progress) {
   const r = p.run!,
     stage = bout(r),
@@ -108,8 +113,8 @@ export function cardScreen(p: Progress) {
     endless ? 'Survival' : 'Arcade',
     `${endless ? '' : trail}${banner(stage.arena, arenas[stage.arena].name, last ? stage.title : (endless ? 'Bout ' : 'Stage ') + n + ' · ' + (endless ? arenas[stage.arena].place : stage.title))}
     <p class="caption">${endless ? 'Carry your remaining health and meter into the next fight.' : stage.hint}</p>
-    <div class="guideRow"><span>${roster[r.hero].name}</span><b>${r.hp} HP · ${r.meter}%</b></div>
-    <div class="guideRow"><span>${roster[stage.options.rival].name}</span><b>${last ? 'Every school' : styles[stage.style]} · ${stage.options.difficulty}</b></div>
+    ${pairing(r.hero, stage.options.rival, endless ? `<b>${Math.round((100 * r.hp) / HP)}%</b><small>health</small>` : '<b>VS</b>')}
+    <p class="scout"><b>${roster[stage.options.rival].name}</b> ${fighterFiles[stage.options.rival].habit}</p>
     <div class="menuList">${item('enter-bout', endless ? 'Start bout' : 'Start stage', icon('play'))}${r.stage ? item('begin-again', endless ? 'Go to bout 1' : 'Go to stage 1', icon('reload')) : ''}</div>`,
     'boutPanel',
   )
@@ -143,7 +148,14 @@ export function wardrobeScreen(p: Progress, hero: Identity, view: Look) {
     <div class="orbitKeys">${square('left', 'Rotate left', 'back')}<span>${icon('orbit')} Drag to rotate</span>${square('right', 'Rotate right', 'right')}</div>
     ${square('back', 'Close outfits', 'close')}`
 }
-export function summaryScreen(p: Progress, g: Fight, tally: Tally, medal: string, taped = false) {
+export function summaryScreen(
+  p: Progress,
+  g: Fight,
+  tally: Tally,
+  medal: string,
+  taped = false,
+  advice = '',
+) {
   const r = p.run!
   const won = g.result === 0
   const endless = r.track === 'survival'
@@ -166,7 +178,7 @@ export function summaryScreen(p: Progress, g: Fight, tally: Tally, medal: string
             : 'Next stage'
   return panel(
     lead,
-    `${medal}<p class="caption">${sub}</p>${r.cleared ? '' : tape(tally, g.players[0].id, g.players[1].id)}${rewards(p)}<div class="menuList">
+    `${medal}<p class="caption">${sub}</p>${r.cleared ? '' : tape(tally, g.players[0].id, g.players[1].id)}${r.cleared ? '' : advice}${rewards(p)}<div class="menuList">
   ${item('advance', again, icon('play'))}${taped ? item('watch-last', 'Watch replay', icon('film')) : ''}${item('home', 'Main menu', icon('back'))}</div>`,
     'result' + (r.cleared ? ' cleared' : ''),
     false,

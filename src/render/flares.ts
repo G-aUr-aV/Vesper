@@ -1343,10 +1343,12 @@ export class Flares {
         const big = !block && e > 1,
           front = v0.copy(p).addScaledVector(eye, 0.085)
         const center = big ? v1.copy(p).addScaledVector(eye, -0.46) : front
-        lamp(p, col, (0.96 + t * 3.62) * e, shock * 0.85, 1, big ? -0.46 : 0.158)
-        lamp(p, accent, (0.31 + t * 1.9) * e * (big ? 1.5 : 1), shock * 0.88, 1, big ? -0.44 : 0.158)
-        if (big) lamp(p, accent, 0.22, live * 0.62, 1, 0.158)
-        lamp(p, white, big ? 0.1 : 0.112 * e, live * 0.92, 5.1, 0.158)
+        // Full for two frames, then it gets out of the way of the picture.
+        const blaze = t < 0.034 ? 1 : 0.5 * shock
+        lamp(p, col, (0.62 + t * 3.2) * e, blaze * 0.8, 1, big ? -0.46 : 0.158)
+        lamp(p, accent, (0.2 + t * 1.3) * e * (big ? 1.4 : 1), blaze * 0.84, 1, big ? -0.44 : 0.158)
+        if (big) lamp(p, accent, 0.16, live * 0.55, 1, 0.158)
+        lamp(p, white, big ? 0.08 : 0.09 * e, live * 0.9, 5.1, 0.158)
         const point = (v: V, h: number, r: number, from = center) =>
           v
             .copy(from)

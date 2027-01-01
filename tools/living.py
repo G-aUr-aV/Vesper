@@ -4,7 +4,8 @@ The sky shader (src/render/district.ts) reads one small map per arena:
 
     red     cloud and mist that drifts
     green   below the waterline, water. Above it, branches, palms and cloth
-    blue    lights. Half strength is windows, each on its own. Full is a sign
+    blue    lights. A third is lanterns, half is windows, each on its own, and
+            full is a sign
 
 Shapes are traced by hand on a 2000 pixel wide copy of the painting and cut
 back by its colours, then softened, so nothing that stands still is dragged.
@@ -15,14 +16,32 @@ back by its colours, then softened, so nothing that stands still is dragged.
 import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ART = Path(__file__).resolve().parent.parent / 'public' / 'art'
 PROOF = sys.argv[sys.argv.index('--proof') + 1] if '--proof' in sys.argv else None
 W = 2000
 
 
+def tones(blue, lanterns=()):
+    """One spot of the map is one kind of lamp. Left soft, the rim of a window
+    passes for a lantern, and the sky shader lights it up as a square."""
+    k = blue.width / W
+    out = blue.point([0 if v < 60 else 119 if v < 196 else 255 for v in range(256)])
+    for box in lanterns:
+        box = tuple(round(n * k) for n in box)
+        out.paste(blue.crop(box).point([0 if v < 30 else 85 for v in range(256)]), box[:2])
+    # The rim of a sign is the sign too. Taken for windows, it goes out in squares.
+    sign = out.point([0] * 255 + [255]).filter(ImageFilter.MaxFilter(7))
+    rim = ImageChops.multiply(sign, out.point([0] * 119 + [255] + [0] * 136))
+    out.paste(255, (0, 0), rim)
+    return out
+
+
 class Map:
+    # Boxes on the wide copy where a light breathes and never goes out.
+    lanterns = ()
+
     def __init__(self, arena):
         self.arena = arena
         im = Image.open(ART / f'{arena}.webp').convert('RGB')
@@ -74,6 +93,7 @@ class Map:
             im = Image.fromarray((m * 255).astype(np.uint8)).resize(size, Image.BOX)
             # Sixteen levels are plenty for a soft map, and pack to a few KB.
             out.append(Image.fromarray((np.round(np.asarray(im, np.float32) / 17) * 17).astype(np.uint8)))
+        out[2] = tones(out[2], self.lanterns)
         im = Image.merge('RGB', out)
         path = ART / f'{self.arena}-life.webp'
         im.save(path, lossless=True, quality=100, method=6)
@@ -142,6 +162,7 @@ def shrine():
     # A lantern rides the swell rather than wobbling with it.
     m.cut(1, m.poly(*[(x, y, r + 5) for x, y, r in lamps]) * 0.62)
     m.put(2, m.poly(*lamps), 0.5)
+    m.lanterns = ((0, 420, 2000, 672),)
     m.put(2, m.poly((1440, 330, 1530, 414)) * grow((m.luma > 0.5) & (m.r > m.b), 1), 0.5)
     m.save()
 
@@ -162,6 +183,7 @@ def neon():
         (1732, 266, 1824, 358), (1582, 402, 1642, 492), (1688, 480, 1762, 526), (1474, 522, 1526, 582))
     # The great tower only breathes, like a lantern.
     tower = m.poly((1030, 160, 1166, 300))
+    m.lanterns = ((1030, 160, 1166, 300),)
     m.put(2, grow(glass, 1) * (1 - signs) * (1 - tower), 0.5)
     m.put(2, grow(glass, 1) * tower, 0.3)
     m.put(2, grow(lit.astype(np.float32), 2) * signs)

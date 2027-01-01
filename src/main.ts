@@ -57,6 +57,8 @@ function stopped(message: string) {
 }
 async function boot() {
   const prefs = loadSettings()
+  // Opened from a file there is nobody to meet, so the menu doesn't offer it.
+  if (location.protocol === 'file:') document.documentElement.setAttribute('data-solo', '')
   mount()
   const firstGL = await webglFirst()
   let stage = new Stage(el<HTMLCanvasElement>('scene'), stopped)

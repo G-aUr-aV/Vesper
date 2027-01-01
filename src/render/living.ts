@@ -136,7 +136,8 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
         })
       })
       // The ring of a blow bends what it passes, water and cloud most of all,
-      // and every lamp it crosses flares.
+      // and every lamp it crosses flares. The painting says where the lamps are:
+      // the map is too coarse, and a flare cut from it has corners.
       const lamp = alive.b
       // What kind of lamp it is, read from one spot of the map. Between two kinds
       // the map passes through a third, and that is only the edge of the first.
@@ -153,7 +154,7 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
             .mul(alive.r.mul(0.03).add(alive.g.mul(0.026)).add(0.004)),
         )
         shine.addAssign(crest.mul(0.07))
-        flare.assign(crest.mul(smoothstep(0.05, 0.25, lamp)))
+        flare.assign(crest.mul(alive.r.oneMinus()).mul(alive.g.oneMinus()))
       })
       // Lanterns breathe. Windows go out one at a time. Signs keep their own time.
       If(lamp.greaterThan(0.1), () => {
@@ -172,7 +173,7 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
             .mul(step(kind, 0.62))
             .mul(near.oneMinus()),
         )
-        shine.mulAssign(flame.add(1).mul(mix(float(1), buzz, step(0.62, kind))))
+        shine.mulAssign(flame.add(1).mul(mix(float(1), buzz, smoothstep(0.55, 0.95, lamp))))
       })
       puff.assign(alive.r)
       pull.assign(

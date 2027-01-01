@@ -123,7 +123,8 @@ export function mount() {
       </div>
       <div class="pair more">
        <button class="ghost" data-do="circuit">${icon('cup')} Arcade</button>
-       <button class="ghost" data-do="online">${icon('world')} Online</button>
+       <button class="ghost hostedOnly" data-do="online">${icon('world')} Online</button>
+       <button class="ghost soloOnly" data-do="wardrobe">${icon('wardrobe')} Outfits</button>
       </div>
       <div class="difficulty">
         <button class="arenaLink" data-do="arenas" title="Select arena">${icon('vista')}<span id="mapName">Midnight District</span></button><div aria-label="Difficulty"><button data-do="prevLevel" aria-label="Easier">${icon('back')}</button><button data-do="level" id="level" title="Change CPU difficulty"></button><button data-do="level" aria-label="Harder">${icon('right')}</button></div>
@@ -339,6 +340,7 @@ export function resultScreen(
   arena: string,
   taped = false,
   gains = '',
+  advice = '',
 ) {
   const winner = g.result!
   const duel = g.options.mode === 'duel'
@@ -346,20 +348,18 @@ export function resultScreen(
   return (
     parting(g) +
     panel(
-      roster[g.players[winner].id].name + ' wins',
-      `${medal}${faceoff(g)}${tape(tally, hero, rival)}
- ${gains}<div class="menuList">${item('again', 'Rematch', icon('next'))}${taped ? item('watch-last', 'Watch replay', icon('film')) : ''}${item('home', 'Main menu', emblem)}</div>`,
-      'result',
-      false,
-      (duel
-        ? 'Player ' + (winner + 1)
+      duel
+        ? roster[g.players[winner].id].name + ' wins'
         : winner
           ? 'Defeat'
           : tally.flawless === g.players[0].wins
-            ? 'Flawless victory'
-            : 'Victory') +
-        ' · ' +
-        arena,
+            ? 'Flawless'
+            : 'Victory',
+      `${medal}${faceoff(g)}${tape(tally, hero, rival)}${advice}
+ ${gains}<div class="menuList">${item('again', 'Rematch', icon('next'))}${taped ? item('watch-last', 'Watch replay', icon('film')) : ''}${item('home', 'Main menu', emblem)}</div>`,
+      'result',
+      false,
+      (duel ? 'Player ' + (winner + 1) : roster[g.players[winner].id].name + ' wins') + ' · ' + arena,
     )
   )
 }
@@ -370,17 +370,17 @@ export function settingScreen(s: Settings, status: string, inMatch: boolean, fee
     'Settings',
     `<div class="menuList">
  ${row('quality', 'Graphics', qualityLabels[s.quality])}
- ${row('motion', 'Camera effects', s.motion)}
- ${row('hints', 'Fight hints', s.hints)}
- ${row('metrics', 'Show FPS', s.metrics)}
- ${inMatch ? '' : item('test', 'Run FPS test', '<b>18 sec</b>' + icon('play'))}
- ${row('input', 'Touch controls', s.input)}
  ${row('audio', 'Sound', s.audio)}
  ${row('music', 'Music', s.music)}
  ${row('voices', 'Voices', s.voices)}
  ${feels ? row('haptics', 'Vibration', s.haptics) : ''}
+ ${row('motion', 'Camera effects', s.motion)}
+ ${row('input', 'Touch controls', s.input)}
+ ${row('hints', 'Fight hints', s.hints)}
+ ${row('metrics', 'Show FPS', s.metrics)}
+ ${inMatch ? '' : item('test', 'Performance test', '<b>25 sec</b>' + icon('play'))}
  </div>
- <p class="stat" id="device">Aftershock ${version.replace(/\.0$/, '')} · ${status}</p>
+ <p class="stat" id="device">Vesper ${version.replace(/\.0$/, '')}<span ${s.metrics ? '' : 'hidden'}> · ${status}</span></p>
  <p class="detail">${{ auto: 'Adjusts resolution and mesh detail for smooth play.', speed: 'Lightest load for older devices.', balanced: 'Detailed illustration at a steady resolution.', ultra: 'Sharpest image. Uses more GPU power.' }[s.quality]}</p>`,
     'settings',
   )

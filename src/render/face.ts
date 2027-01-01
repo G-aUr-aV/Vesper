@@ -153,6 +153,7 @@ function feel(id: Identity, s: Feeling): Look {
       if (s.felled && tick < SLAM.down) return ['wince', 'shout']
       return tick < 26 ? ['wince', 'grimace'] : ['half', 'clench']
     case 'fall':
+      if (tick < 7) return ['wince', 'shout']
       return tick < SLAM.fall - 9
         ? ['wide', 'gasp']
         : tick < SLAM.fall + 4

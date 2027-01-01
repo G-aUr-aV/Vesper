@@ -2,7 +2,7 @@ import type { Identity } from '../sim/moves.ts'
 import { identities } from '../sim/moves.ts'
 export const fighterFiles: Record<
   Identity,
-  { story: string; ending: string; gear: string; color: string; role: string }
+  { story: string; ending: string; gear: string; color: string; role: string; habit: string }
 > = {
   kaia: {
     story:
@@ -11,6 +11,7 @@ export const fighterFiles: Record<
     gear: 'Headset',
     color: '#ff5133',
     role: 'Pressure',
+    habit: 'fights at arm’s length and never lets a string drop. Block it out, then answer.',
   },
   elara: {
     story:
@@ -20,6 +21,7 @@ export const fighterFiles: Record<
     gear: 'Frost comb',
     color: '#61eaff',
     role: 'Reach',
+    habit: 'keeps you at the tip of her kicks. Sidestep one and walk inside.',
   },
   rumi: {
     story:
@@ -29,6 +31,7 @@ export const fighterFiles: Record<
     gear: 'Prize ribbon',
     color: '#ff609d',
     role: 'Rushdown',
+    habit: 'dashes in behind her gloves and keeps punching. Hold your guard and wait for the gap.',
   },
   zuri: {
     story:
@@ -38,6 +41,7 @@ export const fighterFiles: Record<
     gear: 'Sunburst',
     color: '#bdf02e',
     role: 'Evasion',
+    habit: 'steps back to make you miss. Walk her down before you swing.',
   },
   veyra: {
     story:
@@ -47,6 +51,7 @@ export const fighterFiles: Record<
     gear: 'Night wings',
     color: '#dc94ff',
     role: 'Counter',
+    habit: 'waits for your mistake and answers it. Throw her while she guards.',
   },
   tara: {
     story:
@@ -56,6 +61,7 @@ export const fighterFiles: Record<
     gear: 'Dawn crown',
     color: '#ffae36',
     role: 'Guard break',
+    habit: 'walks in close and grabs. Hit her on the way in.',
   },
   vesper: {
     story:
@@ -64,6 +70,7 @@ export const fighterFiles: Record<
     gear: 'Star trail',
     color: '#ffd48a',
     role: 'Every school',
+    habit: 'keeps her distance and wants you to swing first. Make her come to you.',
   },
 }
 export const cycleFighter = (hero: Identity, direction = 1) =>

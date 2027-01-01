@@ -56,6 +56,8 @@ export class HUD {
   noteUntil = 0
   touch = false
   usingPad = false
+  /** Whether the keys are spelled out along the foot of the screen as a match starts. */
+  primer = true
   refill = false
   arenaName = 'Midnight District'
   seat = 0
@@ -489,7 +491,7 @@ export class HUD {
       el('hints').style.opacity =
         phase === 'finish'
           ? '0'
-          : elapsed > 340 && phase === 'fight'
+          : !this.primer || (elapsed > 340 && phase === 'fight')
             ? g.options.mode === 'duel'
               ? '0.76'
               : '0'
