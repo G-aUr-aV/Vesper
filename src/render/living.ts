@@ -267,15 +267,17 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
       gust.value = wind
       ring.value.z = 0.06 + 1.25 * age - 0.2 * Math.min(1, age) ** 2
       ring.value.w = age < 2.2 ? force * Math.exp(-2.1 * age) * Math.min(1, age * 14) : 0
-      // A neon tube stutters now and then by itself, and after a blow for sure.
+      // A neon tube dips now and then by itself, and after a blow for sure.
+      // It sits right behind two fighters, so it never goes out and never strobes.
       const t = evening.clock.value,
-        turn = Math.floor(t / 6.1),
+        turn = Math.floor(t / 11),
         chance = Math.abs(Math.sin(turn * 127.1) * 43758.5453) % 1,
-        since = t - turn * 6.1 - chance * 4
-      const own = chance > 0.35 && since > 0 && since < 0.5
-      const struck = age > 0.12 && age < 0.12 + 0.5 * force
-      const on60 = Math.sin(t * 61) + Math.sin(t * 37) > 0.1
-      buzz.value = (own || struck) && on60 ? (struck ? 0.34 : 0.55) : 1 + 0.035 * Math.sin(t * 9)
+        since = t - turn * 11 - chance * 8
+      const dip = (x: number) => (x < 0 ? 0 : x < 0.07 ? 1 : Math.max(0, 1 - (x - 0.07) / 0.3))
+      const own = chance > 0.35 ? 0.26 * dip(since) + 0.14 * dip(since - 0.6) : 0
+      buzz.value = awake
+        ? (1 + 0.035 * Math.sin(t * 9)) * (1 - Math.max(own, 0.36 * Math.min(1, force) * dip(age - 0.12)))
+        : 1
     },
   }
 }
