@@ -1292,7 +1292,7 @@ kbd.done {
   }
 }
 /* For half a second there's nothing in the picture but the two of them. */
-#match.burst :is(.hud, .actions, #sessionInfo, .combo, #touch, #hints, #trainer, #labLink, #history) {
+#match.burst :is(.hud, .actions, #sessionInfo, .combo, #touch, #hints, #trainer, #labLink, #history, #tip) {
   opacity: 0;
   transition: none;
 }

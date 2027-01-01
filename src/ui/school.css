@@ -153,7 +153,7 @@
     translate: 0 0.5em;
   }
 }
-#match:is(.opening, .climax) :is(#tip, #course) {
+#match:is(.opening, .climax, .crowned) :is(#tip, #course) {
   opacity: 0;
 }
 
