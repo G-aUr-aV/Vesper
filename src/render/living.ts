@@ -1,0 +1,237 @@
+import * as T from 'three/webgpu'
+import {
+  float,
+  Fn,
+  fract,
+  If,
+  mix,
+  sin,
+  smoothstep,
+  step,
+  texture,
+  uniform,
+  uv,
+  vec2,
+  vec3,
+} from 'three/tsl'
+import { evening } from './evening'
+import { art } from '../assets'
+import type { Arena } from '../arenas'
+
+// The paintings are one flat picture each. A small map beside every one says
+// which parts of it are alive (tools/living.py draws them), and the sky shader
+// lets those parts move: cloud drifts, water runs, boughs sway, windows come
+// and go. A heavy blow sends a ring out through all of it.
+type Nature = {
+  // How far cloud travels in one breath, as a share of the panorama. Above the
+  // horizon, then below it, where a sea of cloud comes closer.
+  drift: [number, number]
+  // Seconds that one breath of cloud takes.
+  breath: number
+  // Where land or sea meets the sky, in rows from the foot of the painting.
+  horizon: number
+  // How far water runs, and how far boughs and cloth swing.
+  swell: number
+  sway: [number, number]
+  // Cloth on a pole ripples along its length.
+  flutter: number
+}
+const natures: Record<Arena, Nature> = {
+  panorama: { drift: [0.0046, 0], breath: 17, horizon: 0.31, swell: 0.6, sway: [0, 0], flutter: 0 },
+  shrine: { drift: [0.011, 0], breath: 19, horizon: 0.279, swell: 1, sway: [0.0026, 0.005], flutter: 0 },
+  neon: { drift: [-0.016, 0], breath: 15, horizon: 0, swell: 0, sway: [0.0012, 0.004], flutter: 0 },
+  summit: { drift: [0.02, 0.018], breath: 14, horizon: 0.56, swell: 0, sway: [0, 0.011], flutter: 1 },
+  tide: { drift: [-0.009, 0], breath: 21, horizon: 0.435, swell: 1.5, sway: [0.0036, 0.008], flutter: 0 },
+  evenfall: { drift: [0, 0.022], breath: 15, horizon: 0.45, swell: 0, sway: [0, 0], flutter: 0 },
+}
+const TAU = Math.PI * 2
+const load = new T.TextureLoader()
+/** The map that goes with a painting. */
+export const lifeOf = async (venue: Arena) => {
+  const map = await load.loadAsync(art(venue + '-life.webp'))
+  map.wrapS = T.RepeatWrapping
+  map.wrapT = T.MirroredRepeatWrapping
+  map.generateMipmaps = false
+  map.minFilter = T.LinearFilter
+  return map
+}
+
+export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
+  const view = texture(painting),
+    life = texture(map)
+  const on = uniform(1),
+    // The window onto the panorama: its corner, then its size.
+    pane = uniform(new T.Vector4(0, 0, 1, 1)),
+    // Width of the panorama over its height, so that rings stay round.
+    wide = uniform(1),
+    drift = uniform(new T.Vector2()),
+    breath = uniform(1),
+    horizon = uniform(0),
+    swell = uniform(0),
+    sway = uniform(new T.Vector2()),
+    flutter = uniform(0),
+    // Where a blow was struck, how far its ring has run, and what is left of it.
+    ring = uniform(new T.Vector4(0, 0, 0, 0)),
+    // How much harder than usual the air is moving, and how well the signs burn.
+    gust = uniform(0),
+    buzz = uniform(1)
+  const { clock } = evening
+
+  /** The painting as it stands at this moment, for one pixel of the sky. */
+  const color = Fn(() => {
+    const at = uv().mul(pane.zw).add(pane.xy).toVar()
+    const shift = vec2(0).toVar(),
+      shine = float(1).toVar(),
+      puff = float(0).toVar(),
+      out = float(0).toVar(),
+      flare = float(0).toVar(),
+      pull = vec2(0).toVar()
+    If(on.greaterThan(0), () => {
+      const alive = life.sample(at).rgb.toVar()
+      const deep = horizon.sub(at.y).toVar()
+      const under = step(0, deep).toVar()
+      const across = at.x.mul(wide).toVar()
+      // Rows of ripples close up toward the horizon and run at the shore.
+      const depth = deep.max(0).div(horizon.max(0.05)).toVar()
+      const row = depth.add(0.05).log().mul(13).toVar()
+      const wave = vec2(
+        sin(row.add(clock.mul(1.25)).add(sin(across.mul(9).add(clock.mul(0.4))))).add(
+          sin(row.mul(2.3).sub(clock.mul(1.9)).add(across.mul(17))).mul(0.5),
+        ),
+        sin(row.mul(0.6).sub(clock.mul(1.1)).add(across.mul(4))),
+      )
+      shift.assign(
+        wave
+          .mul(vec2(0.0019, 0.0042))
+          .mul(depth.mul(0.9).add(0.1))
+          .mul(swell)
+          .mul(alive.g)
+          .mul(under)
+          .mul(gust.mul(0.9).add(1)),
+      )
+      // Boughs, palms and cloth hang above the waterline.
+      const swing = sin(clock.mul(0.83).add(across.mul(3.1)))
+        .mul(0.62)
+        .add(sin(clock.mul(1.9).add(across.mul(8.7)).add(at.y.mul(7))).mul(0.38))
+      const ripple = sin(across.mul(84).sub(clock.mul(7.4))).add(sin(across.mul(37).sub(clock.mul(5.1))))
+      shift.addAssign(
+        sway
+          .mul(mix(swing, ripple.mul(0.6), flutter))
+          .mul(alive.g)
+          .mul(under.oneMinus())
+          .mul(gust.mul(1.7).add(1)),
+      )
+      // The ring of a blow bends what it passes, water and cloud most of all,
+      // and every lamp it crosses flares.
+      const gap = at.sub(ring.xy).mul(vec2(wide, 1)).toVar()
+      const far = gap.length().toVar()
+      const crest = smoothstep(0.13, 0, far.sub(ring.z).abs()).mul(ring.w).toVar()
+      shift.addAssign(
+        gap
+          .div(far.add(0.02))
+          .div(vec2(wide, 1))
+          .mul(crest)
+          .mul(alive.r.mul(0.03).add(alive.g.mul(0.026)).add(0.004)),
+      )
+      // Lanterns breathe. Windows go out one at a time. Signs keep their own time.
+      const lamp = alive.b
+      const flame = sin(clock.mul(6.7).add(across.mul(61)))
+        .mul(sin(clock.mul(4.1).add(across.mul(23))))
+        .mul(0.13)
+        .mul(smoothstep(0.1, 0.25, lamp))
+        .mul(step(lamp, 0.42))
+      const cell = at.mul(vec2(wide, 1)).mul(74).floor()
+      const luck = fract(sin(cell.dot(vec2(12.9898, 78.233))).mul(43758.5453)).toVar()
+      out.assign(
+        smoothstep(0.1, -0.1, sin(clock.mul(luck.mul(0.5).add(0.22)).add(luck.mul(97))))
+          .mul(step(0.72, luck))
+          .mul(step(0.42, lamp))
+          .mul(step(lamp, 0.62)),
+      )
+      shine.assign(
+        flame
+          .add(1)
+          .mul(mix(float(1), buzz, step(0.62, lamp)))
+          .add(crest.mul(0.07)),
+      )
+      flare.assign(crest.mul(smoothstep(0.05, 0.25, lamp)))
+      puff.assign(alive.r)
+      pull.assign(
+        vec2(mix(drift.x, drift.y.mul(depth.mul(0.8).add(0.2)), under), 0)
+          .mul(puff)
+          .mul(gust.mul(0.25).add(1)),
+      )
+    })
+    // Cloud flows a little way and starts over, twice, half a breath apart, and
+    // each copy is only seen while it is nowhere near starting over.
+    const phase = fract(
+      clock
+        .div(breath)
+        .add(sin(at.x.mul(TAU * 3)).mul(0.16))
+        .add(at.y.mul(0.9)),
+    ).toVar()
+    const paint = view.sample(at.add(shift).sub(pull.mul(phase.sub(0.5)))).rgb.toVar()
+    If(puff.greaterThan(0.004), () => {
+      const late = fract(phase.add(0.5))
+      const other = view.sample(at.add(shift).sub(pull.mul(late.sub(0.5)))).level(float(0)).rgb
+      paint.assign(mix(paint, other, phase.mul(2).sub(1).abs()))
+    })
+    // A window that is out takes the colour of the wall around it, and only what
+    // burns brighter than its wall flares up as the ring goes by.
+    If(out.add(flare).greaterThan(0.01), () => {
+      const wall = view.sample(at).level(float(3.6)).rgb.toVar()
+      const lit = smoothstep(0.02, 0.1, paint.sub(wall).dot(vec3(0.3, 0.55, 0.15))).toVar()
+      paint.assign(mix(paint, wall.mul(0.9), lit.mul(out).mul(0.9)))
+      paint.mulAssign(lit.mul(flare).mul(1.5).add(1))
+    })
+    return paint.mul(shine)
+  })
+
+  let age = 9,
+    force = 0,
+    wind = 0
+  return {
+    color: color as () => T.Node<'vec3'>,
+    pane,
+    /** The blow landed at this spot of the painting. */
+    stir(x: number, y: number, power: number) {
+      if (power < force * Math.exp(-2.6 * age)) return
+      ring.value.set(x, y, 0, 0)
+      age = 0
+      force = Math.min(1.5, power)
+      wind = Math.max(wind, force)
+    },
+    choose(venue: Arena, painting: T.Texture<HTMLImageElement>, map: T.Texture) {
+      const nature = natures[venue]
+      view.value = painting
+      life.value = map
+      wide.value = painting.image.width / painting.image.height
+      drift.value.set(...nature.drift)
+      breath.value = nature.breath
+      horizon.value = nature.horizon
+      swell.value = nature.swell
+      sway.value.set(...nature.sway)
+      flutter.value = nature.flutter
+      age = 9
+      force = wind = 0
+    },
+    update(dt: number, awake: boolean) {
+      on.value = awake ? 1 : 0
+      age += dt
+      wind *= Math.exp(-1.25 * dt)
+      gust.value = wind
+      ring.value.z = 0.06 + 1.25 * age - 0.2 * Math.min(1, age) ** 2
+      ring.value.w = age < 2.2 ? force * Math.exp(-2.1 * age) * Math.min(1, age * 14) : 0
+      // A neon tube stutters now and then by itself, and after a blow for sure.
+      const t = evening.clock.value,
+        turn = Math.floor(t / 6.1),
+        chance = Math.abs(Math.sin(turn * 127.1) * 43758.5453) % 1,
+        since = t - turn * 6.1 - chance * 4
+      const own = chance > 0.35 && since > 0 && since < 0.5
+      const struck = age > 0.12 && age < 0.12 + 0.5 * force
+      const on60 = Math.sin(t * 61) + Math.sin(t * 37) > 0.1
+      buzz.value = (own || struck) && on60 ? (struck ? 0.34 : 0.55) : 1 + 0.035 * Math.sin(t * 9)
+    },
+  }
+}
+export type Living = ReturnType<typeof living>

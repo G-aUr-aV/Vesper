@@ -17,6 +17,8 @@ import {
 } from 'three/tsl'
 import { follow, illuminate, light } from './light'
 import { beacon, evening, nightfall, trails } from './evening'
+import { living, lifeOf } from './living'
+import { skyrail } from './skyrail'
 import { weather } from './weather'
 import { art } from '../assets'
 import { arenas, crown } from '../arenas'
@@ -154,16 +156,20 @@ function roof(map: T.Texture) {
 
 export async function district(scene: T.Scene) {
   const load = new T.TextureLoader()
-  let [skyline, floor] = await Promise.all(
-    ['panorama', 'mat'].map((id) => load.loadAsync(art(id + '.webp'))),
-  )
+  let [skyline, floor, life] = await Promise.all([
+    load.loadAsync(art('panorama.webp')),
+    load.loadAsync(art('mat.webp')),
+    lifeOf('panorama'),
+  ])
   skyline.wrapS = T.RepeatWrapping
+  const scenery = living(skyline, life)
+  scenery.choose('panorama', skyline, life)
   // One panorama on a camera-aligned quad. Its window slides with arena
   // bearing, so a full orbit can pass through dusk and back without a cut.
-  const sky = new T.Mesh(
-    new T.PlaneGeometry(1, 1),
-    new T.MeshBasicNodeMaterial({ map: skyline, depthWrite: false }),
-  )
+  const sky = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicNodeMaterial({ depthWrite: false }))
+  // The window: where its corner is on the panorama, and how much it shows.
+  const offset = new T.Vector2(),
+    repeat = new T.Vector2(1, 1)
   // The part of the panorama in view, measured from the pole of the night sky.
   const pane = {
     span: uniform(new T.Vector2(1, 1)),
@@ -173,7 +179,7 @@ export async function district(scene: T.Scene) {
     star: uniform(new T.Vector2()),
   }
   sky.material.colorNode = Fn(() => {
-    const paint = materialColor.rgb.toVar()
+    const paint = scenery.color().toVar()
     If(light.night.greaterThan(0), () => {
       const at = uv().mul(pane.span).add(pane.from).toVar()
       const open = smoothstep(pane.low, pane.low.add(0.34), at.y)
@@ -187,26 +193,34 @@ export async function district(scene: T.Scene) {
   })()
   sky.renderOrder = 5
   sky.frustumCulled = false
+  const train = skyrail(scenery.pane)
+  sky.add(train.mesh)
   const deck = roof(floor)
   // Hold only one arena on the GPU. Browser caching makes revisits cheap.
-  // Commit the two textures together so a slow previous selection cannot win.
+  // Commit its textures together so a slow previous selection cannot win.
   let current: Arena = 'panorama'
   let request = 0
   async function choose(venue: Arena) {
     const token = ++request
     if (venue === current) return
-    const names = [venue, venue === 'panorama' ? 'mat' : venue + '-mat']
-    const [view, mat] = await Promise.all(names.map((n) => load.loadAsync(art(n + '.webp'))))
+    const [view, mat, map, cars] = await Promise.all([
+      load.loadAsync(art(venue + '.webp')),
+      load.loadAsync(art(venue === 'panorama' ? 'mat.webp' : venue + '-mat.webp')),
+      lifeOf(venue),
+      venue === 'neon' ? train.load() : null,
+    ])
     if (request !== token) {
-      view.dispose()
-      mat.dispose()
+      for (const late of [view, mat, map, cars]) late?.dispose()
       return
     }
     view.wrapS = T.RepeatWrapping
+    view.wrapT = T.MirroredRepeatWrapping
     current = venue
-    skyline.dispose()
-    floor.dispose()
-    sky.material.map = skyline = view
+    for (const old of [skyline, floor, life]) old.dispose()
+    skyline = view
+    life = map
+    scenery.choose(venue, view, map)
+    train.choose(cars)
     deck.material.map = floor = mat
     illuminate(venue, arenas[venue].u)
     air.choose(venue)
@@ -220,6 +234,8 @@ export async function district(scene: T.Scene) {
   const forward = new T.Vector3()
   function update(actors: Actor[], tier: number, dt: number, still: boolean) {
     air.update(dt, tier, still)
+    scenery.update(dt, tier > 0 && !still)
+    train.update(still)
     for (const actor of actors) actor.stand(deck.visible && tier > 0 ? floor : null, tier > 1)
     if (deck.visible) contacts.update(actors)
   }
@@ -234,43 +250,54 @@ export async function district(scene: T.Scene) {
     sky.scale.set(h * camera.aspect * 1.002, h * 1.002, 1)
     const roof = current === 'panorama',
       origin = arenas[current]
+    // Over the edge of the ring, two of them look a little further down.
+    const foot = deck.visible && 'low' in origin ? origin.low : origin.v
     const height = roof ? 0.85 : 0.93,
       w = (height * camera.aspect * skyline.image.height) / skyline.image.width
-    skyline.repeat.set(w, height)
-    skyline.offset.set(
+    repeat.set(w, height)
+    offset.set(
       origin.u + a / (2 * Math.PI) + side * 0.006 - w * 0.5,
       roof
         ? 0.418 +
             Math.max(-0.087, Math.min(0.11, forward.y * 0.95)) -
             (deck.visible ? 0.085 : 0) -
             height * 0.5
-        : Math.max(0, Math.min(1 - height, origin.v + 0.21 * (forward.y + 0.045))),
+        : Math.max(Math.min(0, foot), Math.min(1 - height, foot + 0.21 * (forward.y + 0.045))),
     )
+    scenery.pane.value.set(offset.x, offset.y, repeat.x, repeat.y)
     if (evening.omen.value > 0) {
       const wide = skyline.image.width / skyline.image.height
       const [x, y] = omens[current] ?? [0, 0]
-      const near = skyline.offset.x - origin.u - x
+      const near = offset.x - origin.u - x
       pane.span.value.set(w * wide, height)
-      pane.star.value.set(-(near - Math.round(near + w * 0.5)) * wide, y - skyline.offset.y)
+      pane.star.value.set(-(near - Math.round(near + w * 0.5)) * wide, y - offset.y)
     }
     if (light.night.value > 0) {
       // The pole hangs high over the place that the fight opens on. At Evenfall
       // it is the star itself.
       const own = current === crown
       const wide = skyline.image.width / skyline.image.height
-      const near = skyline.offset.x - origin.u - (own ? 0 : 0.045)
+      const near = offset.x - origin.u - (own ? 0 : 0.045)
       pane.span.value.set(w * wide, height)
-      pane.from.value.set(
-        (near - Math.round(near + w * 0.5)) * wide,
-        skyline.offset.y - (own ? 0.67 : 0.86),
-      )
+      pane.from.value.set((near - Math.round(near + w * 0.5)) * wide, offset.y - (own ? 0.67 : 0.86))
       pane.low.value = own ? -0.25 : -0.5
     }
     gl.render(scene, camera)
   }
+  // A blow at this spot of the ring, seen from where the camera stands.
+  const spot = new T.Vector3()
+  function stir(x: number, y: number, z: number, power: number, camera: T.Camera) {
+    spot.set(x, y, z).project(camera)
+    scenery.stir(
+      offset.x + (spot.x * 0.5 + 0.5) * repeat.x,
+      offset.y + (spot.y * 0.5 + 0.5) * repeat.y,
+      power,
+    )
+  }
   return {
     update,
     render,
+    stir,
     deck,
     sky,
     choose,
