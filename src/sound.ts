@@ -113,9 +113,9 @@ export class AudioDesk {
   volume() {
     if (!this.ctx) return
     const t = this.ctx.currentTime
-    const gain = this.state === 'pause' ? 0.085 : this.state === 'menu' ? 0.27 : 0.435
     this.bus!.gain.setTargetAtTime(this.enabled ? 0.74 : 0, t, 0.023)
-    this.score!.gain.setTargetAtTime(this.music ? gain : 0, t, 0.11)
+    this.score!.gain.cancelScheduledValues(t)
+    this.score!.gain.setTargetAtTime(this.music ? this.level : 0, t, 0.11)
   }
   set(state: AudioDesk['state']) {
     if (state !== 'match') this.silence()
@@ -171,6 +171,43 @@ export class AudioDesk {
     g.connect(this.bus!)
     o.start(t)
     o.stop(t + 0.18)
+  }
+  // A chest hit under the sample. Short, low and falling, so a heavy blow has
+  // a body and a jab stays a jab.
+  thump(force: number, pan = 0, delay = 0) {
+    const ctx = this.ctx
+    if (!this.enabled || !ctx || force <= 0) return
+    const t = ctx.currentTime + delay,
+      length = 0.11 + 0.17 * force
+    const o = ctx.createOscillator(),
+      g = ctx.createGain()
+    o.type = 'sine'
+    o.frequency.setValueAtTime(148 - 31 * force, t)
+    o.frequency.exponentialRampToValueAtTime(39, t + length * 0.8)
+    g.gain.setValueAtTime(0.00001, t)
+    g.gain.linearRampToValueAtTime(0.19 + 0.44 * force, t + 0.004)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + length)
+    o.connect(g)
+    if (ctx.createStereoPanner && pan !== 0) {
+      const f = ctx.createStereoPanner()
+      f.pan.value = pan * 0.5
+      g.connect(f)
+      f.connect(this.bus!)
+    } else g.connect(this.bus!)
+    o.start(t)
+    o.stop(t + length + 0.02)
+  }
+  // Pull the music back for a moment. The silence sells the blow.
+  duck(depth: number, hold = 0.09) {
+    if (!this.ctx || !this.score || !this.music) return
+    const t = this.ctx.currentTime,
+      level = this.level
+    this.score.gain.cancelScheduledValues(t)
+    this.score.gain.setTargetAtTime(level * (1 - depth), t, 0.007)
+    this.score.gain.setTargetAtTime(level, t + hold, 0.16)
+  }
+  private get level() {
+    return this.state === 'pause' ? 0.085 : this.state === 'menu' ? 0.27 : 0.435
   }
   choose() {
     this.beep(353, 713, 0.11)
@@ -270,6 +307,44 @@ export class AudioDesk {
           pan,
         )
         if (m?.special || c.counter) this.sample('burst', m?.special ? 0.9 : 0.37, m?.special ? 0.93 : 1.16)
+        // The same damage number that moves the health bar sets the weight.
+        this.thump(Math.min(1, Math.max(0, ((c.amount ?? 0) - 38) / 118)), pan)
+        if (c.counter || m?.special) this.duck(m?.special ? 0.72 : 0.5)
+        break
+      case 'surge':
+        this.sample('swerve', 0.56, 1.42, pan)
+        this.sample('surge', 0.27, 1.55, pan)
+        this.beep(410, 1230, 0.085)
+        break
+      case 'burst':
+        this.sample('air', 0.52, 0.62, pan)
+        this.sample('burst', 0.74, 1.24, pan, 0.075)
+        this.sample('chime', 0.31, 0.64, pan, 0.075)
+        this.thump(0.62, pan, 0.075)
+        this.duck(0.6, 0.16)
+        break
+      case 'crumple':
+        this.sample('boot', 0.9, 0.62, pan)
+        this.sample('land', 0.47, 0.71, -pan, 0.31)
+        this.thump(1, pan)
+        this.duck(0.84, 0.34)
+        break
+      case 'rim':
+        this.sample('slam', 0.83, 1.17, pan * 2)
+        this.sample('shatter', 0.34, 1.46, pan * 2)
+        this.beep(1460, 620, 0.07, 0.02)
+        this.thump(0.84, pan)
+        this.duck(0.62, 0.17)
+        break
+      case 'armor':
+        this.sample('parry', 0.81, 0.61, pan)
+        this.sample('boot', 0.36, 0.74, -pan)
+        this.thump(0.43, pan)
+        break
+      case 'trait':
+        // Earned quietly, spent out loud.
+        if (c.move) this.sample('chime', 0.43, 1.52, pan)
+        else this.beep(840, 1260, 0.042)
         break
       case 'clash':
         this.sample('parry', 0.71, pitch, pan)
@@ -278,9 +353,12 @@ export class AudioDesk {
         this.voice(fighter.health === 1000 ? 'perfect' : 'knockout')
         this.sample('burst', 0.98, 0.69)
         this.sample('bell', 0.269, 0.592, 0, 0.1)
+        this.thump(1)
+        this.duck(0.9, 0.7)
         break
       case 'fall':
         this.sample('land', 0.75, pitch, pan)
+        this.thump(0.38, pan)
         break
       case 'empty':
         this.beep(182, 102)

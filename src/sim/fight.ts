@@ -9,8 +9,14 @@ import {
   inFlight,
   directional,
   finales,
+  armored,
+  closes,
+  crushes,
+  heavy,
+  reaction,
+  fromLead,
 } from './moves.ts'
-import type { Button, State, Strike, Identity } from './moves.ts'
+import type { Button, State, Strike, Identity, Reaction } from './moves.ts'
 import { Corner } from './opponent.ts'
 
 export type Difficulty = 'rookie' | 'rival' | 'ace'
@@ -32,6 +38,10 @@ export const HP = 1000,
   CLOCK = 60 * 60,
   STEP = 1 / 60
 const GUARD_DANGER = 72
+// Half a focus bar buys one answer: press an advantage or escape a beating.
+export const HALF = 50
+export const TIP = 0.8
+const PETAL = 27
 const { sin, cos, hypot, PI, min, max, abs, atan2 } = Math
 const clamp = (v: number, lo = 0, hi = 1) => max(lo, min(hi, v))
 const smooth = (t: number) => {
@@ -40,8 +50,9 @@ const smooth = (t: number) => {
 }
 export const delta = (a: number, b: number) => atan2(sin(b - a), cos(b - a))
 const approach = (p: number, x: number, k: number) => p + clamp(x - p, -k, k)
-const length = (p: Combatant, q: Combatant) => hypot(p.x - q.x, p.z - q.z)
-const aim = (p: Combatant, q: Combatant) => atan2(q.x - p.x, q.z - p.z)
+type Spot = { x: number; z: number }
+const length = (p: Spot, q: Spot) => hypot(p.x - q.x, p.z - q.z)
+const aim = (p: Spot, q: Spot) => atan2(q.x - p.x, q.z - p.z)
 const nameOf = (id: Identity) => roster[id].name
 export const opposite = (s: Side): Side => (s === 1 ? 0 : 1)
 export const progress = (tick: number, start: number) => smooth((tick / start - 0.09) / 0.88)
@@ -76,6 +87,12 @@ export type Notice =
   | 'empty'
   | 'tied'
   | 'evade'
+  | 'surge'
+  | 'burst'
+  | 'crumple'
+  | 'rim'
+  | 'armor'
+  | 'trait'
   | 'victory'
 export type Cue = {
   event: Notice
@@ -94,7 +111,7 @@ export type Hit = {
   chain: string
   counter: boolean
   blocked: boolean
-  defense?: 'perfect' | 'parry' | 'shatter'
+  defense?: 'perfect' | 'parry' | 'shatter' | 'armor'
   punish?: boolean
 }
 export type Options = {
@@ -179,6 +196,23 @@ export class Combatant {
   damage = 0
   lowHit = false
   variation = 0
+  // How the last clean strike landed: where, how hard, and from which side.
+  reaction: Reaction = 'head'
+  impact = 0
+  // A combo may fold a body once and hit the ring light once.
+  folded = false
+  walled = false
+  slam = false
+  // Each school's signature trait. Flow counts embers, petals or a ready
+  // edge. Spark marks the strike that carries it. See Fight.attune.
+  flow = 0
+  flowAt = -1000
+  spark = false
+  surging = false
+  surgedAt = -1000
+  // Extra ticks a linked strike or a surge keeps this body reeling. Kept apart
+  // from damage, which the renderer uses as the length of the reaction.
+  hold = 0
   guardLow = false
   connected = false
   blocked = false
@@ -199,6 +233,7 @@ export class Combatant {
     this.id = id
     this.side = side
     this.clockOffset = side * 1.38
+    if (id === 'tara') this.flow = 1
   }
   snapshot() {
     const p = this.prev
@@ -215,11 +250,22 @@ export class Combatant {
   }
   enter(s: State) {
     this.action = s
-    this.tick = 0
+    this.tick = this.hold = 0
     if (s !== 'guard' && s !== 'block') this.guardLow = false
     if (!isAttack(s)) this.chain = ''
+    if (s !== 'step') this.surging = false
     this.connected = false
     this.blocked = false
+  }
+  // Ticks left before this body can act again.
+  get reeling() {
+    return this.damage + this.hold - this.tick
+  }
+  get beaten() {
+    return this.action === 'hurt' || this.action === 'tumble' || this.action === 'crumple'
+  }
+  get build() {
+    return roster[this.id].build
   }
   get recovering() {
     if (this.action === 'parry') return this.tick > 8
@@ -266,7 +312,22 @@ export class Combatant {
     this.z *= q
   }
 }
-type Impact = { move: Strike; counter: boolean; blocked: boolean; side: Side; chain: string; dir: number }
+// What a striker brought into the blow: her string, trait and last injury.
+type Form = Pick<Combatant, 'hits' | 'total' | 'lastAt' | 'lastHurt' | 'flow' | 'spark'>
+type Impact = {
+  move: Strike
+  counter: boolean
+  blocked: boolean
+  side: Side
+  chain: string
+  dir: number
+  tip: boolean
+}
+// Long strings still pay, but each link pays less. A signature keeps more
+// of its bite, so spending a full bar at the end of a route is worth it.
+const falloff = [1, 1, 0.93, 0.85, 0.77, 0.69, 0.62, 0.56, 0.5, 0.45]
+export const scaling = (count: number, special = false) =>
+  max(special ? 0.58 : 0.42, falloff[min(count, falloff.length - 1)])
 
 export class Fight {
   players: [Combatant, Combatant]
@@ -279,6 +340,7 @@ export class Fight {
   round = 1
   result: Side | null = null
   freeze = 0
+  private reach: (() => void)[] = []
   seed: number
   log: Hit[] = []
   cues: Cue[] = []
@@ -474,8 +536,12 @@ export class Fight {
       return
     }
     if (!this.lab) this.combatClock--
+    // Both sides move from where the other stood at the start of the tick, so
+    // neither seat tracks a step sooner.
     this.act(a, b, first)
     this.act(b, a, second)
+    // What one side does to the other waits until both have moved.
+    this.carry()
     this.separate()
     this.updateBearing()
     // Detect both attacks from the same positions so a trade has no P1 bias.
@@ -484,9 +550,16 @@ export class Fight {
     if (aHit?.move === 'clinch' && bHit?.move === 'clinch') this.escape()
     else {
       // A clean hit stuffs a grab. If both strikes land, resolve a trade.
-      if (aHit && (!bHit || aHit.move !== 'clinch')) this.resolve(aHit, !!bHit)
-      if (bHit && (!aHit || bHit.move !== 'clinch')) this.resolve(bHit, !!aHit)
+      // In a trade the second blow was thrown before the first one landed.
+      const thrown = aHit && bHit ? { ...b } : b
+      const one = aHit && (!bHit || aHit.move !== 'clinch'),
+        two = bHit && (!aHit || bHit.move !== 'clinch')
+      if (one) this.resolve(aHit, !!bHit)
+      if (two) this.resolve(bHit, !!aHit, thrown)
+      // Both start counting again from the same place.
+      if (one && two && !aHit.blocked && !bHit.blocked) a.hits = b.hits = 1
     }
+    this.carry()
     if (this.lab) {
       for (const p of this.players) {
         if (this.beat - p.lastHurt >= 115) p.health = HP
@@ -499,6 +572,9 @@ export class Fight {
   updateBearing() {
     const [a, b] = this.players
     this.bearing += delta(this.bearing, aim(a, b))
+  }
+  private carry() {
+    if (this.reach.length) for (const land of this.reach.splice(0)) land()
   }
   startAttack(p: Combatant, q: Combatant, button: Button, route: Strike | undefined, opener?: Strike) {
     const key = route ?? opener ?? roster[p.id].moves[button]
@@ -513,6 +589,13 @@ export class Fight {
     // single-button links (like DD) together as one attempt.
     if (route) {
       if (button !== chain[0]) p.openedAt = -1000
+      // A named string is a promise. Once its next strike is on the way the
+      // rival reels until it arrives, and only a Break gets her out.
+      const named = p.connected && !p.blocked && roster[p.id].routes.some(([, s]) => s.startsWith(chain))
+      if (named)
+        this.reach.push(() => {
+          if (q.action === 'hurt') q.hold += min(8, max(0, moves[key].start + 2 - q.reeling))
+        })
     } else {
       const repeat = p.opener === key && this.beat - p.openedAt <= 60 && p.lastHurt < p.openedAt
       p.repeats = repeat ? p.repeats + 1 : 0
@@ -521,11 +604,12 @@ export class Fight {
       p.openedAt = this.beat
     }
     p.enter(key)
+    this.charge(p, key)
     p.armed = false
     p.directionMove = !!opener && !route && !inFlight(key)
     p.wake = 0
     if (moves[key].special) p.power = 0
-    p.yaw = aim(p, q)
+    p.yaw = aim(p, q.prev)
     p.chain = chain
     p.sprint = 0
     p.lastAction = this.beat
@@ -541,12 +625,133 @@ export class Fight {
     p.jumpBuffer = p.dashBuffer = p.sprint = 0
     p.airTime = 0
     p.usedAirMove = p.airContact = false
-    p.yaw = aim(p, q)
+    p.yaw = aim(p, q.prev)
     const m = max(1, hypot(p.jumpX, p.jumpZ))
     p.airForward = clamp(((p.jumpX * p.facing) / m) * 2.47 + p.forward * 0.24, -2.45, 3.25)
     p.airSide = clamp((p.jumpZ / m) * 1.8 + p.lateral * 0.28, -2.32, 2.32)
     p.forward = p.lateral = 0
     this.cue('jump', p.side)
+  }
+  // The six traits. Each rewards the way its school already wants to fight,
+  // and each has a plain answer: hit Kaia, crowd Elara, go low on Rumi, hold
+  // your strike against Zuri, throw Veyra, and rush Tara with a string.
+  attune(p: Combatant, q: Combatant) {
+    const age = this.beat - p.flowAt
+    if (p.id === 'kaia') {
+      if (p.flow && age > 150) p.flow = 0
+    } else if (p.id === 'elara') {
+      const gap = length(p, q.prev)
+      p.flow = gap > 1.04 && gap < 1.5 ? 1 : 0
+    } else if (p.id === 'rumi') {
+      if (p.flow && age > 20) p.flow = 0
+    } else if (p.id === 'zuri') {
+      if (p.flow && age > 52) p.flow = 0
+    } else if (p.id === 'tara' && !p.flow && age > 260) {
+      p.flow = 1
+      this.cue('trait', p.side)
+    }
+  }
+  charge(p: Combatant, move: Strike) {
+    p.spark = false
+    if (!p.flow || (p.id !== 'rumi' && p.id !== 'zuri')) return
+    if (p.id === 'rumi' && isKick(move)) return
+    p.spark = move !== 'clinch'
+    if (p.spark) p.flow = 0
+  }
+  // A miss has to be earned. Zuri only collects one that came close.
+  dodge(p: Combatant) {
+    if (p.id !== 'zuri' || p.flow) return
+    p.flow = 1
+    p.flowAt = this.beat
+    this.cue('trait', p.side)
+  }
+  petal(p: Combatant) {
+    if (p.id !== 'veyra') return
+    p.flow = min(3, p.flow + 1)
+    p.flowAt = this.beat
+    this.cue('trait', p.side)
+  }
+  // Tara trades posture for ground. One high or mid blow cannot stop her.
+  absorbs(q: Combatant, move: Strike) {
+    if (q.id !== 'tara' || !q.flow || q.airborne || !isAttack(q.action) || !armored(q.action)) return false
+    const m = moves[q.action]
+    return (
+      q.tick >= 3 &&
+      q.tick < m.start + m.active &&
+      moves[move].level !== 'low' &&
+      !moves[move].special &&
+      move !== 'clinch'
+    )
+  }
+  // Cut a landed strike short and go again. Works on hit and on guard.
+  surge(p: Combatant, q: Combatant) {
+    p.power -= HALF
+    p.surgedAt = this.beat
+    p.enter('step')
+    p.surging = true
+    p.dashX = 1.12
+    p.dashZ = 0
+    p.dashBuffer = p.jumpBuffer = p.sprint = 0
+    p.dashWait = 20
+    p.openedAt = -1000
+    p.yaw = aim(p, q.prev)
+    this.reach.push(() => {
+      if (q.action === 'hurt') q.hold += 11
+      else if (q.action === 'block') q.hold += 3
+      else if (q.action === 'tumble') q.velocity = max(q.velocity, 0.034)
+      // The push is already spent, so the follow-up always has a target.
+      q.pushX *= 0.35
+      q.pushZ *= 0.35
+    })
+    this.freeze = max(this.freeze, 5)
+    this.cue('surge', p.side)
+  }
+  burst(p: Combatant) {
+    p.power -= HALF
+    p.buffer.length = 0
+    p.enter('burst')
+    p.dashBuffer = p.jumpBuffer = p.pushX = p.pushZ = 0
+    p.slam = false
+    if (p.airborne) {
+      p.usedAirMove = true
+      p.velocity = 0.026
+      p.airForward = p.airSide = 0
+    }
+    this.cue('burst', p.side)
+  }
+  // The shock itself. It deals no damage and a rival who saw it coming can
+  // guard it, which leaves the spender open for a full punish.
+  blast(p: Combatant, q: Combatant) {
+    if (q.action === 'burst' || q.action === 'down' || length(p, q) > 1.75) return
+    const dir = aim(p, q)
+    if (q.guarding || q.action === 'roll') {
+      if (q.guarding) {
+        q.enter('block')
+        q.damage = 5
+        q.pushX = sin(dir) * 0.018
+        q.pushZ = cos(dir) * 0.018
+        this.cue('clash', p.side, undefined, 0)
+      }
+      p.connected = false
+      p.blocked = true
+      return
+    }
+    p.connected = true
+    q.buffer.length = 0
+    q.jumpBuffer = q.dashBuffer = 0
+    q.hits = 0
+    if (q.airborne) {
+      q.enter('tumble')
+      q.juggle = 3
+      q.velocity = 0.045
+      q.airForward = q.airSide = 0
+    } else {
+      q.enter('stagger')
+      q.damage = 19
+    }
+    q.pushX = sin(dir) * 0.2
+    q.pushZ = cos(dir) * 0.2
+    this.freeze = max(this.freeze, 9)
   }
   // Velocity is in metres per tick. Keep the trajectory separate from the
   // current strike, so an interruption or time-out cannot reset the height.
@@ -567,17 +772,18 @@ export class Fight {
     }
     if (end || p.action === 'tumble') return
     const move = p.airForward
-    const dx = move * STEP * (move > 0 ? smooth((length(p, q) - 0.875) / 0.27) : 1)
+    const dx = move * STEP * (move > 0 ? smooth((length(p, q.prev) - 0.875) / 0.27) : 1)
     const dz = p.airSide * STEP * p.facing
     p.x += sin(p.yaw) * dx + cos(p.yaw) * dz
     p.z += cos(p.yaw) * dx - sin(p.yaw) * dz
-    p.yaw += delta(p.yaw, aim(p, q)) * (p.action === 'jump' ? 0.34 : 0.06)
+    p.yaw += delta(p.yaw, aim(p, q.prev)) * (p.action === 'jump' ? 0.34 : 0.06)
   }
   act(p: Combatant, q: Combatant, input: Input) {
     const was = p.action
     if (isAttack(was) && !p.connected && p.tick === moves[was].start + moves[was].active - 1)
       p.buffer.length = 0
     p.tick++
+    this.attune(p, q)
     p.wake = max(0, p.wake - 1)
     if (this.beat - p.lastBlock > 40) p.strain = max(0, p.strain - (p.guarding ? 0.75 : 1.5))
     if (was === 'block' && input.block) p.guardLow = input.z < -0.29
@@ -589,6 +795,11 @@ export class Fight {
         if (p.dashBuffer) p.dashWait = 0
       }
     }
+    if (was === 'crumple' && p.reeling <= 0) p.enter('down')
+    if (p.beaten && p.dashBuffer && p.rollInput && p.power >= HALF && p.health > 0) {
+      // In the last ticks of a stun the same press is simply a roll.
+      if (was !== 'hurt' || p.reeling > 4) this.burst(p)
+    }
     if (p.dashWait > 0) p.dashWait--
     p.dashBuffer = max(0, p.dashBuffer - 1)
     p.jumpBuffer = max(0, p.jumpBuffer - 1)
@@ -599,28 +810,49 @@ export class Fight {
           ? p.tick >= 23
           : was === 'parry'
             ? p.tick >= 25
-            : was === 'step'
-              ? p.tick >= 14
-              : was === 'landing'
-                ? p.tick >= p.landingDelay
-                : (was === 'hurt' || was === 'block' || was === 'stagger') && p.tick >= p.damage
+            : was === 'burst'
+              ? p.tick >= (p.blocked ? 38 : p.connected ? 22 : 30)
+              : was === 'step'
+                ? p.tick >= (p.surging ? 11 : 14)
+                : was === 'landing'
+                  ? p.tick >= p.landingDelay
+                  : (was === 'hurt' || was === 'block' || was === 'stagger') && p.reeling <= 0
     )
       p.enter(p.airborne ? 'jump' : 'ready')
     while (p.buffer.length && p.buffer[0].expiry < this.beat) p.buffer.shift()
     const pending = p.buffer[0]
     const route = pending && !pending.guard ? p.route(pending.button) : undefined
+    // A surge holds an early press until it has carried the body back into
+    // reach, so mashing the follow-up never turns into a whiff.
+    const carried = p.tick >= 3 && (length(p, q.prev) < 1 || p.tick >= 9)
     const canExit =
-      (p.action === 'step' && p.tick >= 7) ||
+      (p.action === 'step' && (p.surging ? carried : p.tick >= 7)) ||
       (p.action === 'landing' && p.landingDelay === 4 && p.tick >= 2)
     const follow = p.canChain && !p.blocked && launches(p.action)
     const control = p.ready || canExit
-    if (p.dashBuffer && p.rollInput && !p.dashWait && control) {
+    // Dash, then D. The step's own momentum becomes the strike.
+    const rush =
+      p.action === 'step' &&
+      p.dashX > 0.5 &&
+      p.tick >= 3 &&
+      p.tick <= 13 &&
+      pending?.button === 'D' &&
+      !pending.guard
+    const press =
+      p.canChain &&
+      p.power >= HALF &&
+      p.dashBuffer > 0 &&
+      !p.rollInput &&
+      p.queuedX > 0.4 &&
+      !moves[p.action as Strike].special
+    if (press) this.surge(p, q)
+    else if (p.dashBuffer && p.rollInput && !p.dashWait && control) {
       p.enter('roll')
       p.dashBuffer = p.jumpBuffer = p.sprint = 0
       p.dashWait = 38
       p.dashX = -Math.max(0.22, Math.abs(p.queuedX))
       p.dashZ = p.queuedZ
-      p.yaw = aim(p, q)
+      p.yaw = aim(p, q.prev)
       this.cue('roll', p.side)
     } else if (pending?.guard && pending.button === 'B' && control) {
       p.buffer.shift()
@@ -628,14 +860,14 @@ export class Fight {
       p.guardLow = pending.low
       p.dashBuffer = p.jumpBuffer = 0
     } else if (p.jumpBuffer && (control || follow)) this.jump(p, q)
-    else if (pending && (control || (p.canChain && route) || follow)) {
+    else if (pending && (control || rush || (p.canChain && route) || follow)) {
       p.buffer.shift()
       this.startAttack(
         p,
         q,
         pending.button,
         p.canChain ? route : undefined,
-        !follow ? pending.opener : undefined,
+        rush ? roster[p.id].rush : !follow ? pending.opener : undefined,
       )
       p.armed = pending.guard && pending.button === 'X' && p.power === 0 && !follow
     } else if (p.ready || (canExit && input.block)) {
@@ -650,10 +882,14 @@ export class Fight {
         p.dashBuffer = 0
         p.dashWait = 20
         p.sprint = 0
+        if (p.id === 'rumi' && p.dashX > -0.4) {
+          p.flow = 1
+          p.flowAt = this.beat
+        }
         this.cue('dash', p.side)
       } else if (p.action === 'guard') p.enter('ready')
     }
-    if (p.action === 'jump' && !p.airborne && p.tick >= 2) p.velocity = p.id === 'elara' ? 0.091 : 0.087
+    if (p.action === 'jump' && !p.airborne && p.tick >= 2) p.velocity = p.build.jump
     if (p.airborne || p.velocity > 0) {
       this.flight(p, q)
       const link =
@@ -683,17 +919,23 @@ export class Fight {
     const action = p.action
     let dx = 0,
       dz = 0
-    const face = aim(p, q)
+    const face = aim(p, q.prev)
     const direction = delta(p.yaw, face)
     const lastWalk = p.walk
     if (action === 'ready') {
       p.yaw += direction * 0.63
       const u = input.x * p.facing,
         mag = max(1, hypot(u, input.z))
-      p.sprint = u > 0.82 && length(p, q) > 1.71 ? p.sprint + 1 : 0
-      const top = u < 0 ? 2.17 : length(p, q) <= 0.875 ? 0 : 2.68 + smooth((p.sprint - 5) / 8) * 1.21
+      p.sprint = u > 0.82 && length(p, q.prev) > 1.71 ? p.sprint + 1 : 0
+      const pace = p.id === 'kaia' ? 1 + 0.035 * p.flow : 1
+      const top =
+        u < 0
+          ? p.build.back
+          : length(p, q.prev) <= 0.875
+            ? 0
+            : p.build.forward * pace + smooth((p.sprint - 5) / 8) * 1.21
       p.forward = approach(p.forward, (u * top) / mag, 0.715)
-      p.lateral = approach(p.lateral, (input.z * 2.29) / mag, 0.66)
+      p.lateral = approach(p.lateral, (input.z * p.build.side * pace) / mag, 0.66)
       dx = p.forward * STEP
       dz = p.lateral * STEP
       p.walk += hypot(dx, dz * 1.24) / 0.987
@@ -705,8 +947,9 @@ export class Fight {
       p.yaw += direction * 0.42
     } else if (action === 'step') {
       const speed = smooth((p.tick + 1) / 13) - smooth(p.tick / 13)
-      dx = p.dashX * speed * (p.dashX >= 0 ? 1.075 : 0.926)
-      dz = p.dashZ * speed * 0.957
+      dx = p.dashX * speed * (p.dashX >= 0 ? 1.075 * p.build.dash : 0.926 * p.build.retreat)
+      if (p.surging) dx *= smooth((length(p, q.prev) - 0.86) / 0.2)
+      dz = p.dashZ * speed * 0.957 * p.build.slip
       p.forward = dx * 22
       p.lateral = dz * 25
       p.walk += hypot(dx, dz) * 1.04
@@ -715,6 +958,7 @@ export class Fight {
       p.sprint = 0
       p.forward *= 0.48
       p.lateral *= 0.48
+      if (action === 'burst' && p.tick === 5) this.reach.push(() => this.blast(p, q))
       if (isAttack(action)) {
         const m = moves[action]
         // The turn locks during commitment. Straight attacks can be
@@ -722,7 +966,7 @@ export class Fight {
         if (p.tick < m.start * 0.44) p.yaw += direction * 0.76
         if (p.tick === m.start - 5) this.cue('miss', p.side, action)
         const dist = max(0, progress(p.tick, m.start) - progress(p.tick - 1, m.start))
-        const advance = length(p, q)
+        const advance = length(p, q.prev)
         dx = m.travel * dist * smooth((advance - 0.846) / 0.23)
       } else p.yaw += direction * (p.guarding ? 0.74 : 0.21)
     }
@@ -734,6 +978,16 @@ export class Fight {
   inertia(p: Combatant) {
     p.x += p.pushX
     p.z += p.pushZ
+    // A body thrown into the ring light hangs there, open, for a moment.
+    if (p.slam && hypot(p.x, p.z) > LIMIT && p.action === 'hurt' && hypot(p.pushX, p.pushZ) > 0.012) {
+      p.slam = false
+      p.walled = true
+      p.enter('stagger')
+      p.damage = 33
+      p.pushX = p.pushZ = 0
+      this.freeze = max(this.freeze, 7)
+      this.cue('rim', p.side)
+    }
     p.pushX *= 0.807
     p.pushZ *= 0.807
     p.constrain()
@@ -762,9 +1016,15 @@ export class Fight {
     if (!p.active || !isAttack(p.action) || q.action === 'down' || q.wake > 0) return
     if (
       p.action === 'clinch' &&
-      (q.airborne || q.action === 'block' || q.action === 'hurt' || q.action === 'jump')
+      (q.airborne ||
+        q.action === 'block' ||
+        q.action === 'hurt' ||
+        q.action === 'crumple' ||
+        q.action === 'jump')
     )
       return
+    // Nothing touches a break while its shock is still opening.
+    if (q.action === 'burst' && q.tick <= 14 && !q.blocked) return
     const m = moves[p.action]
     const dist = length(p, q),
       yaw = aim(p, q)
@@ -775,6 +1035,14 @@ export class Fight {
       response === 'slip' ||
       response === 'vault' ||
       (q.action === 'step' && abs(q.dashZ) > 0.57 && q.tick >= 2 && q.tick <= 10 && m.tracking < 0.39) ||
+      // Rumi bobs as she steps. A high strike passes over her shoulder.
+      (q.id === 'rumi' &&
+        q.action === 'step' &&
+        q.tick >= 2 &&
+        q.tick <= 7 &&
+        m.level === 'high' &&
+        !m.special &&
+        p.action !== 'clinch') ||
       (q.action === 'roll' && q.tick >= 2 && q.tick <= 13 && m.level !== 'low' && m.tracking <= 0.48)
     const over =
       q.airborne &&
@@ -787,19 +1055,30 @@ export class Fight {
           q.height > (q.action === 'tumble' ? 0.652 : 0.48)))
     const duck = q.guarding && q.guardLow && m.level === 'high'
     if (dist > m.range || abs(delta(p.yaw, yaw)) > 1.19 || offAxis > m.tracking || evade || over || duck) {
-      if (p.tick === m.start && dist <= m.range + 0.06 && !duck) this.cue('evade', q.side, p.action)
+      const near = p.tick === m.start && !duck
+      if (near && dist <= m.range + 0.06) this.cue('evade', q.side, p.action)
+      // Swaying just out of reach counts. Standing and watching does not.
+      const swaying =
+        q.action === 'step' ||
+        q.action === 'roll' ||
+        q.airborne ||
+        (q.action === 'ready' && hypot(q.forward, q.lateral) > 1)
+      if (near && dist <= m.range + 0.28 && swaying) this.dodge(q)
       return
     }
     const blocked =
       p.action !== 'clinch' && q.guarding && (q.guardLow ? m.level === 'low' : m.level !== 'low')
     const counter = !q.airborne && isAttack(q.action) && q.tick < moves[q.action].start
-    return { side: p.side, move: p.action, dir: yaw, blocked, counter, chain: p.chain }
+    const tip = p.id === 'elara' && isKick(p.action) && !inFlight(p.action) && dist >= m.range * TIP
+    return { side: p.side, move: p.action, dir: yaw, blocked, counter, chain: p.chain, tip }
   }
-  resolve(hit: Impact, trade = false) {
-    const { side, move, dir, blocked, counter, chain } = hit
+  resolve(hit: Impact, trade = false, form: Form = this.players[hit.side]) {
+    const { side, move, dir, blocked, chain } = hit
     const p = this.players[side],
       q = this.players[opposite(side)],
       m = moves[move]
+    // Ginga turns a dodge into a counter-hit, wherever the rival stands.
+    const counter = hit.counter || (!blocked && form.spark && p.id === 'zuri' && !q.airborne)
     if (move === 'clinch') {
       this.sequence = { kind: 'throw', side, tick: 0, stage: 0, pending: 0 }
       p.enter('throw')
@@ -819,7 +1098,8 @@ export class Fight {
       p.damage = 24
       p.buffer.length = 0
       p.hits = 0
-      this.freeze = 4
+      this.freeze = 7
+      this.petal(q)
       this.cue('clash', side, move, 0)
       this.cue('parry', q.side, move)
       this.log.push({
@@ -840,11 +1120,16 @@ export class Fight {
       q.tick >= 2 &&
       q.tick <= 8 &&
       (q.guardLow ? m.level === 'low' : m.level !== 'low')
+    if (!parried && !trade && this.absorbs(q, move)) {
+      this.armor(p, q, move, chain)
+      return
+    }
     const repeated = p.repeats > 0 && chain.length === 1 && !m.special && !inFlight(move)
     const opening = blocked && repeated
     // Timing the block must never shorten a repeat's counter window.
     const stagger = opening ? max(16, m.end - m.start) : 15
-    const perfect = blocked && this.beat - q.guardAt <= 4
+    const sharp = q.id === 'veyra' ? 1 : 0
+    const perfect = blocked && this.beat - q.guardAt <= 4 + sharp
     if (perfect || parried) {
       p.enter('stagger')
       p.damage = parried ? 29 : stagger
@@ -855,7 +1140,8 @@ export class Fight {
       q.guardAt = -1000
       q.power = min(100, q.power + (parried ? 24 : 12))
       p.hits = 0
-      this.freeze = parried || opening ? 6 : 3
+      this.freeze = parried ? 9 : opening ? 6 : 4
+      this.petal(q)
       const defense = parried ? 'parry' : 'perfect'
       this.cue('clash', side, move, 0)
       this.cue(defense, q.side, move)
@@ -886,23 +1172,51 @@ export class Fight {
       q.lastBlock = this.beat
     }
     const cinema = !trade && !blocked && m.special && p.armed && !q.airborne
-    const chainable = p.hits > 0 && this.beat - p.lastAt < 46 && p.lastHurt < p.lastAt
-    const count = chainable ? p.hits + 1 : 1
-    const raw = Math.round(
-      m.power * (q.juggle ? 0.79 : 1) * (counter ? 1.21 : 1) * max(0.7, 1 - 0.055 * (count - 1)),
-    )
+    // The counter only tells the truth: a rival who could have answered in
+    // between starts it over.
+    const caught = q.beaten || q.action === 'stagger'
+    const chainable = caught && form.hits > 0 && this.beat - form.lastAt < 80 && form.lastHurt < form.lastAt
+    const count = chainable ? form.hits + 1 : 1
+    const tip = hit.tip && !q.airborne
+    const petals = !blocked && p.id === 'veyra' && !q.airborne ? form.flow : 0
+    const edge =
+      (p.id === 'kaia' ? 1 + 0.045 * form.flow : 1) *
+      (tip ? 1.14 : 1) *
+      (form.spark && p.id === 'rumi' ? 1.1 : 1) *
+      (punish && count === 1 && !counter ? 1.1 : 1)
+    const raw =
+      Math.round(
+        m.power * (q.juggle ? 0.79 : 1) * (counter ? 1.21 : 1) * edge * scaling(count, m.special),
+      ) +
+      petals * PETAL
     const damage = blocked ? (m.special ? 25 : 0) : cinema ? min(52, q.health - 1) : raw
     const kick = isKick(move)
-    if (!m.special) p.power = min(100, p.power + Math.ceil((blocked ? 0.06 : 0.165) * raw) + 1)
+    // A surge has to pay for itself with the life bar, not with more focus.
+    const earn = this.beat - p.surgedAt < 90 ? 0.4 : 1
+    if (!m.special) p.power = min(100, p.power + Math.ceil(((blocked ? 0.06 : 0.165) * raw + 1) * earn))
     q.power = min(100, q.power + (blocked ? 4 : Math.ceil(0.104 * raw)))
+    if (!blocked && (petals || tip || form.spark)) this.cue('trait', side, move, petals || 1)
+    if (petals) {
+      // In a trade both sides earn their focus before any of it is lost.
+      this.reach.push(() => (q.power = max(0, q.power - petals * 7)))
+      p.flow = 0
+    }
+    p.spark = false
+    if (!blocked) {
+      if (p.id === 'kaia' && !trade) {
+        p.flow = min(3, p.flow + 1)
+        p.flowAt = this.beat
+      }
+      if (q.id === 'kaia') q.flow = 0
+    }
+    if (inFlight(move)) p.airContact = true
     if (p.action === move) {
       p.connected = true
-      if (inFlight(move)) p.airContact = true
       p.blocked = blocked
     }
     if (!blocked) {
       p.hits = count
-      p.total = damage + (chainable ? p.total : 0)
+      p.total = damage + (chainable ? form.total : 0)
       p.lastAt = this.beat
       q.lastHurt = this.beat
       q.hits = 0
@@ -911,8 +1225,12 @@ export class Fight {
     this.scored[side] += damage
     q.health = max(this.lab ? 1 : 0, q.health - damage)
     q.lowHit = m.level === 'low'
-    q.variation = kick ? 1 : this.beat % 2
-    q.damage = blocked ? max(7, Math.round(0.42 * m.stun)) : m.stun + (counter ? 4 : 0)
+    q.variation = fromLead(move) ? 0 : 1
+    q.impact = clamp(raw / 125, 0.25, 1)
+    if (!blocked) q.reaction = reaction(move)
+    if (!blocked && count === 1) q.folded = q.walled = false
+    q.slam = !blocked && !q.walled && !q.airborne && !launches(move) && (heavy(move) || counter)
+    q.damage = blocked ? max(7, Math.round(0.42 * m.stun)) : m.stun + (counter ? 4 : 0) + (tip ? 2 : 0)
     if (opening) {
       // A predictable strike bounces off the guard. No string cancel.
       // Leave time to answer with any school's first strike at close range.
@@ -922,7 +1240,13 @@ export class Fight {
       q.damage = 3
     }
     const toss = !blocked && (launches(move) || q.airborne)
-    if (toss) {
+    const fold = !blocked && !toss && counter && !q.folded && crushes(move)
+    if (fold) {
+      q.enter('crumple')
+      q.damage = 48
+      q.folded = true
+      q.slam = false
+    } else if (toss) {
       q.enter('tumble')
       // Diminishing relaunches rule out infinite air loops, even near the rim.
       q.velocity = q.airborne ? [0.041, 0.028, 0.004][min(2, q.juggle)] : 0.081
@@ -940,8 +1264,20 @@ export class Fight {
     if (!blocked) q.buffer.length = 0
     q.jumpBuffer = q.dashBuffer = 0
     const pushBack = repeated && p.repeats >= 2 && !blocked && !toss
+    // The last word of a string, or a heavy counter, sends a body sliding.
+    // Mid-string links stay close enough for the next one to connect.
+    const last = !blocked && !fold && !toss && (p.directionMove || closes(p.id, chain))
+    const shove =
+      (last && (heavy(move) || move === 'push' || move === 'ponteira') ? 0.62 : 0) +
+      (last && heavy(move) && (counter || punish) ? 0.16 : 0)
     const force =
-      (m.special ? 0.714 : toss ? 0.107 + q.juggle * 0.014 : kick ? 0.28 : 0.089 + raw * 0.00081) *
+      (m.special
+        ? 1.06
+        : toss
+          ? 0.107 + q.juggle * 0.014
+          : fold
+            ? 0.05
+            : (kick ? 0.28 : 0.089 + raw * 0.00081) + shove) *
       (opening ? 0.24 : blocked ? 0.66 : pushBack ? 1.65 : 1)
     q.pushX = sin(dir) * force * 0.215
     q.pushZ = cos(dir) * force * 0.215
@@ -952,8 +1288,15 @@ export class Fight {
       p.pushZ = -q.pushZ * 0.4
     }
     // Give both sides a longer input pause only on a predictable block.
-    this.freeze = max(this.freeze, opening ? 6 : blocked ? 1 : m.special ? 6 : m.power >= 95 ? 3 : 2)
+    // A strike has weight when the whole ring stops for it. Scale the stop
+    // with the blow, so a jab ticks and a signature lands like a door.
+    const stop = m.special ? 11 : m.power >= 95 ? 7 : m.power >= 60 ? 5 : 4
+    this.freeze = max(
+      this.freeze,
+      opening ? 6 : blocked ? (m.special ? 6 : stop > 5 ? 3 : 2) : stop + (fold ? 6 : counter ? 3 : 0),
+    )
     this.cue(blocked ? 'clash' : 'hit', side, move, damage, counter, chain)
+    if (fold) this.cue('crumple', side, move)
     if (wrongGuard) this.cue('wrongGuard', q.side, move)
     if (opening) this.cue('opening', q.side, move)
     if (broken) this.cue('shatter', side, move)
@@ -978,6 +1321,33 @@ export class Fight {
       chain,
       punish,
       defense: broken ? 'shatter' : undefined,
+    })
+    if (this.log.length > 100) this.log.shift()
+  }
+  armor(p: Combatant, q: Combatant, move: Strike, chain: string) {
+    const damage = min(q.health - 1, Math.round(moves[move].power * 0.6))
+    q.flow = 0
+    q.flowAt = this.beat
+    q.health -= damage
+    q.power = min(100, q.power + 5)
+    p.connected = true
+    if (inFlight(move)) p.airContact = true
+    p.blocked = true
+    p.hits = 0
+    p.power = min(100, p.power + 3)
+    this.scored[p.side] += damage
+    this.freeze = max(this.freeze, 6)
+    this.cue('clash', p.side, move, 0)
+    this.cue('armor', q.side, move, damage)
+    this.log.push({
+      side: p.side,
+      move,
+      tick: this.beat,
+      damage,
+      counter: false,
+      blocked: true,
+      chain,
+      defense: 'armor',
     })
     if (this.log.length > 100) this.log.shift()
   }
@@ -1010,7 +1380,12 @@ export class Fight {
         return
       }
       if (t === 31) {
-        this.sequenceHit(sequence, 'clinch', moves.clinch.power, true)
+        this.sequenceHit(sequence, 'clinch', roster[p.id].grab, true)
+        // Silk knot wrings a rival's focus out. Silk reaper buys space.
+        if (p.id === 'veyra') q.power = max(0, q.power - 18)
+        const carry = p.id === 'elara' ? 1.5 : p.id === 'tara' ? 0.7 : 1
+        q.pushX *= carry
+        q.pushZ *= carry
         p.enter('landing')
         p.landingDelay = 13
         p.power = min(100, p.power + 17)

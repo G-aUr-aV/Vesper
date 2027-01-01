@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { identities, finales } from '../src/sim/moves.ts'
+import { identities, finales, roster } from '../src/sim/moves.ts'
 import { Fight, idle } from '../src/sim/fight.ts'
 import { drills, demonstrate, duration, Practice, stats, signalFrame, signalEnd } from '../src/training.ts'
 import {
@@ -14,9 +14,9 @@ import {
   charmReady,
 } from '../src/progress.ts'
 import { venues } from '../src/arenas.ts'
-test('all 72 demonstrations score through the normal input buffer with no health edits', () => {
+test('all 84 demonstrations score through the normal input buffer with no health edits', () => {
   for (const hero of identities) {
-    assert.equal(drills(hero).length, 12)
+    assert.equal(drills(hero).length, 14)
     for (const [name, route] of drills(hero)) {
       const g = new Fight({ hero, mode: 'lab', difficulty: 'rookie', seed: 2026 })
       const lab = new Practice()
@@ -37,10 +37,13 @@ test('all 72 demonstrations score through the normal input buffer with no health
       const hits =
         route === 'GX'
           ? finales[hero].length + 1
-          : route.length - Number(['G', '>', '^'].includes(route[0]))
+          : route.replaceAll('>', '').length - Number(['G', '^'].includes(route[0]))
       assert.equal(g.log.length, hits, hero + ' ' + name)
       assert.equal(g.best, hits, hero + ' ' + name)
       if (/^[ABCDX]+$/.test(route)) assert.equal(g.log.at(-1).chain, route)
+      if (route === '>>D') assert.equal(g.log[0].move, roster[hero].rush)
+      // The surge is paid for and the string after it still counts as one combo.
+      if (route.startsWith('D>>')) assert.equal(g.log.at(-1).chain, route.slice(3))
       assert.equal(
         stats(g).total,
         g.log.reduce((n, h) => n + h.damage, 0),

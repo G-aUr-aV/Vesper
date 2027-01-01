@@ -11,6 +11,8 @@ export function drills(id: Identity): Drill[] {
     ['Air juggle', '>BA'],
     ...f.routes.slice(1).map(([n, s]): Drill => [n, s]),
     ['Air link', '^AD'],
+    [moves[f.rush].name, '>>D'],
+    ['Surge', 'D>>' + f.routes[0][1]],
     [f.throwName, 'GA'],
     [f.ultimate, 'GX'],
     [f.special, 'X'],
@@ -27,6 +29,21 @@ export function demonstrate(route: string, frame: number): Input {
     if (t === 0) input.jump = true
     if (t === 4) tap(route[1] as Button)
     if (t === 14 && route === '^AD') tap('D')
+  } else if (route === '>>D') {
+    if (t === 0) {
+      input.x = 1
+      input.dash = true
+    }
+    if (t === 6) tap('D')
+  } else if (route.startsWith('D>>')) {
+    // Dash as the strike connects, then press on with a full string.
+    if (t === 0) tap('D')
+    if (t === 20) {
+      input.x = 1
+      input.dash = true
+    }
+    const n = (t - 33) / 13
+    if (n >= 0 && Number.isInteger(n) && route[n + 3]) tap(route[n + 3] as Button)
   } else if (route === '>BA') {
     if (t === 0) {
       input.x = 1
@@ -62,6 +79,7 @@ export function techniques(hero: Identity): Strike[] {
       f.launcher,
       ...Object.values(f.chain),
       f.forward,
+      f.rush,
       ...Object.values(f.back),
       'clinch',
       'hammer',

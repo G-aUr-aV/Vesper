@@ -1,12 +1,12 @@
 import * as T from 'three/webgpu'
 import { district } from './district'
 import type { District } from './district'
-import { Animator, standing, poseTick } from './pose'
+import { Animator, drawn, standing, poseTick } from './pose'
 import { loadRole } from './model'
 import type { Actor, Who } from './model'
 import { Scaler } from './quality'
 import type { Quality } from './quality'
-import { Flares } from './flares'
+import { Flares, isTurn } from './flares'
 import type { Cue, Combatant } from '../sim/fight'
 import { Fight, delta } from '../sim/fight'
 import { counterpart, isAttack, moves, roster } from '../sim/moves'
@@ -96,6 +96,8 @@ export class Stage {
   view: { angle: number; target: number; tick: number; sequence: number } | null = null
   focus: CameraFrame = { x: 0, z: 0, bearing: 0, height: 2.38, center: 0.945, elevation: 0.298 }
   target = new T.Vector3()
+  lean = 0
+  zoom = 0
   canvas: HTMLCanvasElement
   lost: Loss
   constructor(canvas: HTMLCanvasElement, lost: Loss) {
@@ -334,12 +336,13 @@ export class Stage {
       this.cam,
       dt * (active ? 0.5 : 1),
       this.scaler.tier > 0,
-      [{ action, tick, count: view.sequence }],
+      [{ action, tick, count: view.sequence, flow: 0, surging: false }],
       this.reduced,
     )
     view.tick += dt * 30
   }
-  position(p: Combatant, s: number, g: Fight, dt: number) {
+  position(p: Combatant, alpha: number, g: Fight, dt: number) {
+    const s = drawn(p, g.freeze, alpha)
     const { actor, anim } = this.active[p.side]
     const { figure } = actor
     const prev = p.prev
@@ -347,9 +350,18 @@ export class Stage {
       z = lerp(prev.z, p.z, s)
     const yaw = prev.yaw + s * delta(prev.yaw, p.yaw)
     const tick = poseTick(p.action, p.tick, prev.action, prev.tick, s)
-    const clock = (g.beat - (g.freeze > 0 ? 0 : 1 - s)) / 60 + p.clockOffset + this.outro
+    const clock = (g.beat + s - 1) / 60 + p.clockOffset + this.outro
     const airborne = lerp(prev.height, p.height, s)
     figure.position.set(x, airborne, z)
+    // Hit stop. The struck body rattles on the spot while the ring holds its
+    // breath, and a guarded one only shudders.
+    if (g.freeze > 0 && !this.reduced && p.tick === 0) {
+      const held =
+        p.action === 'block' ? 0.006 : p.beaten || p.action === 'stagger' ? 0.011 + 0.021 * p.impact : 0
+      const sway = held * (g.freeze % 2 ? 1 : -1) * min(1, g.freeze / 5)
+      figure.position.x += sway * sin(p.yaw)
+      figure.position.z += sway * cos(p.yaw)
+    }
     figure.visible = true
     figure.rotation.set(0, yaw, 0)
     figure.scale.set(p.facing, 1, 1)
@@ -370,6 +382,9 @@ export class Stage {
         damage: p.damage,
         variation: p.variation,
         lowHit: p.lowHit,
+        reaction: p.reaction,
+        impact: p.impact,
+        walled: p.walled,
         gap: g.distance,
         defended: g.players[1 - p.side].guarding,
         guardLow: p.guardLow,
@@ -388,6 +403,12 @@ export class Stage {
     const head = actor.bones.Head.matrixWorld.elements
     const outward = (i ? -1 : 1) * ((root.x - head[12]) * cos(bearing) + (root.z - head[14]) * sin(bearing))
     return max(0, outward - 0.15) + 2.4 * Math.hypot(p.pushX, p.pushZ)
+  }
+  // Lean the camera with a blow, and step in for the ones that matter.
+  private press(p: Combatant, push: number, close: number) {
+    if (this.reduced) return
+    this.lean = clamp(this.lean + p.facing * push, -1.3, 1.3)
+    this.zoom = max(this.zoom, close)
   }
   track(game: Fight, s: number, dt: number, snap: boolean) {
     const [a, b] = this.pair.map((actor, i) => {
@@ -540,7 +561,15 @@ export class Stage {
       focus.center = lerp(focus.center, target.center, k)
       focus.elevation = lerp(focus.elevation, target.elevation, k)
     }
-    this.lens(focus, this.reduced ? 0 : this.fx.intensity)
+    this.lean *= Math.exp(-15 * dt)
+    this.zoom *= Math.exp(-5.2 * dt)
+    if (snap) this.lean = this.zoom = 0
+    const frame = { ...focus }
+    frame.height *= 1 - 0.082 * this.zoom
+    frame.x += 0.055 * this.lean * cos(focus.bearing)
+    frame.z += 0.055 * this.lean * sin(focus.bearing)
+    frame.bearing += 0.016 * this.lean
+    this.lens(frame, this.reduced ? 0 : this.fx.intensity)
   }
   lens(frame: CameraFrame, shake: number) {
     const { cam } = this
@@ -576,12 +605,23 @@ export class Stage {
       this.env.deck.visible = true
       if (game.phase === 'result') this.outro += dt
       const frozen = game.freeze > 0
-      for (const p of game.players) this.position(p, frozen ? 1 : s, game, dt * game.rate)
+      for (const p of game.players) this.position(p, s, game, dt * game.rate)
       if (game.phase === 'result' && game.result != null && !this.reduced)
         this.pair[1 - game.result].figure.visible = false
       for (const c of cues) {
-        if (c.event === 'hit' || c.event === 'clash') this.fx.hit(c, this.pair, this.reduced)
-        else if (
+        const p = game.players[c.side],
+          q = game.players[1 - c.side]
+        if (c.event === 'hit' || c.event === 'clash') {
+          this.fx.hit(c, this.pair, this.reduced, q.impact)
+          if (c.event === 'hit')
+            this.press(p, 0.24 + 0.5 * q.impact + (c.counter ? 0.3 : 0), c.counter ? 0.5 : 0)
+        } else if (isTurn(c.event)) {
+          // A body folds where it was struck. Every other turn starts at home.
+          const who = c.event === 'crumple' ? 1 - c.side : c.side
+          this.fx.turn(c.event, this.pair[who], game.players[who].yaw, this.reduced)
+          if (c.event !== 'trait')
+            this.press(p, 0, { crumple: 1, surge: 0.6, burst: 0.55, rim: 0.7, armor: 0.4 }[c.event])
+        } else if (
           !this.reduced &&
           (c.event === 'jump' || c.event === 'land' || c.event === 'dash' || c.event === 'fall')
         )

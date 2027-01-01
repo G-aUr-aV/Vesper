@@ -433,7 +433,9 @@ test('both clients and replay agree through repeated delivery gaps with real att
     for (const summary of stats) {
       assert.ok(summary.endedDirect)
       assert.ok(summary.depth <= 18)
-      assert.ok(summary.waitMs <= (gap === 0 ? 0 : gap === 250 ? 300 : gap === 400 ? 1800 : 8000))
+      // Long matches meet more gaps. Hold the time lost to each one.
+      const each = (summary.waitMs * 1500) / summary.durationMs
+      assert.ok(each <= { 0: 0, 250: 18, 400: 104, 700: 400 }[gap])
     }
   }
 })

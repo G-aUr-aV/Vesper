@@ -1,7 +1,7 @@
 import { el, botNames, hints, identity, routeKeys } from './screen'
 import { fighterFiles } from './fighters'
 import { roster, moves, launches, inFlight } from '../sim/moves'
-import { HP } from '../sim/fight'
+import { HP, HALF } from '../sim/fight'
 import type { Fight, Cue, Combatant } from '../sim/fight'
 import { drills, lessons } from '../training'
 import type { Practice } from '../training'
@@ -25,6 +25,20 @@ function scale(id: string, portion: number, jump = false) {
     n.style.transform = value
   }
 }
+// Everything that can move a health or focus bar.
+const spends = new Set<Cue['event']>([
+  'hit',
+  'clash',
+  'strike',
+  'surge',
+  'burst',
+  'armor',
+  'rim',
+  'perfect',
+  'parry',
+  'end',
+  'ko',
+])
 type LessonRecord = { name: string; route: string; count: number; last: number }
 export class HUD {
   lesson: LessonRecord = { name: '', route: '', count: 0, last: 0 }
@@ -143,13 +157,27 @@ export class HUD {
   lessonHit(g: Fight, cue: Cue) {
     if (!g.lab || cue.side) return
     const l = this.lesson
-    if (l.route === 'X') return
+    if (l.route === 'X' || ((cue.event === 'dash' || cue.event === 'surge') && !l.route.includes('>>')))
+      return
     if (l.count === l.route.length && g.beat - l.last < 34) return
     const f = roster[g.players[0].id]
     if (l.route === 'GA' || l.route === 'GX') {
       if (cue.chain === 'G+A') l.count = l.route === 'GA' ? 2 : 0
       else if (cue.chain === 'G+X' && l.route === 'GX') l.count = g.sequence ? 1 : 2
       else l.count = 0
+    } else if (l.route === '>>D') {
+      // A dash forward, then the strike that grows out of it.
+      const dashed = cue.event === 'dash' && g.players[0].dashX > 0.5
+      l.count = dashed ? 2 : l.count === 2 && cue.move === f.rush ? 3 : 0
+    } else if (l.route.startsWith('D>>')) {
+      // Heavy strike, surge, then the whole first string in one combo.
+      const string = l.route.slice(3)
+      if (cue.event === 'surge') l.count = l.count === 1 ? 3 : 0
+      else if (cue.event === 'dash') return
+      else if (l.count >= 3)
+        l.count =
+          cue.chain === string.slice(0, l.count - 2) && g.players[0].hits === l.count - 1 ? l.count + 1 : 0
+      else l.count = cue.chain === 'D' ? 1 : 0
     } else if (l.route === '^AD') {
       l.count =
         cue.event === 'jump'
@@ -226,6 +254,30 @@ export class HUD {
       case 'jump':
         this.lessonHit(g, cue)
         break
+      case 'dash':
+        this.lessonHit(g, cue)
+        break
+      case 'surge':
+        this.note(g, 'Surge', 30, i)
+        this.lessonHit(g, cue)
+        break
+      case 'burst':
+        this.note(g, 'Break', 34, i)
+        break
+      case 'crumple':
+        this.note(g, 'Crumple', 42, i)
+        break
+      case 'rim':
+        this.note(g, 'Ring shock', 38, 1 - i)
+        break
+      case 'armor':
+        this.note(g, roster[p.id].trait.name, 30, i)
+        break
+      case 'trait':
+        // Name it when it pays out. The pips already show a stored charge.
+        if (cue.move)
+          this.note(g, roster[p.id].trait.name + ((cue.amount ?? 1) > 1 ? ' ×' + cue.amount : ''), 30, i)
+        break
       case 'empty':
         if (!i) this.note(g, 'Charge your meter', 36)
         break
@@ -275,15 +327,12 @@ export class HUD {
     set('seconds', timer)
     el('seconds').classList.toggle('urgent', !g.lab && g.seconds < 11)
     set('round', g.lab ? 'Practice' : 'Round ' + g.round)
-    if (
-      g.elapsed < 1 ||
-      jump ||
-      cues.some((c) => ['hit', 'clash', 'strike', 'end', 'ko'].includes(c.event))
-    ) {
+    if (g.elapsed < 1 || jump || cues.some((c) => spends.has(c.event))) {
       for (const [i, p] of g.players.entries()) {
         scale('hp' + i, p.health / HP, jump)
         scale('delay' + i, p.health / HP, jump)
         scale('fuel' + i, p.power / 100, jump)
+        el('p' + i).classList.toggle('half', p.power >= HALF)
         this.signature(p)
         el('p' + i).classList.toggle('critical', p.health > 0 && p.health <= HP * 0.23)
         el('p' + i)
@@ -292,6 +341,9 @@ export class HUD {
       }
     }
     for (const p of g.players) {
+      const pips = el('trait' + p.side),
+        lit = String(p.flow)
+      if (pips.dataset.lit !== lit) pips.dataset.lit = lit
       const mark = el('guard' + p.side)
       const level = Math.floor(p.strain)
       if (mark.dataset.level !== String(level)) {

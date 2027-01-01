@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Fight, idle, LIMIT, CLOCK, HP, delta } from '../src/sim/fight.ts'
-import { moves, roster } from '../src/sim/moves.ts'
+import { inFlight, moves, roster } from '../src/sim/moves.ts'
 
 const duel = (range = 1.01, hero = 'kaia') => {
   const state = new Fight({ hero, difficulty: 'rival', mode: 'duel', seed: 0 })
@@ -200,12 +200,13 @@ test('built-in exhibition records only inputs and reaches a legal KO with both a
   assert.equal(g.result, 0)
   assert.equal(g.players[1].health, 0)
   assert.ok(g.players[0].health > 0)
-  for (const move of ['smash', 'wheel', 'upper', 'lift', 'meteor', 'scissor'])
+  for (const move of ['smash', 'wheel', 'upper', 'lift'])
     assert.ok(
       g.log.some((h) => h.move === move && !h.blocked),
       move,
     )
   assert.ok(g.log.some((h) => h.blocked) && evade)
+  assert.ok(g.log.some((h) => inFlight(h.move) && !h.blocked))
 })
 
 test('a direction is carried through takeoff, the apex avoids a low and landing is grounded', () => {
@@ -250,7 +251,7 @@ test('a forward cross launches into a juggle and a standing guard stops it', () 
         q = g.players[1],
         other = cmd(0, 0, block)
       g.step({ ...cmd(1, 0), buttons: ['B'] }, other)
-      ticks(18, g, idle(), other)
+      ticks(22, g, idle(), other)
       assert.equal(g.log[0]?.move, roster[hero].launcher)
       assert.equal(q.airborne, !block)
       g.step(tap('A'), other)

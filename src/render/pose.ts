@@ -4,7 +4,8 @@ import type { Actor } from './model.ts'
 import { isAttack, moves, legs, inFlight } from '../sim/moves.ts'
 import { add, move, ramp, bell, clamp } from './targets.ts'
 import { readyPose, poseStrike, flair, airStyle, spins, guardStyle } from './disciplines.ts'
-import type { State, Strike, Identity } from '../sim/moves.ts'
+import type { Combatant } from '../sim/fight.ts'
+import type { State, Strike, Identity, Reaction } from '../sim/moves.ts'
 
 const { sin, cos, PI, max, min, abs, sqrt } = Math
 const D = PI / 180
@@ -20,6 +21,21 @@ export function poseTick(action: State, tick: number, old: State, before: number
   if (!isAttack(action)) return sample
   const contact = moves[action].start
   return tick < contact ? tick + alpha : max(contact, sample)
+}
+const struckStates: readonly State[] = ['hurt', 'block', 'stagger', 'crumple', 'tumble']
+// How far through a tick to draw one fighter. Hit stop holds the contact frame
+// from its first instant, on the limb that lands and on the body it lands on.
+// Whoever was only caught mid-motion, by a surge, a Break or a blow absorbed
+// on armor, plays that one tick out before holding, or the picture jumps.
+export function drawn(p: Combatant, freeze: number, alpha: number) {
+  if (freeze <= 0) return alpha
+  const moving = p.tick !== p.prev.tick || p.action !== p.prev.action
+  if (!moving) return 1
+  if (isAttack(p.action)) {
+    // A late hit lands on the way back, where a skipped tick would show.
+    return p.tick === moves[p.action].start ? 1 : alpha
+  }
+  return struckStates.includes(p.action) && p.tick === 0 ? 1 : alpha
 }
 
 // Continuous control targets in model space. Longitudinal Z points at the rival.
@@ -41,6 +57,10 @@ export type StagePose = {
   damage?: number
   lowHit?: boolean
   variation?: number
+  // Where the last clean strike landed, and how much of it arrived.
+  reaction?: Reaction
+  impact?: number
+  walled?: boolean
   turn?: number
 }
 export const standing = (clock = 0): StagePose => ({
@@ -213,32 +233,137 @@ function protect(p: Shape, low: boolean) {
   p.legR.x = -0.228
   p.kneeR.set(-0.67, 0, 0.77)
 }
+// A blow snaps the body to its extreme inside the hit stop, holds there, and
+// only then lets go. The joint that was struck leads and the rest follows.
 function impact(p: Shape, state: StagePose) {
-  const flinch = state.action === 'block'
-  if (flinch) protect(p, !!state.guardLow)
   const t = state.tick,
-    shock = (0.48 + 0.52 * ramp(0, 4, t)) * (1 - ramp(5, state.damage || 19, t))
+    w = state.impact ?? 0.6,
+    span = state.damage || 19
   const sign = state.variation ? 1 : -1
-  if (flinch) {
-    add(p.hip, shock, 0, -0.046, -0.068)
-    add(p.chest, shock, -10, 8 * sign, 0)
-    for (const a of [p.armL, p.armR]) add(a, shock, 0.014 * sign, -0.052, -0.094)
+  const shock =
+    (0.64 + 0.36 * ramp(0, 3, t)) * (1 - 0.13 * ramp(3, 9, t)) * (1 - ramp(0.27 * span + 1, span, t))
+  if (state.action === 'block') {
+    protect(p, !!state.guardLow)
+    const a = shock * (0.72 + 0.66 * w)
+    add(p.hip, a, 0, -0.049, -0.085)
+    add(p.chest, a, -11, 9 * sign, 0)
+    add(p.head, a, 7, -4 * sign, 0)
+    for (const q of [p.armL, p.armR]) add(q, a, 0.016 * sign, -0.042, -0.1)
+    add(p.legR, a, 0, 0, -0.072)
     return
   }
-  if (state.lowHit) {
-    add(p.hip, shock, 0, -0.14, -0.076)
-    add(p.chest, shock, 19, -20 * sign, 8)
-    add(p.head, shock, 22, -20, -4)
-    add(p.legL, shock, -0.13, 0.155, -0.16)
-    add(p.armL, shock, 0.11, -0.32, -0.1)
-    add(p.armR, shock, -0.12, -0.23, 0.11)
-  } else {
-    add(p.hip, shock, 0, -0.052, -0.095)
-    move(p.chest, shock, -22, 28 * sign, -10 * sign)
-    move(p.head, shock, -30, 40 * sign, 10 * sign)
-    move(p.armL, shock, 0.34, 1.09, 0.17)
-    move(p.armR, shock, -0.31, 1.1, 0.013)
+  const a = shock * (0.53 + 0.62 * w)
+  // A whipped head lags the ribs by a beat on the way back.
+  const neck = a + (1 - ramp(0.44 * span, span, t) - shock) * 0.4 * w
+  const reaction = state.reaction ?? (state.lowHit ? 'legs' : 'head')
+  if (reaction === 'legs') {
+    add(p.hip, a, -0.035, -0.165, -0.064)
+    move(p.pel, a, 9, -24, -10)
+    move(p.chest, a, 33, -33, -19)
+    move(p.head, neck, 29, -24, -9)
+    add(p.legL, a, -0.17, 0.158, -0.2)
+    move(p.kneeL, a, -0.42, 0, 1)
+    add(p.ankleL, a, 31, -14, -9)
+    move(p.armL, a, 0.424, 1.029, 0.331)
+    move(p.armR, a, -0.412, 1.171, -0.094)
+    return
   }
+  if (reaction === 'body') {
+    add(p.hip, a, 0, -0.028, -0.205)
+    move(p.pel, a, 21, -13, 2 * sign)
+    move(p.chest, a, 57, -9, 5 * sign)
+    move(p.head, neck, 46, -8, 6 * sign)
+    move(p.armL, a, 0.135, 0.934, 0.303)
+    move(p.armR, a, -0.123, 0.906, 0.281)
+    move(p.poleL, a, 1, -0.28, -0.33)
+    move(p.poleR, a, -1, -0.28, -0.33)
+  } else if (reaction === 'spin') {
+    const near = sign > 0 ? p.armL : p.armR,
+      far = sign > 0 ? p.armR : p.armL
+    add(p.hip, a, 0.066 * sign, -0.067, -0.094)
+    move(p.pel, a, -3, 29 * sign - 9, -7 * sign)
+    move(p.chest, a, -11, 64 * sign, -23 * sign)
+    move(p.head, neck, -12, 79 * sign, -27 * sign)
+    move(near, a, 0.479 * sign, 1.085, -0.196)
+    move(far, a, -0.276 * sign, 1.166, 0.414)
+  } else if (reaction === 'chin') {
+    add(p.hip, a, 0, 0.032, -0.112)
+    move(p.pel, a, -23, -10, 0)
+    move(p.chest, a, -47, -6 * sign, 3 * sign)
+    move(p.head, neck, -71, 9 * sign, 3 * sign)
+    move(p.armL, a, 0.468, 1.271, 0.109)
+    move(p.armR, a, -0.463, 1.34, -0.02)
+  } else {
+    add(p.hip, a, 0, -0.034, -0.136)
+    move(p.pel, a, -12, -14, 0)
+    move(p.chest, a, -33, 15 * sign - 6, -5 * sign)
+    move(p.head, neck, -51, 24 * sign, 10 * sign)
+    move(p.armL, a, 0.346, 1.04, 0.318)
+    move(p.armR, a, -0.342, 1.072, 0.037)
+  }
+  // Heavy contact knocks the back foot out from under the stance, and the
+  // front one has to hurry after it.
+  const drive = clamp((w - 0.42) * 2.2)
+  const reset = 1 - ramp(0.58 * span, span, t)
+  add(p.legR, drive * ramp(-1, 5, t) * reset, -0.03, 0, -0.226)
+  add(p.legL, drive * ramp(3, 10, t) * reset, 0.02, 0, -0.144)
+  p.legR.y += drive * 0.081 * bell(-1, 7, t)
+  p.legL.y += drive * 0.068 * bell(3, 12, t)
+  add(p.ankleR, drive * reset * a, 21, 0, 0)
+}
+// Out on her feet. The breath goes first, then the knees, then the floor.
+function collapse(p: Shape, s: StagePose) {
+  const t = s.tick
+  const fold = 0.7 + 0.3 * ramp(0, 5, t),
+    sink = ramp(5, 21, t),
+    kneel = ramp(13, 27, t),
+    slump = ramp(23, 47, t)
+  const sway = sin(t * 0.21) * sink
+  move(p.hip, fold, 0, 0.744, -0.229)
+  move(p.pel, fold, 24, -11, 3)
+  move(p.chest, fold, 61, -7, -7)
+  move(p.head, fold, 51, -8, -9)
+  move(p.armL, fold, 0.131, 0.912, 0.267)
+  move(p.armR, fold, -0.121, 0.887, 0.244)
+  move(p.poleL, fold, 1, -0.28, -0.33)
+  move(p.poleR, fold, -1, -0.28, -0.33)
+  move(p.hip, sink, 0.02 * sway, 0.449, -0.133)
+  move(p.pel, sink, -3, -5, 2 * sway)
+  move(p.chest, sink, 32 + 16 * slump, 7 * sway, 5 * sway)
+  move(p.head, sink, 41 + 19 * slump, 11 * sway, 9 * sway)
+  move(p.legL, kneel, 0.166, 0.118, -0.431)
+  move(p.legR, kneel, -0.151, 0.118, -0.489)
+  move(p.ankleL, kneel, 64, 5, 0)
+  move(p.ankleR, kneel, 66, -6, 0)
+  move(p.kneeL, sink, 0.42, -0.34, 1)
+  move(p.kneeR, sink, -0.42, -0.34, 1)
+  move(p.armL, sink, 0.177, 0.68 - 0.13 * slump, 0.244)
+  move(p.armR, sink, -0.158, 0.627 - 0.14 * slump, 0.207)
+}
+// Everything pulled in tight for five ticks, then thrown open at once.
+function release(p: Shape, s: StagePose) {
+  const t = s.tick
+  const gather = ramp(-2, 3, t) * (1 - ramp(3, 9, t))
+  const open = ramp(2.6, 9.4, t) * (1 - ramp(15, 30, t))
+  move(p.hip, gather, 0, 0.612, 0.018)
+  move(p.pel, gather, 9, -9, 0)
+  move(p.chest, gather, 41, -6, 0)
+  move(p.head, gather, 33, -4, 0)
+  move(p.armL, gather, -0.071, 1.083, 0.294)
+  move(p.armR, gather, 0.071, 1.041, 0.332)
+  move(p.hip, open, 0, 0.894, 0.02)
+  move(p.pel, open, -9, -9, 0)
+  move(p.chest, open, -31, -7, 0)
+  move(p.head, open, -27, -4, 0)
+  move(p.armL, open, 0.601, 1.508, 0.027)
+  move(p.armR, open, -0.601, 1.508, 0.027)
+  move(p.poleL, open, 0.47, -1, -0.4)
+  move(p.poleR, open, -0.47, -1, -0.4)
+  const wide = max(gather, open)
+  move(p.legL, wide, 0.271, 0.098, 0.172)
+  move(p.legR, wide, -0.271, 0.098, -0.19)
+  move(p.kneeL, wide, 0.72, 0, 0.8)
+  move(p.kneeR, wide, -0.8, 0, 0.66)
 }
 
 function punch(p: Shape, key: Strike, t: number, gap = 2, defended = false, timing: Strike = key) {
@@ -550,7 +675,7 @@ function grapple(p: Shape, s: StagePose, kaia: boolean) {
     move(p.ankleR, reap, 18, 29, 59)
   }
 }
-function defense(p: Shape, s: StagePose) {
+function defense(p: Shape, s: StagePose, falling = false) {
   const t = s.tick
   if (s.action === 'parry') {
     const sweep = ramp(0, 7, t) * (1 - ramp(9, 23, t))
@@ -560,6 +685,24 @@ function defense(p: Shape, s: StagePose) {
     move(p.armL, sweep, 0.409, 1.42 - 1.52 * drop, 0.491)
     move(p.armR, sweep, 0.03, 1.335 - drop, 0.411)
     move(p.poleL, sweep, 0.31, -0.33, 0.79)
+  } else if (s.action === 'stagger' && s.walled) {
+    // Pinned against the ring light, arms wide, before she drops off it.
+    const pin = ramp(-3, 2, t) * (1 - ramp(11, 23, t)),
+      droop = ramp(13, 24, t) * (1 - ramp(27, s.damage ?? 33, t))
+    move(p.hip, pin, 0, 0.887, -0.166)
+    move(p.pel, pin, -17, -8, 0)
+    move(p.chest, pin, -33, -4, 3)
+    move(p.head, pin, -44, 13, 6)
+    move(p.armL, pin, 0.642, 1.326, -0.179)
+    move(p.armR, pin, -0.642, 1.264, -0.194)
+    move(p.legL, pin, 0.198, 0.151, 0.142)
+    move(p.legR, pin, -0.187, 0.13, -0.091)
+    move(p.ankleL, pin, 24, 9, 0)
+    move(p.hip, droop, 0, 0.676, -0.064)
+    move(p.chest, droop, 39, -9, -6)
+    move(p.head, droop, 37, -7, -8)
+    move(p.armL, droop, 0.248, 0.749, 0.266)
+    move(p.armR, droop, -0.227, 0.726, 0.219)
   } else if (s.action === 'stagger') {
     const recoil = ramp(-2, 5, t) * (1 - ramp(7, s.damage ?? 24, t))
     move(p.hip, recoil, 0, 0.721, -0.145)
@@ -583,14 +726,15 @@ function defense(p: Shape, s: StagePose) {
     }
   } else {
     // Fall on one hip, post with a palm and gather the near leg to rise.
-    const settle = ramp(-1, 6, t) * (1 - ramp(9, 18, t)),
-      recover = bell(7, 19, t)
+    // A body already in the air or on its knees only has to finish the drop.
+    const settle = ramp(-1, falling ? 6 : 11, t) * (1 - ramp(11, 18, t)),
+      recover = bell(8, 19, t)
     move(p.hip, settle, -0.044, 0.194, -0.195)
     move(p.pel, settle, -51, -22, 10)
     move(p.chest, settle, -52, -21, 19)
     move(p.head, settle, -27, 1, 8)
     move(p.armL, settle, 0.431, 0.368, 0.057)
-    move(p.armR, settle, -0.327, 0.112, -0.469)
+    move(p.armR, settle, -0.327, 0.22, -0.29)
     move(p.legL, settle, 0.191, 0.098, 0.548)
     move(p.legR, settle, -0.192, 0.106, 0.177)
     move(p.kneeL, settle, 0.3, 0.92, 0.26)
@@ -715,6 +859,8 @@ function basis(dir: V, pole: V) {
   if (z.lengthSq() < 0.001) z.set(1, 0, 0)
   return new Q().setFromRotationMatrix(new Matrix4().makeBasis(dir, new V().crossVectors(z, dir), z))
 }
+// The fastest an arm segment may turn, in radians a second.
+const ARM_RATE = 48
 class Chain {
   top: Bone
   mid: Bone
@@ -725,6 +871,8 @@ class Chain {
   baseB: Q
   lastAxis = new V()
   lastDir = new V()
+  lastUpper = new Q()
+  lastLower = new Q()
   leg: boolean
   constructor(actor: Actor, side: string, leg: boolean) {
     const bones = actor.bones
@@ -789,6 +937,18 @@ class Chain {
     const lower = dir.multiplyScalar(distance).sub(upper)
     const rootRotation = basis(upper.normalize(), axis).multiply(this.baseA)
     const jointRotation = basis(lower.normalize(), axis).multiply(this.baseB)
+    // An arm turns on a light elbow, so a fold, a reach and a change of bend
+    // plane can add up to a flicker. Trail by a frame instead.
+    if (!this.leg && !reset)
+      for (const [from, to] of [
+        [this.lastUpper, rootRotation],
+        [this.lastLower, jointRotation],
+      ]) {
+        const arc = from.angleTo(to)
+        if (arc > ARM_RATE * dt) to.copy(from.clone().slerp(to, (ARM_RATE * dt) / arc))
+      }
+    this.lastUpper.copy(rootRotation)
+    this.lastLower.copy(jointRotation)
     this.top.quaternion.copy(parent).invert().multiply(rootRotation)
     this.mid.quaternion.copy(rootRotation).invert().multiply(jointRotation)
     return jointRotation
@@ -810,7 +970,11 @@ export class Animator {
   tipSpeed = 0
   tip = 0
   lastY = 0
-  spin = 0
+  // The turn of the current strike, and what is left of one cut short.
+  turned = 0
+  slack = 0
+  turning = ''
+  falling = false
   facing = new Q()
   strideMix = new V()
   soles = [0, 1].map(() => ({ fixed: false, world: v(), offset: v() }))
@@ -862,6 +1026,58 @@ export class Animator {
       foot.add(hold.offset)
     }
   }
+  // How long a new action takes to take over the body. A punch cuts in at
+  // once. A leg still in the air or a body still turning needs more room.
+  private handoff(action: State) {
+    const from = this.lastState as State,
+      struck = isAttack(from),
+      interrupted = struck || from === 'tumble'
+    const raised = max(this.p.legL.y, this.p.legR.y) > 0.69
+    const turned = from === 'compass'
+    if (isAttack(action)) {
+      const room = (moves[action].start - 1) / 60
+      // Plant an extended kicking leg before transferring weight to the
+      // opposite foot. Keep the short blend on punches and normal footwork.
+      // A spin starts at full speed, so the arms open into it later.
+      if (action === 'spiral') return 0.15
+      if (raised && (interrupted || from === 'step')) return min(0.16, room)
+      if (interrupted) return min(0.114, room)
+      return from === 'step' || moves[action].start > 9 ? min(0.084, room) : 0.069
+    }
+    switch (action) {
+      case 'hurt':
+      case 'block':
+        return turned ? 0.19 : interrupted || from === 'burst' ? (raised ? 0.135 : 0.104) : 0.049
+      case 'crumple':
+      case 'stagger':
+        return turned ? 0.19 : from === 'armada' ? 0.26 : raised ? 0.17 : 0.14
+      case 'tumble':
+        return turned ? 0.17 : 0.115
+      case 'jump':
+        return interrupted ? (raised ? 0.117 : 0.092) : 0.049
+      case 'landing':
+        return inFlight(from) ? 0.108 : 0.074
+      case 'step':
+        // A surge cuts a strike short, so the leg comes down on the move.
+        return turned
+          ? 0.3
+          : struck
+            ? raised
+              ? 0.262
+              : 0.2
+            : from === 'hurt' || from === 'block'
+              ? 0.11
+              : 0.135
+      case 'down':
+        // A body swept or thrown from its feet still has to travel to the floor.
+        return from === 'crumple' ? 0.16 : from === 'tumble' ? 0.092 : 0.24
+      case 'ready':
+      case 'guard':
+        return from === 'burst' || from === 'step' ? 0.15 : from === 'landing' ? 0.115 : 0.09
+      default:
+        return 0.092
+    }
+  }
   apply(state: StagePose, dt: number, instant = false) {
     const { actor, p, raw } = this
     const k = actor.id === 'kaia',
@@ -873,44 +1089,9 @@ export class Animator {
         (isAttack(action) || action === 'tumble' || action === 'hurt' || action === 'block'))
     ) {
       copyShape(this.source, p)
-      const interrupted = isAttack(this.lastState as State) || this.lastState === 'tumble'
-      this.blendDuration =
-        action === 'hurt' || action === 'block'
-          ? interrupted
-            ? 0.089
-            : 0.049
-          : action === 'tumble'
-            ? 0.089
-            : action === 'jump'
-              ? interrupted
-                ? 0.092
-                : 0.049
-              : action === 'landing'
-                ? inFlight(this.lastState as State)
-                  ? 0.108
-                  : 0.074
-                : action === 'ready'
-                  ? 0.09
-                  : action === 'guard'
-                    ? 0.09
-                    : action === 'step'
-                      ? 0.055
-                      : isAttack(action)
-                        ? interrupted
-                          ? 0.089
-                          : 0.069
-                        : 0.092
-      // Plant an extended kicking leg before transferring weight to the
-      // opposite foot. Keep the short blend on punches and normal footwork.
-      if (
-        interrupted &&
-        max(p.legL.y, p.legR.y) > 0.69 &&
-        (isAttack(action) || action === 'jump' || action === 'step')
-      ) {
-        this.blendDuration =
-          action === 'jump' ? 0.117 : isAttack(action) ? min(0.135, (moves[action].start - 1) / 60) : 0.118
-      }
+      this.blendDuration = this.handoff(action)
       this.blend = this.blendDuration
+      this.falling = this.lastState === 'tumble' || this.lastState === 'crumple'
       this.lastState = stateKey
     }
     this.lastTick = tick
@@ -922,7 +1103,7 @@ export class Animator {
     else if (action === 'tumble') thrown(raw, state)
     else if (action === 'clinch' || action === 'caught' || action === 'throw') grapple(raw, state, k)
     else if (action === 'stagger' || action === 'parry' || action === 'roll' || action === 'down')
-      defense(raw, state)
+      defense(raw, state, this.falling)
     else if (isAttack(action)) {
       const base = poseStrike[action]?.base ?? action
       if ((legs as readonly string[]).includes(base))
@@ -932,6 +1113,8 @@ export class Animator {
     } else if (action === 'show') showcase(raw, state, k)
     else if (action === 'guard') protect(raw, !!state.guardLow)
     else if (action === 'hurt' || action === 'block') impact(raw, state)
+    else if (action === 'crumple') collapse(raw, state)
+    else if (action === 'burst') release(raw, state)
     else if (action === 'fall' || action === 'win' || action === 'intro') ending(raw, state, k)
     if (action === 'win' || action === 'intro' || action === 'show' || action === 'throw')
       flair(raw, state, actor.id)
@@ -1057,10 +1240,20 @@ export class Animator {
     else this.facing.rotateTowards(yaw, dt * (isAttack(action) ? 18 : 11))
     figure.quaternion.copy(this.facing)
     // Root-space spin keeps the hip, head, legs and accessories coherent.
-    const turn = spins(action, tick)
-    if (turn != null || instant || this.first) this.spin = turn ?? 0
-    else this.spin = Math.atan2(sin(this.spin), cos(this.spin)) * Math.exp(-26 * dt)
-    figure.rotateY(this.spin * sc.x)
+    const turn = spins(action, tick) ?? 0
+    if (instant || this.first) this.slack = 0
+    else {
+      // A turn cut short unwinds the short way round, never faster than a
+      // real one, even while the next strike is already starting its own.
+      // The picture that cuts it short still shows where the body had got to.
+      if (this.turning !== stateKey) this.slack += this.turned - turn
+      const left = Math.atan2(sin(this.slack), cos(this.slack))
+      const most = this.turning === stateKey ? 22 * dt : 0
+      this.slack = left - clamp(left * (1 - Math.exp(-26 * dt)), -most, most)
+    }
+    this.turning = stateKey
+    this.turned = turn
+    figure.rotateY((turn + this.slack) * sc.x)
     if (action === 'roll' && tick >= 3 && tick <= 19) {
       const across = state.dashSide ?? 0
       const axis = v(-max(0.18, abs(state.dashForward ?? -1)), 0, -across * sc.x).normalize()

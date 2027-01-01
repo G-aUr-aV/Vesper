@@ -385,6 +385,18 @@
   border-left: 0.23em solid var(--highlight-bg);
   text-wrap: pretty;
 }
+.technique:has(+ .trait) {
+  margin-bottom: 0.72em;
+}
+.technique.trait {
+  margin-top: 0;
+  font-weight: 500;
+}
+.technique.trait b {
+  color: var(--highlight);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
 .bioActions {
   width: 100%;
   display: flex;
@@ -473,6 +485,10 @@
   .technique {
     margin: 0.8em 0 1em;
   }
+  /* The guide has the trait too. Keep both buttons above the fold here. */
+  .technique.trait {
+    display: none;
+  }
   .bioActions button {
     font-size: 1.24em;
     min-height: 36px;
@@ -519,6 +535,9 @@
   }
   .technique {
     margin: 0.62em 0 0.99em;
+  }
+  .technique.trait {
+    display: none;
   }
   .bioActions button {
     font-size: 1.25em;

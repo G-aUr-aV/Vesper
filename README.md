@@ -6,7 +6,7 @@
 
 ![Rumi, Zuri, Veyra and Tara entering the ring in Vesper](docs/Challengers.jpg)
 
-**Aftershock 0.6.2** keeps you and a friend in the same private room. Change fighters, switch between [five arenas](docs/Arenas.jpg) and see who takes the series. Pick a fighter, learn her timing in the Lab and take her through the Circuit. Play with a keyboard, controller or touch.
+**Aftershock 0.7** rebuilds the fight itself. Spend half a bar to carry a combo on or to blast your way out of one, fold a rival who swings too early, and meet six fighters who each play by a rule of their own. Online rooms still keep you and a friend together across [five arenas](docs/Arenas.jpg). Pick a fighter, learn her timing in the Lab and take her through the Circuit. Play with a keyboard, controller or touch.
 
 Three rivalries end on the same rooftop. Kaia still has the receipt from her last bet with Elara. Rumi wants Zuri to play one more song. Veyra has one empty page in her book of a thousand techniques, and Tara has put a price on it.
 
@@ -18,7 +18,7 @@ Open `release/Vesper.html` in a recent desktop browser. Everything is inside tha
 - Select the fighter’s **name** to read her story, drag to orbit or watch her signature in slow motion. **Train art** puts you straight into a timing drill. The action slows for a moment. Tap **Arts** or press **L** while the cue is gold. You have to beat the incoming move or guard to clear the drill.
 - **Watch demo** plays your fighter’s rivalry through the combat simulation. Both fighters use their ultimates. Select **Fight** at any time to take on the CPU.
 - **Fight** is first to two rounds. Choose Rookie, Rival or Ace. Each round lasts 60 seconds on the combat clock. Ties replay.
-- **Practice** starts in range with a full meter. Select **Lab** to watch any of 12 challenges per fighter at half speed. **Try this combo** puts you in control. Inspect the last hit, total damage, frame data and input history. Tap the opponent to cycle through standing, high guard, low guard and sparring.
+- **Practice** starts in range with a full meter. Select **Lab** to watch any of 14 challenges per fighter at half speed. **Try this combo** puts you in control. Inspect the last hit, total damage, frame data and input history. Tap the opponent to cycle through standing, high guard, low guard and sparring.
 - **Arcade** opens the Circuit. Fight all five opponents from Solstice Bay through Cloudbreak, Koi Express and Moon Gate to Midnight District. Defeat your rival on the roof to see your ending. **Survival** carries your health and meter between fights, restoring 190 HP per win. A loss ends your streak. Return with the same fighter to resume between bouts.
 - **Outfits & colors** lets you try on either cut, headgear and four colors. Clear Arcade or earn 240 XP for the Ceremony coat. A first win or three completed drills unlocks the accessories. View your seven medals under **Arcade → Medals**. Progress stays in this browser.
 - **Online** lets each player bring their own fighter. It offers a six-character private room code, ranked matchmaking and standings. In a private playtest both devices need access to the same Site and separate browser storage. Private rooms try Direct first and automatically fall back to Relay. Tap **Fight again** on both devices to continue. The host can change arenas. **Recent fights** shows connection changes and performance for this browser. Ranked matches default to Relay. Direct may reveal your IP address to your opponent.
@@ -50,18 +50,47 @@ If your opponent quickly repeats a grounded opener, block it at the right height
 
 When the line turns **red**, a blocked full-meter signature can break your guard. Tara’s **Citadel** can do this at any pressure level. A perfect guard or parry stops the break and the 25 points of signature chip damage. To open up a defensive opponent, use a low or a throw against standing guard, then switch to a mid when they crouch.
 
+## Spend half a bar
+
+The meter under your name has a mark at the halfway point. From there you can hold on for your signature or spend it early.
+
+- **Surge:** dash in as your strike lands. It cancels the strike, carries you back into range and gives you time for a second string. It also works when the strike is blocked, which keeps the pressure on without opening the guard.
+- **Break:** press Guard + Dash while you are being hit. The shock ends the combo and pushes your rival away. It deals no damage, and a rival who waits and guards it gets a free hit.
+
+A few situations also pay off without any meter.
+
+- **Crumple:** catch a rival in the middle of an attack with one of the heavier strikes and they fold to their knees. Walk in and take a full combo.
+- **Ring light:** a heavy blow near the edge throws a rival into the light fence and leaves them stunned. Each combo can use the fence once.
+- **Rush strike:** dash toward your rival and press the heavy attack. Every school has its own way to cross open space.
+
+The hit counter shows only hits that your rival could not have escaped. Longer combos pay less per hit, and a signature at the end keeps most of its damage.
+
+## Six ways to win
+
+| Fighter   | Rush strike  | Trait                                                                                                                                         |
+| --------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Kaia**  | Flashpoint   | **Redshift.** Each clean hit stokes an ember, up to three. Embers add power and pace. Getting hit puts them out.                              |
+| **Elara** | Icebreaker   | **Afterglow.** A kick that lands at the very end of its reach hits much harder. Keep her opponents at a distance.                             |
+| **Rumi**  | Dempsey roll | **Sugar step.** Her dash slips high attacks, and the punch that follows hits harder.                                                          |
+| **Zuri**  | Meia lua     | **Ginga.** Make a rival miss and her next strike lands as a counter-hit.                                                                      |
+| **Veyra** | Ink spiral   | **Petals.** Perfect guards and parries store up to three petals. The next clean hit spends them for damage and drains the rival’s meter.      |
+| **Tara**  | Gate ram     | **Bastion.** Her heavy strikes walk through one high or mid blow, then need time to recover. Lows, throws and signatures go straight through. |
+
 ## Advanced techniques
 
-| Try                | Input                                                                                                    |
-| ------------------ | -------------------------------------------------------------------------------------------------------- |
-| Retreating attack  | Hold away and tap Jab, Low or Kick                                                                       |
-| Launcher           | Hold toward the opponent and tap Cross                                                                   |
-| Advancing strike   | Hold toward the opponent and tap Kick                                                                    |
-| Throw              | Guard + Jab at close range. Jab within 12 frames to escape.                                              |
-| Parry              | Guard + Cross just before impact. Hold down against a low.                                               |
-| Evasive roll       | Guard + Dash. After a knockdown, tap Dash to roll or hold Guard to stand earlier.                        |
-| Perfect guard      | Start guarding within four ticks of contact. A perfect guard relieves pressure and stops chip damage.   |
-| Cinematic ultimate | At full meter, land a grounded Guard + Arts attack. Arts alone performs your signature.                  |
+| Try                | Input                                                                                                 |
+| ------------------ | ----------------------------------------------------------------------------------------------------- |
+| Rush strike        | Dash toward the opponent and tap Kick                                                                 |
+| Surge              | At half a meter, dash in as your strike lands                                                         |
+| Break              | At half a meter, Guard + Dash while you are being hit                                                 |
+| Retreating attack  | Hold away and tap Jab, Low or Kick                                                                    |
+| Launcher           | Hold toward the opponent and tap Cross                                                                |
+| Advancing strike   | Hold toward the opponent and tap Kick                                                                 |
+| Throw              | Guard + Jab at close range. Jab within 12 frames to escape.                                           |
+| Parry              | Guard + Cross just before impact. Hold down against a low.                                            |
+| Evasive roll       | Guard + Dash. After a knockdown, tap Dash to roll or hold Guard to stand earlier.                     |
+| Perfect guard      | Start guarding within four ticks of contact. A perfect guard relieves pressure and stops chip damage. |
+| Cinematic ultimate | At full meter, land a grounded Guard + Arts attack. Arts alone performs your signature.               |
 
 On a phone, you can slide a single thumb from Guard and release on Jab or Cross. Try a backdash to draw out a slow kick, then close the gap before your opponent recovers. Ace remembers repeated attacks between rounds.
 

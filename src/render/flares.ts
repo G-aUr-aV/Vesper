@@ -81,6 +81,20 @@ const hand: Record<Strike, string> = {
   stomp: 'LFoot',
   tusk: 'LFoot',
   pounce: 'LFoot',
+  ember: 'RHand',
+  dempsey: 'LHand',
+  spiral: 'RHand',
+  ram: 'RUpperArm',
+  glide: 'RFoot',
+  compass: 'RFoot',
+}
+const emblemJoint = {
+  kaia: 'RHand',
+  elara: 'RFoot',
+  rumi: 'RHand',
+  zuri: 'Hips',
+  veyra: 'Chest',
+  tara: 'UpperChest',
 }
 const tip = (a: Actor, move: Strike) => {
   const name = hand[move]
@@ -181,6 +195,15 @@ type HitFx = {
   block: boolean
 }
 type Trace = { age: number; p: V; q: V; large: boolean }
+// The six moments a bout turns on. Each is a shape of its own, so a player
+// can tell a break from a surge in the corner of an eye.
+const waves = { surge: 0.36, burst: 0.44, crumple: 0.58, rim: 0.72, armor: 0.4, trait: 0.3 }
+export type Turn = keyof typeof waves
+type Wave = { kind: Turn; p: V; dir: V; age: number; tint: T.Color; accent: T.Color }
+export const isTurn = (event: string): event is Turn => event in waves
+type Living = Pick<Combatant, 'action' | 'tick' | 'count' | 'flow' | 'surging'>
+// Just outside the painted edge of every deck.
+const rope = 4.71
 export class Flares {
   sparks = new Sparks()
   tracers: Trace[][] = [[], []]
@@ -194,6 +217,8 @@ export class Flares {
     dx: number
     dz: number
   }[] = []
+  waves: Wave[] = []
+  clock = 0
   intensity = 0
   last = [-1, -1]
   constructor(scene: T.Scene) {
@@ -202,6 +227,7 @@ export class Flares {
   reset() {
     this.impacts.length = 0
     this.contacts.length = 0
+    this.waves.length = 0
     this.tracers[0].length = this.tracers[1].length = 0
     this.last = [-1, -1]
     this.intensity = 0
@@ -228,7 +254,25 @@ export class Flares {
     })
     if (this.contacts.length > 4) this.contacts.pop()
   }
-  hit(cue: Cue, actors: Actor[], reduced: boolean) {
+  turn(kind: Turn, actor: Actor, yaw: number, reduced: boolean) {
+    const { edge, hot, glow } = palette[actor.id]
+    const spot =
+      kind === 'crumple' ? 'UpperChest' : kind === 'trait' ? emblemJoint[actor.id] : ('Chest' as const)
+    const p = actor.bones[spot].getWorldPosition(v())
+    if (kind === 'rim') p.set(actor.figure.position.x, 0, actor.figure.position.z)
+    this.waves.unshift({
+      kind,
+      p,
+      dir: v(sin(yaw), 0, cos(yaw)),
+      age: 0,
+      tint: kind === 'armor' ? gold : edge,
+      accent: kind === 'burst' || kind === 'rim' ? glow : hot,
+    })
+    if (this.waves.length > 5) this.waves.pop()
+    if (!reduced && kind !== 'trait' && kind !== 'surge')
+      this.intensity = max(this.intensity, kind === 'armor' ? 0.7 : 1.34)
+  }
+  hit(cue: Cue, actors: Actor[], reduced: boolean, weight = 0.6) {
     const id = cue.side,
       attacker = actors[id],
       victim = actors[1 - id]
@@ -247,13 +291,17 @@ export class Flares {
     // Anchor the burst to the actual striking point, not the airborne head.
     if (victim.figure.position.y > 0.07) p.lerp(weapon, 0.82)
     const strength =
-      (block ? 0.56 : special ? 1.84 : moves[move].power > 95 ? 1.19 : 0.889) * (reduced ? 0.68 : 1)
+      (block ? 0.56 : special ? 1.84 : 0.72 + 0.53 * weight + (cue.counter ? 0.2 : 0)) *
+      (reduced ? 0.68 : 1)
+    // Light leaves the body the way the blow went in.
+    const drive = victim.figure.position.clone().sub(attacker.figure.position).setY(0).normalize()
     const chips: Chip[] = []
     const n = reduced ? 12 : special ? 84 : block ? 25 : 42
     for (let i = 0; i < n; i++) {
       const a = i * 2.39996323 + pick(-0.146, 0.146)
       const speed = pick(0.49, 2.09) * (i % 4 === 0 ? 3.18 : 1.76) * strength
       const d = v(Math.cos(a), Math.sin(a), pick(-0.74, 0.74)).multiplyScalar(speed)
+      if (!block && i % 2) d.addScaledVector(drive, pick(0.8, 2.9) * strength)
       const c = block ? ice : i % 6 === 0 ? white : i % 3 ? glow : edge
       chips.push({ d, color: c, weight: pick(0.002, 0.0105), duration: pick(0.17, 0.43) })
     }
@@ -269,6 +317,305 @@ export class Flares {
     })
     this.impacts.length = min(3, this.impacts.length)
     this.intensity = max(this.intensity, reduced ? 0 : strength)
+  }
+  // A trait that is ready to pay out stays visible on the body: embers on
+  // Kaia's fists, petals around Veyra. Small marks, well inside the outline.
+  aura(actor: Actor, count: number, right: V, up: V, eye: V) {
+    const { glow, hot, edge } = palette[actor.id]
+    const batch = this.sparks,
+      time = this.clock
+    const a = v(),
+      b = v(),
+      c = v(),
+      d = v()
+    const leaf = (p: V, angle: number, size: number, col: T.Color, k: number, slim = 0.36) => {
+      const x = cos(angle),
+        y = sin(angle)
+      const at = (out: V, along: number, across: number) =>
+        out
+          .copy(p)
+          .addScaledVector(eye, 0.17)
+          .addScaledVector(right, (x * along - y * across) * size)
+          .addScaledVector(up, (y * along + x * across) * size)
+      at(a, -0.5, 0)
+      at(b, 0.1, slim)
+      at(c, 1, 0)
+      at(d, 0.1, -slim)
+      batch.ribbon(a, b, c, d, col, k, k * 0.55)
+    }
+    if (actor.id === 'kaia') {
+      for (const name of ['LHand', 'RHand']) {
+        const p = actor.bones[name].getWorldPosition(v())
+        for (let i = 0; i < count * 2; i++) {
+          const t = (time * 1.9 + i * 0.383) % 1
+          const q = p.clone().addScaledVector(up, t * 0.21 - 0.02)
+          q.addScaledVector(right, 0.035 * sin(i * 4.1 + time * 9))
+          leaf(q, PI / 2, 0.066 * (1 - t) + 0.016, i % 2 ? hot : edge, (1 - t) * 0.86)
+        }
+      }
+    } else if (actor.id === 'veyra') {
+      const p = actor.bones.Chest.getWorldPosition(v())
+      for (let i = 0; i < count; i++) {
+        const t = time * 2.3 + (i * 2 * PI) / count
+        const q = p
+          .clone()
+          .addScaledVector(right, 0.37 * cos(t))
+          .addScaledVector(up, 0.06 + 0.09 * sin(t))
+          .addScaledVector(eye, 0.22 * sin(t))
+        leaf(q, t + 1.2, 0.108, glow, 0.8)
+        leaf(q, t + 1.2, 0.06, hot, 0.95)
+      }
+    } else {
+      // A ready edge catches the light on the parts that will carry it.
+      const places = {
+        elara: ['LFoot', 'RFoot'],
+        rumi: ['LHand', 'RHand'],
+        zuri: ['LFoot', 'RFoot'],
+        tara: ['LUpperArm', 'RUpperArm'],
+      }[actor.id]
+      const quiet = actor.id === 'tara' || actor.id === 'elara'
+      for (const name of places) {
+        const p = actor.bones[name].getWorldPosition(v())
+        const beat = 0.5 + 0.5 * sin(time * (quiet ? 3.1 : 15))
+        const k = quiet ? 0.34 + 0.3 * beat : 0.66 + 0.34 * beat
+        const size = quiet ? 0.085 : 0.13
+        // A four-point glint. Two long arms, two short, breathing slowly.
+        for (let i = 0; i < 4; i++)
+          leaf(
+            p,
+            (i * PI) / 2 + (quiet ? 0 : time * 3),
+            i % 2 ? size : size * 0.58,
+            i % 2 ? hot : glow,
+            k,
+            0.1,
+          )
+      }
+    }
+  }
+  shape(
+    wave: Wave,
+    right: V,
+    up: V,
+    eye: V,
+    lamp: (p: V, col: T.Color, size: number, opacity: number, ratio?: number) => void,
+    detail: boolean,
+    reduced: boolean,
+  ) {
+    const { kind, p, dir, age, tint, accent } = wave
+    const batch = this.sparks
+    const t = clip(age / waves[kind]),
+      fade = 1 - t,
+      open = 1 - pow(fade, 3)
+    const flash = clip(1 - age / 0.075)
+    const a = v(),
+      b = v(),
+      c = v(),
+      d = v(),
+      high = v(0, 1, 0)
+    // A hoop on any two axes, tapered on its inner edge.
+    const hoop = (o: V, x: V, y: V, r: number, width: number, col: T.Color, k: number, n = 40) => {
+      const at = (out: V, angle: number, s: number) =>
+        out
+          .copy(o)
+          .addScaledVector(x, cos(angle) * s)
+          .addScaledVector(y, sin(angle) * s)
+      for (let i = 0; i < n; i++) {
+        const m = (i * 2 * PI) / n,
+          e = ((i + 1) * 2 * PI) / n
+        at(a, m, r)
+        at(b, m, r - width)
+        at(c, e, r - width)
+        at(d, e, r)
+        // The bright rim falls away toward the center.
+        batch.ribbon(a, b, c, d, col, k, k * 0.06)
+      }
+    }
+    const streak = (from: V, to: V, width: number, col: T.Color, k: number, end = 0) => {
+      const w = v().crossVectors(v().subVectors(to, from), eye).normalize().multiplyScalar(width)
+      a.copy(from).add(w)
+      b.copy(to).addScaledVector(w, 0.2)
+      c.copy(to).addScaledVector(w, -0.2)
+      d.copy(from).sub(w)
+      batch.ribbon(a, b, c, d, col, k, end)
+    }
+    const many = detail && !reduced
+    if (kind === 'surge') {
+      // She leaves through a hoop of her own light.
+      const x = eye.clone().multiplyScalar(-0.44).addScaledVector(dir, 0.3)
+      const gate = p.clone().addScaledVector(dir, -0.17 - 0.2 * open)
+      hoop(
+        gate,
+        x.normalize().multiplyScalar(0.47),
+        high,
+        0.34 + 0.53 * open,
+        0.17 * fade + 0.02,
+        tint,
+        fade,
+      )
+      hoop(gate, x, high, 0.3 + 0.41 * open, 0.05 * fade + 0.008, accent, fade * 0.95)
+      if (!reduced)
+        for (let i = 0; i < (many ? 22 : 12); i++) {
+          const turn = i * 2.39996,
+            r = 0.09 + 0.43 * Math.sqrt((i + 0.5) / 22)
+          const q = p
+            .clone()
+            .addScaledVector(high, r * 1.45 * sin(turn))
+            .addScaledVector(eye, r * 0.5 * cos(turn))
+            .addScaledVector(dir, 0.5 * open - 0.34 - 0.25 * ((i * 0.37) % 1))
+          const tail = q.clone().addScaledVector(dir, -(0.2 + 0.52 * ((i * 0.617) % 1)) * (0.4 + open))
+          streak(q, tail, 0.0085, i % 3 ? accent : white, fade * 0.92)
+        }
+      lamp(p, accent, 0.95, flash * 0.72)
+    } else if (kind === 'burst') {
+      // The ground ring runs out to the real reach of the shock.
+      const ground = v(p.x, 0.012, p.z)
+      const x = v(1, 0, 0),
+        z = v(0, 0, 1)
+      hoop(ground, x, z, 0.2 + 1.55 * open, 0.5 * fade + 0.05, tint, fade, 52)
+      hoop(ground, x, z, 0.2 + 1.55 * open, 0.06, white, fade * 0.9, 52)
+      hoop(p, right, up, 0.16 + 1.06 * open, 0.29 * fade + 0.02, accent, fade * 0.66, 44)
+      if (!reduced)
+        for (let i = 0; i < (many ? 30 : 16); i++) {
+          const angle = i * 2.39996,
+            r = (0.3 + 1.36 * open) * (0.74 + 0.26 * ((i * 0.617) % 1))
+          const q = v(p.x + r * cos(angle), 0.02 + 0.5 * open * ((i * 0.37) % 1), p.z + r * sin(angle))
+          streak(
+            q,
+            q.clone().addScaledVector(high, (0.18 + 0.64 * ((i * 0.77) % 1)) * fade),
+            0.011,
+            accent,
+            fade,
+          )
+        }
+      lamp(p, tint, 2.4, flash * 0.8)
+      lamp(p, white, 0.9, flash * 0.7)
+    } else if (kind === 'crumple') {
+      const star = clip(1 - age / 0.2)
+      if (star > 0)
+        for (let i = 0; i < 8; i++) {
+          const angle = (i * PI) / 4 + 0.2,
+            far = (i % 2 ? 0.58 : 1.18) * (0.55 + 0.45 * open)
+          const q = p
+            .clone()
+            .addScaledVector(eye, 0.12)
+            .addScaledVector(right, cos(angle) * far)
+            .addScaledVector(up, sin(angle) * far)
+          streak(p.clone().addScaledVector(eye, 0.12), q, 0.056 * star, i % 2 ? accent : white, star * 0.94)
+        }
+      hoop(p, right, up, 0.12 + 0.76 * open, 0.2 * fade + 0.012, accent, fade * fade)
+      hoop(p, right, up, 0.06 + 0.44 * open, 0.03, white, fade * fade * 0.8)
+      // Spent light hangs, then drops with her.
+      if (!reduced)
+        for (let i = 0; i < (many ? 26 : 13); i++) {
+          const angle = i * 2.39996,
+            r = 0.14 + 0.5 * open * ((i * 0.617) % 1)
+          const q = p
+            .clone()
+            .addScaledVector(right, cos(angle) * r)
+            .addScaledVector(up, sin(angle) * r * 0.9 - 0.86 * age * age * (1 + (i % 3)))
+          streak(
+            q,
+            q.clone().addScaledVector(high, 0.035 + 0.09 * fade),
+            0.007,
+            i % 4 ? accent : white,
+            fade,
+          )
+        }
+      lamp(p, tint, 1.7, star * 0.66)
+    } else if (kind === 'rim') {
+      // The ring itself answers: a curtain of light where the body met it.
+      const center = Math.atan2(p.x, p.z),
+        n = many ? 34 : 20,
+        reach = 0.47
+      const at = (out: V, angle: number, y: number) =>
+        out.set(rope * sin(center + angle), y, rope * cos(center + angle))
+      for (let i = 0; i < n; i++) {
+        const l = -reach + (2 * reach * i) / n,
+          r = l + (2 * reach) / n
+        const tall = (w: number) => {
+          const near = pow(cos((w / reach) * PI * 0.5), 1.5)
+          return (0.12 + 1.9 * near) * open * (0.86 + 0.14 * sin(w * 61 + age * 23))
+        }
+        const k = fade * pow(cos(((l + r) / 2 / reach) * PI * 0.5), 0.8)
+        at(a, l, 0.01)
+        at(b, l, tall(l))
+        at(c, r, tall(r))
+        at(d, r, 0.01)
+        batch.ribbon(a, b, c, d, i % 2 ? tint : accent, k * 0.78, 0)
+        at(b, l, 0.06 + 0.5 * tall(l))
+        at(c, r, 0.06 + 0.5 * tall(r))
+        batch.ribbon(a, b, c, d, white, k * flash, 0)
+      }
+      // The camera usually looks along the edge, so face a second veil to it.
+      const back = v(sin(center), 0, cos(center))
+      const foot = v(rope * back.x, 0, rope * back.z)
+      const beams = many ? 21 : 13
+      for (let i = 0; i < beams; i++) {
+        const w = (2 * i) / (beams - 1) - 1
+        const near = pow(cos(w * PI * 0.5), 1.3)
+        const tall = (0.2 + 1.86 * near * (0.72 + 0.28 * sin(i * 5.1))) * (0.35 + 0.65 * open)
+        const q = foot.clone().addScaledVector(right, w * (0.22 + 0.5 * open))
+        const wide = 0.018 + 0.05 * near * fade
+        a.copy(q).addScaledVector(right, -wide)
+        b.copy(q)
+          .addScaledVector(right, -wide * 0.5)
+          .addScaledVector(high, tall)
+        c.copy(q)
+          .addScaledVector(right, wide * 0.5)
+          .addScaledVector(high, tall)
+        d.copy(q).addScaledVector(right, wide)
+        batch.ribbon(a, b, c, d, i % 3 ? accent : tint, fade * (0.34 + 0.6 * near), 0)
+      }
+      const hub = foot.clone().addScaledVector(high, 0.93).addScaledVector(eye, 0.05)
+      const x = right.clone().multiplyScalar(0.42)
+      hoop(hub, x, high, 0.25 + 0.93 * open, 0.3 * fade + 0.02, accent, fade * 0.9)
+      hoop(hub, x, high, 0.12 + 0.52 * open, 0.05, white, fade * fade)
+      for (let i = 0; i < 9; i++) {
+        const angle = i * 2.39996
+        const r = 0.2 + 0.7 * open
+        const q = hub
+          .clone()
+          .addScaledVector(x, cos(angle) * r)
+          .addScaledVector(high, sin(angle) * r)
+        streak(hub, q, 0.018 * fade, white, flash, 0.3 * flash)
+      }
+      lamp(hub, tint, 1.9, flash * 0.8)
+    } else if (kind === 'armor') {
+      // Bastion. A lotus plate takes the blow and splits along its petals.
+      const o = p.clone().addScaledVector(dir, 0.27)
+      const x = eye.clone().multiplyScalar(0.62).addScaledVector(dir, -0.42)
+      x.y = 0
+      x.normalize().multiplyScalar(0.72)
+      const spot = (out: V, angle: number, r: number) =>
+        out
+          .copy(o)
+          .addScaledVector(x, cos(angle) * r)
+          .addScaledVector(high, sin(angle) * r)
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * PI) / 4,
+          r = 0.45 + 0.2 * open
+        spot(a, angle, 0.06 + 0.17 * open)
+        spot(b, angle + 0.27, r * 0.67)
+        spot(c, angle, r)
+        spot(d, angle - 0.27, r * 0.67)
+        batch.ribbon(a, b, c, d, i % 2 ? tint : accent, fade * 0.5, fade)
+        streak(c.clone(), spot(v(), angle, r + 0.12 + 0.34 * open), 0.01, white, fade * 0.85)
+      }
+      hoop(o, x, high, 0.49 + 0.25 * open, 0.035, white, fade * 0.8, 32)
+      lamp(o, tint, 1.3, flash * 0.77)
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const angle = (i * PI) / 2,
+          r = (i % 2 ? 0.31 : 0.18) * (0.55 + 0.45 * open)
+        const o = p.clone().addScaledVector(eye, 0.1)
+        const q = o
+          .clone()
+          .addScaledVector(right, cos(angle) * r)
+          .addScaledVector(up, sin(angle) * r)
+        streak(o, q, 0.019 * fade, accent, fade)
+      }
+      lamp(p, accent, 0.34, fade * 0.7)
+    }
   }
   // Redline coils around the striking arm. Moonfall draws two arcs in the
   // vertical plane of the jump, leaving the fighter's silhouette clear.
@@ -475,18 +822,20 @@ export class Flares {
     cam: T.PerspectiveCamera,
     dt: number,
     detail: boolean,
-    players: ReadonlyArray<Pick<Combatant, 'action' | 'tick' | 'count'>> | null,
+    players: ReadonlyArray<Living> | null,
     reduced: boolean,
   ) {
     const batch = this.sparks
     this.intensity *= Math.exp(-12 * dt)
+    this.clock += dt
     for (const actor of actors) actor.material.color.setScalar(1)
     if (
       !this.contacts.length &&
       !this.impacts.length &&
+      !this.waves.length &&
       !this.tracers[0].length &&
       !this.tracers[1].length &&
-      !players?.some((p) => isAttack(p.action))
+      !players?.some((p) => isAttack(p.action) || p.flow || p.surging)
     ) {
       if (batch.mesh.visible) batch.finish()
       return
@@ -583,6 +932,8 @@ export class Flares {
         trail[i].age += dt
         if (trail[i].age > (trail[i].large ? 0.213 : 0.129)) trail.splice(i, 1)
       }
+      if (hero?.surging) actor.material.color.setScalar(1.17)
+      if (hero?.flow && !reduced) this.aura(actor, hero.flow, right, up, eye)
       if (hero && move && isAttack(move)) {
         const m = moves[move]
         const rel = hero.tick - m.start
@@ -699,6 +1050,11 @@ export class Flares {
       effect.age += dt
     }
     while (this.impacts.length && this.impacts[this.impacts.length - 1].age >= 0.46) this.impacts.pop()
+    for (const wave of this.waves) {
+      this.shape(wave, right, up, eye, lamp, detail, reduced)
+      wave.age += dt
+    }
+    this.waves = this.waves.filter((wave) => wave.age < waves[wave.kind])
     batch.finish()
   }
 }

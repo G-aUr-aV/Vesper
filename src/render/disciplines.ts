@@ -124,13 +124,32 @@ export function guardStyle(p: Shape, s: StagePose, id: Identity) {
 }
 
 export function spins(action: State, tick: number) {
+  if (action === 'compass') {
+    // Meia lua. Her back is to the rival while the heel comes round, then
+    // the same turn carries her up into guard.
+    const { start, active, end } = moves.compass
+    return PI * (ramp(0, start * 0.74, tick) + ramp(start + active * 0.5, end - 4, tick))
+  }
+  if (action === 'spiral') {
+    // Turn with both hands close, then brake as the palm reaches out.
+    const u = clamp(tick / moves.spiral.start)
+    const rise = 0.14,
+      brake = 0.47
+    const phase =
+      u < rise
+        ? (u * u) / (2 * rise)
+        : u > 1 - brake
+          ? 1 - rise / 2 - brake / 2 - (1 - u) ** 2 / (2 * brake)
+          : u - rise / 2
+    return (2 * PI * phase) / (1 - rise / 2 - brake / 2)
+  }
   if (action === 'wheel' || action === 'armada' || action === 'parafuso' || action === 'iris') {
     const lead = action === 'iris' ? -1 : 1
     if (action === 'iris' || action === 'parafuso') {
       // Short spins preserve a steady middle speed, with a brief
       // acceleration and braking phase under the planting foot.
       const u = clamp(tick / moves[action].start)
-      const ease = 0.085
+      const ease = 0.11
       const phase =
         u < ease
           ? (u * u) / (2 * ease)
@@ -159,9 +178,80 @@ function timing(s: StagePose) {
   return { t, u, b, coil, load, hit, pass, space }
 }
 
+// Kaia and Elara keep the original kicks and punches. Only the strike that
+// comes out of a dash needs a silhouette of its own.
+function striker(p: Shape, s: StagePose) {
+  const { u, b, coil, load, hit, pass, space } = timing(s)
+  if (s.action === 'ember') {
+    // A superman punch. The fist waits at the ear, the back leg fires
+    // behind her, and everything lands on the front foot.
+    const gather = bell(-0.1, 0.84, u)
+    const flick = ramp(0.52, 1, u) * (1 - ramp(4, 15, b))
+    move(p.hip, gather, 0.014, 0.682, 0.021)
+    move(p.chest, gather, 17, -43, 9)
+    move(p.armR, gather, -0.302, 1.492, -0.142)
+    move(p.poleR, gather, -1, 0.34, -0.39)
+    move(p.armL, gather, 0.082, 1.322, 0.463)
+    move(p.hip, hit, 0.031, 0.816, 0.364 - 0.41 * space)
+    move(p.pel, hit, 22, 47, -5)
+    move(p.chest, hit, 31, 72, -13)
+    move(p.head, hit, 13, 8, -5)
+    move(p.armR, hit, 0.006, 1.318, 1.086 - space)
+    move(p.armL, hit, 0.344, 1.021, -0.177)
+    move(p.legL, load, 0.118, 0.098, 0.407)
+    move(p.kneeL, load, 0.27, 0, 1)
+    move(p.legR, flick, -0.197, 0.587, -0.562)
+    move(p.kneeR, flick, -0.44, -0.66, 0.31)
+    move(p.ankleR, flick, 78, -12, 0)
+    add(p.armR, pass, 0.187, -0.169, -0.03)
+  } else {
+    // Icebreaker. She drops under the line of fire onto one hand and
+    // glides in on her hip with the blade of the foot leading.
+    const drop = ramp(0.1, 0.72, u) * (1 - ramp(8, 21, b))
+    move(p.hip, drop, -0.052, 0.308, -0.021 - 0.29 * space)
+    move(p.pel, drop, -34, 38, -17)
+    move(p.chest, drop, -41, 29, -31)
+    move(p.head, drop, 4, 6, -14)
+    move(p.armR, drop, -0.401, 0.121, -0.391)
+    move(p.poleR, drop, -0.71, 0.1, -0.3)
+    move(p.armL, drop, 0.221, 1.012, 0.428)
+    move(p.legL, drop, 0.239, 0.098, 0.287)
+    move(p.kneeL, drop, 0.66, 1, 0.36)
+    move(p.ankleL, drop, -4, 31, 0)
+    move(p.hip, hit, -0.041, 0.312, 0.129 - 0.34 * space)
+    move(p.legR, hit, -0.041, 0.139, 1.262 - space)
+    move(p.kneeR, hit, -0.38, 1, 0.1)
+    move(p.ankleR, hit, -48, 31, -41)
+    add(p.legR, pass, 0.241, 0.021, -0.04)
+  }
+  add(p.head, coil, 4, 0, 0)
+}
+
 function boxer(p: Shape, s: StagePose) {
   const { u, coil, load, hit, pass, space } = timing(s)
   switch (s.action) {
+    case 'dempsey': {
+      // One full figure of eight. Under, across and up behind a left hook
+      // that carries the whole of the weave.
+      const under = bell(-0.04, 0.62, u),
+        across = bell(0.34, 1.02, u)
+      move(p.hip, under, -0.161, 0.581, 0.112)
+      move(p.chest, under, 42, 31, 31)
+      move(p.head, under, 17, 9, 22)
+      move(p.hip, across, 0.152, 0.627, 0.168)
+      move(p.chest, across, 37, 24, -29)
+      move(p.head, across, 14, 11, -19)
+      move(p.armL, across, 0.418, 1.063, 0.106)
+      move(p.poleL, load, 1, 0.13, -0.32)
+      move(p.armR, load, -0.107, 1.309, 0.319)
+      move(p.hip, hit, 0.061, 0.738, 0.238 - 0.32 * space)
+      move(p.pel, hit, 4, -51, 0)
+      move(p.chest, hit, 19, -81, -11)
+      move(p.head, hit, 9, 7, -7)
+      move(p.armL, hit, 0.033, 1.291, 0.949 - space)
+      add(p.armL, pass, -0.361, 0.052, -0.11)
+      break
+    }
     case 'flick':
       add(p.armL, coil, -0.037, 0.072, 0.227)
       move(p.armR, load, -0.103, 1.38, 0.298)
@@ -226,10 +316,34 @@ function boxer(p: Shape, s: StagePose) {
 }
 
 function roda(p: Shape, s: StagePose) {
-  const { u, coil, load, hit, pass, space } = timing(s)
+  const { u, b, coil, load, hit, pass, space } = timing(s)
   switch (s.action) {
+    case 'compass': {
+      // The root has turned her back to the rival, so every target here
+      // points away from them except the heel. See spins().
+      const fold = ramp(0.16, 0.8, u) * (1 - ramp(7, 19, b))
+      const sweep = ramp(0.5, 1, u) * (1 - ramp(5, 15, b))
+      move(p.hip, fold, -0.021, 0.747, -0.061 + 0.14 * space)
+      move(p.hip, sweep, -0.026, 0.756, -0.271 + 0.39 * space)
+      move(p.pel, fold, 71, 9, 6)
+      move(p.chest, fold, 126, 4, 2)
+      move(p.head, fold, 108, 11, 4)
+      move(p.armL, fold, 0.151, 0.128, 0.512)
+      move(p.armR, fold, -0.179, 0.143, 0.392)
+      move(p.poleL, fold, 1, 0.27, -0.44)
+      move(p.poleR, fold, -1, 0.27, -0.44)
+      move(p.legL, fold, 0.094, 0.098, 0.104)
+      move(p.kneeL, fold, 0.36, 0, 1)
+      move(p.ankleL, fold, 7, 12, 0)
+      move(p.legR, fold, -0.518, 0.62, -0.47)
+      move(p.legR, sweep, -0.046, 1.187, -1.393 + space)
+      move(p.kneeR, fold, -0.42, -0.79, -0.27)
+      move(p.ankleR, sweep, 84, 11, 4)
+      add(p.legR, pass, 0.418, -0.066, 0.09)
+      break
+    }
     case 'galopante':
-      move(p.armL, coil, 0.443, 1.343, 0.131)
+      move(p.armL, coil, 0.427, 1.343, 0.143)
       move(p.poleL, load, 0.929, 0.15, -0.23)
       move(p.chest, hit, 17, -65, 17)
       add(p.armL, pass, -0.285, 0.04, -0.08)
@@ -253,7 +367,7 @@ function roda(p: Shape, s: StagePose) {
       move(p.pel, load, -16, 54, -12)
       move(p.chest, load, -31, 43, 39)
       move(p.head, load, 3, 16, 21)
-      move(p.armR, load, -0.34, 0.129, -0.238)
+      move(p.armR, load, -0.34, 0.149, -0.2)
       move(p.poleR, load, -0.73, 0, 0.11)
       move(p.armL, hit, 0.26, 1.007, 0.417)
       move(p.legL, load, 0.274, 0.096, 0.079)
@@ -287,7 +401,7 @@ function roda(p: Shape, s: StagePose) {
       add(p.hip, hit, 0, 0.076, 0.035)
       move(p.legR, load, -0.187, 0.416, -0.263)
       move(p.armL, load, 0.422, 1.334, -0.024)
-      move(p.armR, load, -0.382, 1.043, 0.271)
+      move(p.armR, load, -0.36, 1.03, 0.23)
       add(p.legL, pass, 0.133, 0.056, -0.075)
       break
     case 'sunwheel': {
@@ -320,6 +434,24 @@ function roda(p: Shape, s: StagePose) {
 function circle(p: Shape, s: StagePose) {
   const { u, coil, load, hit, pass, space } = timing(s)
   switch (s.action) {
+    case 'spiral':
+      // A full turn on the ball of the foot, sleeves open, that closes
+      // into a low driving palm.
+      move(p.hip, load, 0, 0.741, 0.072)
+      move(p.armL, bell(-0.2, 1.16, u), 0.31, 1.29, 0.17)
+      move(p.armR, bell(-0.2, 0.98, u), -0.214, 1.063, 0.246)
+      move(p.chest, coil, 9, -4, 9)
+      move(p.hip, hit, 0.008, 0.694, 0.205 - 0.3 * space)
+      move(p.pel, hit, 5, 31, -3)
+      move(p.chest, hit, 24, 36, -7)
+      move(p.head, hit, 4, 9, 0)
+      // The palm leaves last, once the turn is nearly spent.
+      move(p.armR, hit * ramp(0.5, 0.94, u), 0.01, 1.137, 0.98 - space)
+      move(p.armL, hit, 0.291, 1.489, -0.271)
+      move(p.legL, load, 0.166, 0.098, 0.442)
+      p.roll.y += 1.33 * load
+      add(p.armR, pass, 0.039, 0.179, -0.04)
+      break
     case 'chop':
       move(p.armL, coil, 0.224, 1.535, 0.21)
       move(p.poleL, load, 1, -0.32, -0.23)
@@ -396,8 +528,28 @@ function circle(p: Shape, s: StagePose) {
 }
 
 function kalari(p: Shape, s: StagePose) {
-  const { coil, load, hit, pass, space } = timing(s)
+  const { b, coil, load, hit, pass, space } = timing(s)
   switch (s.action) {
+    case 'ram': {
+      // No fist at all. The shoulder, the hip and the back leg arrive as
+      // one piece, and the free arm is thrown behind her for balance.
+      const brace = hit * (1 - ramp(6, 19, b))
+      move(p.hip, coil, -0.021, 0.508, -0.061)
+      move(p.chest, coil, 37, 18, 6)
+      move(p.armL, coil, 0.197, 1.093, 0.437)
+      move(p.armR, coil, -0.169, 0.926, 0.298)
+      move(p.hip, brace, -0.022, 0.664, 0.516 - 0.47 * space)
+      move(p.pel, brace, 9, 66, 11)
+      move(p.chest, brace, 17, 84, 29)
+      move(p.head, brace, 14, 21, 6)
+      move(p.armR, brace, 0.174, 0.964, 0.661 - 0.4 * space)
+      move(p.poleR, brace, -0.34, -0.21, 1)
+      move(p.armL, brace, 0.521, 1.184, -0.243)
+      move(p.legL, load, 0.212, 0.098, 0.563)
+      move(p.legR, load, -0.161, 0.129, -0.171)
+      add(p.chest, pass, 4, 9, -4)
+      break
+    }
     case 'knuckle':
       move(p.armL, coil, 0.302, 0.886, 0.257)
       move(p.armR, load, -0.241, 1.489, 0.106)
@@ -488,6 +640,7 @@ function actions(pose: Discipline['pose'], bases: Partial<Record<Strike, Strike>
   return Object.fromEntries(Object.entries(bases).map(([key, base]) => [key, { base, pose }]))
 }
 export const poseStrike: Partial<Record<Strike, Discipline>> = {
+  ...actions(striker, { ember: 'cross', glide: 'sweep' }),
   ...actions(boxer, {
     flick: 'jab',
     straight: 'cross',
@@ -496,6 +649,7 @@ export const poseStrike: Partial<Record<Strike, Discipline>> = {
     gazelle: 'hook',
     corkscrew: 'upper',
     heartbeat: 'smash',
+    dempsey: 'hook',
   }),
   ...actions(roda, {
     rasteira: 'sweep',
@@ -506,6 +660,7 @@ export const poseStrike: Partial<Record<Strike, Discipline>> = {
     galopante: 'jab',
     cabecada: 'body',
     sunwheel: 'round',
+    compass: 'sweep',
   }),
   ...actions(circle, {
     chop: 'jab',
@@ -517,6 +672,7 @@ export const poseStrike: Partial<Record<Strike, Discipline>> = {
     willow: 'side',
     iris: 'round',
     reel: 'sweep',
+    spiral: 'cross',
   }),
   ...actions(kalari, {
     knuckle: 'jab',
@@ -528,6 +684,7 @@ export const poseStrike: Partial<Record<Strike, Discipline>> = {
     sickle: 'round',
     stomp: 'push',
     tusk: 'lift',
+    ram: 'cross',
   }),
 }
 
@@ -553,7 +710,7 @@ export function airStyle(p: Shape, s: StagePose, id: Identity) {
     move(p.legR, load, -0.154, 0.422, thorn ? 0.133 : -0.368)
     move(p.ankleR, load, 62, -12, 4)
     const hand = thorn ? p.armL : p.armR
-    move(hand, coil, thorn ? 0.213 : -0.234, 1.694, 0.027)
+    move(hand, coil, thorn ? 0.213 : -0.234, 1.5, 0.16)
     move(hand, hit, 0, y, 1.045 - space)
     move(
       thorn ? p.armR : p.armL,

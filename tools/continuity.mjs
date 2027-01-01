@@ -1,4 +1,4 @@
-import { poseTick } from '../src/render/pose.ts'
+import { drawn, poseTick } from '../src/render/pose.ts'
 import { rig, point } from './rig.mjs'
 import { Fight, delta } from '../src/sim/fight.ts'
 import { tape, billing } from '../src/sim/exhibition.ts'
@@ -41,7 +41,7 @@ export const sampleMotion = (hz = 60, showcase = false, favorite = 'kaia', route
       for (const [j, anim] of cast.entries()) {
         const p = g.players[j],
           q = p.prev,
-          s = g.freeze ? 1 : frame / steps
+          s = drawn(p, g.freeze, frame / steps)
         const tick = poseTick(p.action, p.tick, q.action, q.tick, s)
         const figure = anim.actor.figure
         figure.position.set(lerp(q.x, p.x, s), lerp(q.height, p.height, s), lerp(q.z, p.z, s))
@@ -50,7 +50,7 @@ export const sampleMotion = (hz = 60, showcase = false, favorite = 'kaia', route
         const now = i + frame / steps
         anim.apply(
           {
-            clock: (g.beat - (g.freeze ? 0 : 1 - s)) / 60 + p.clockOffset,
+            clock: (g.beat + s - 1) / 60 + p.clockOffset,
             action: p.action,
             tick,
             walk: lerp(q.walk, p.walk, s),
@@ -65,6 +65,9 @@ export const sampleMotion = (hz = 60, showcase = false, favorite = 'kaia', route
             guardLow: p.guardLow,
             variation: p.variation,
             lowHit: p.lowHit,
+            reaction: p.reaction,
+            impact: p.impact,
+            walled: p.walled,
             defended: g.players[1 - j].guarding,
             gap: g.distance,
           },
