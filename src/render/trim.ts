@@ -123,7 +123,12 @@ export function trim() {
     flicker = uniform(0),
     gust = uniform(0),
     // Nearer than this it would stand between the camera and the fighters.
-    clear = uniform(0)
+    clear = uniform(0),
+    // Where the camera looks from, and which way each of two faces is. A post
+    // that stands right behind one seems to grow out of her head.
+    eye = uniform(new T.Vector2()),
+    faces = uniform(new T.Vector4()),
+    shy = uniform(0)
   // Its own clock, so that it can be stopped.
   const clock = uniform(0)
   const reach = attribute<'vec4'>('reach', 'vec4'),
@@ -187,7 +192,16 @@ export function trim() {
       .add(out.mul(drift.z))
     const view = cameraViewMatrix.mul(vec4(place, 1)).toVar()
     const far = cameraViewMatrix.mul(vec4(pivot, 1)).z.negate()
-    seen.assign(show.mul(smoothstep(clear, clear.add(1.6), far)))
+    const from = pivot.xz.sub(eye).toVar()
+    const beside = (way: T.Node<'vec2'>) =>
+      from
+        .dot(way)
+        .lessThan(1)
+        .select(float(1), from.x.mul(way.y).sub(from.y.mul(way.x)).abs().div(from.dot(way).max(1)))
+    const open = smoothstep(0.065, 0.115, beside(faces.xy).min(beside(faces.zw)))
+    // Only what stands. Whatever hangs or floats there is scenery.
+    const standing = shy.mul(float(1).sub(reach.w.mul(30).min(1)))
+    seen.assign(show.mul(smoothstep(clear, clear.add(1.6), far)).mul(mix(1, open, standing)))
     const fire = sin(clock.mul(7.3).add(own))
       .mul(sin(clock.mul(4.7).add(own.mul(1.9))))
       .mul(flicker)
@@ -328,6 +342,18 @@ export function trim() {
     },
     view(camera: T.Camera) {
       clear.value = Math.hypot(camera.position.x, camera.position.z) + 2.6
+      eye.value.set(camera.position.x, camera.position.z)
+    },
+    /** Keep the space behind these faces clear of posts, from 0 to 1. */
+    frame(camera: T.Camera, amount: number, one: T.Matrix4, two = one) {
+      shy.value = amount
+      const to = [one, two].flatMap(({ elements: e }) => {
+        const x = e[12] - camera.position.x,
+          z = e[14] - camera.position.z,
+          far = Math.hypot(x, z) || 1
+        return [x / far, z / far]
+      })
+      faces.value.fromArray(to)
     },
   }
 }

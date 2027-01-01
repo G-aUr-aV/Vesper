@@ -6,7 +6,7 @@
 
 ![Rumi, Zuri, Veyra and Tara entering the ring in Vesper](docs/Challengers.jpg)
 
-**Aftershock 0.8** puts the fight somewhere real. The sun, the moon and the neon of each arena light the fighters, hair and coats swing with their own weight and catch the wind, a knockout ends with a body meeting the boards, and every arena has its own weather and its own music. The rules from 0.7 stay: spend half a bar to carry a combo on or to blast your way out of one, fold a rival who swings too early, and meet six fighters who each play by a rule of their own. Online rooms still keep you and a friend together across [five arenas](docs/Arenas.jpg). Pick a fighter, learn her timing in the Lab and take her through the Circuit. Play with a keyboard, controller or touch.
+**Aftershock 0.9** gives the fight somebody to care about. Six fighters blink, grit their teeth, wince, grin and go out cold. Arcade tells their story, with a scene around every fight and somebody waiting after the last one. New players learn by fighting a partner who sets up each step. Every match is saved, so you can walk around your best hit in slow motion and film it. And the [arenas](docs/Arenas.jpg) are alive: clouds drift, a train passes behind you, and a heavy blow shakes the lanterns. The fighting underneath is the one from 0.8, with the same balance. Play with a keyboard, controller or touch, alone, side by side or online.
 
 Three rivalries end on the same rooftop. Kaia still has the receipt from her last bet with Elara. Rumi wants Zuri to play one more song. Veyra has one empty page in her book of a thousand techniques, and Tara has put a price on it.
 
@@ -18,7 +18,7 @@ Open `release/Vesper.html` in a recent desktop browser. Everything is inside tha
 - Choose your fighter from the portraits. Use **VS** to choose your opponent for Fight, Practice or Local duel. Pick the same fighter twice for a mirror match. P2 wears a contrasting color.
 - Select the fighter’s **name** to read her story, drag to orbit or watch her signature in slow motion. **Train art** puts you straight into a timing drill. The action slows for a moment. Tap **Arts** or press **L** while the cue is gold. You have to beat the incoming move or guard to clear the drill.
 - **Watch demo** plays your fighter’s rivalry through the combat simulation. Both fighters use their ultimates. Select **Fight** at any time to take on the CPU.
-- **Fight** is first to two rounds. Choose Rookie, Rival or Ace. Each round lasts 60 seconds on the combat clock. Ties replay. The result shows both fighters’ damage, accuracy, best combo and defense, and grades your win from D to S. Your best grade with each fighter stays under **Medals**.
+- **Fight** is first to two rounds. Choose Rookie, Rival or Ace. Each round lasts 60 seconds on the combat clock. Ties replay. The result shows both fighters’ damage, accuracy, best combo and defense, and grades your win from D to S. Your best grade with each fighter stays under **Medals**. The winner gets the last word, and it depends on who she just beat.
 - **Practice** starts in range with a full meter. Select **Lab** to watch any of 14 challenges per fighter at half speed. **Try this combo** puts you in control. Inspect the last hit, total damage, frame data and input history. Tap the opponent to cycle through standing, high guard, low guard and sparring.
 - **Arcade** opens the Circuit and tells a story. Fight all five opponents from Solstice Bay through Cloudbreak, Koi Express and Moon Gate to Midnight District. Short scenes play before and after each fight, and every pairing has its own lines. Tap to read on, or press **Skip**. Something follows you from stop to stop, and it waits after the roof. Beat it to see your ending, and to open a new opponent and a new arena for Fight, Practice and Local duel. **Survival** carries your health and meter between fights, restoring 190 HP per win. A loss ends your streak. Return with the same fighter to resume between bouts.
 - **Replays** keeps your last twelve fights. Open one from the result screen or from **Arcade → Replays**, then stop it, slow it down and walk around it. [See below](#watch-it-again).
@@ -41,6 +41,8 @@ Open `release/Vesper.html` in a recent desktop browser. Everything is inside tha
 The touch examples use Kaia’s labels. **J / K / U / I** always occupy the same four positions. Rumi has Jab / Cross / Low / Heavy, Zuri has Slap / Rush / Low / Spin, Veyra has Cut / Palm / Low / Heel and Tara has Paw / Elbow / Low / Heel. **How to play** shows the selected fighter’s buttons and moves.
 
 Push the joystick diagonally up to jump toward or away from your opponent. Lower it before your next jump. Holding it up through a landing gives one jump. Double-tap left or right to dash. Enter skips a round introduction. An opening dash, jump or attack also starts the round and performs the move. Escape or P pauses, and R resets Practice. A standard controller uses Xbox button positions. A keyboard may limit how many keys register at once.
+
+A phone buzzes and a controller rumbles as blows land, longer for the heavy ones, where the browser allows it. In a Local duel each controller feels its own side. **Settings → Vibration** turns it off.
 
 ## Taking your turn
 
@@ -100,7 +102,15 @@ On a phone, you can slide a single thumb from Guard and release on Jab or Cross.
 
 ![Elara lands Lunar Eclipse on the Koi Express platform](docs/Eclipse.jpg)
 
+## Somebody is waiting
+
+![Rumi tells Kaia to come and hit her glove, in a scene before their Arcade fight](docs/Story.jpg)
+
+Arcade gives every fighter five rivals, each with something to say to her and nobody else. A star follows her from stop to stop. Win on the roof and it comes down.
+
 ## Watch it again
+
+![A replay slowed to an eighth of its speed on Kaia’s roundhouse at Moon Gate, with the whole fight marked on the strip below](docs/Replay.jpg)
 
 Every fight you finish is saved as the buttons both sides pressed, so a whole match takes about 2 KB and plays back with the real fighters. Star one to keep it after newer fights push the rest off the shelf. Replays stay in this browser.
 
@@ -154,7 +164,8 @@ Press the next button as the previous hit lands. A miss breaks the string. Block
 
 Start with **Settings → Graphics → Auto**. The game tries hardware WebGPU first. WebGL 2 supports browsers without WebGPU and is the first choice for a software-only adapter. Enable **Show FPS** to see the active renderer and drawing resolution. Append `#webgl` or `#webgpu` to the URL to test a specific path.
 
-- **Auto** adjusts drawing resolution, mesh detail and the number of particles while keeping the simulation at 60 ticks per second. The skyline moves too: clouds drift, water runs, windows go on and off, and a train passes behind Koi Express. Each place has its own quiet sound under the music.
+- **Auto** adjusts drawing resolution, mesh detail and the number of particles while keeping the simulation at 60 ticks per second.
+- **The skyline moves.** Clouds drift, water runs, windows go on and off, and a train passes behind Koi Express. Each place has its own quiet sound under the music.
 - **Light** comes from the sky you see: the sun or moon on one side and the city, the snow or the sea on the other. Blows light the bodies around them for a few frames. Most of the work is baked into the fighters ahead of time, so a phone gets the same light as a desktop.
 - **From Balanced up**, the floor reflects the fighters and the air moves: drizzle over Koi Express, petals at Moon Gate, snow on Cloudbreak. Speed keeps the light and the marks under their feet and leaves out the rest.
 - **Speed** uses the smallest drawing buffer. **Balanced** uses a fixed detail level and up to 1.75× pixel density. **Ultra** uses the full geometry with a budget of up to 8.36 million pixels. Select Ultra before reloading if you want the browser to request multisampling at startup.
