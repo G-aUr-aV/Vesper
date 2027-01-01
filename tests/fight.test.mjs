@@ -251,7 +251,7 @@ test('a forward cross launches into a juggle and a standing guard stops it', () 
         q = g.players[1],
         other = cmd(0, 0, block)
       g.step({ ...cmd(1, 0), buttons: ['B'] }, other)
-      ticks(22, g, idle(), other)
+      ticks(27, g, idle(), other)
       assert.equal(g.log[0]?.move, roster[hero].launcher)
       assert.equal(q.airborne, !block)
       g.step(tap('A'), other)
@@ -288,7 +288,7 @@ test('freeze buffers an air follow-up, the ring contains flight and there is no 
   ticks(moves.upper.start, g)
   assert.ok(g.freeze)
   g.step({ ...tap('D'), jump: true })
-  ticks(23, g)
+  ticks(30, g)
   assert.deepEqual(
     g.log.map((h) => h.move),
     ['upper', 'meteor'],
@@ -313,7 +313,7 @@ test('a jump pressed during impact hold keeps the direction and rewards a clean 
     for (const contact of [true, false]) {
       const f = duel(contact ? 1.04 : 2.1, hero)
       f.step({ ...tap('D'), jump: true })
-      ticks(43, f)
+      ticks(contact ? 48 : 43, f)
       assert.equal(f.log.length, Number(contact))
       assert.equal(f.players[0].landingDelay, contact ? 4 : 7, hero)
     }

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three/webgpu'
 import { Flares, isTurn } from '../src/render/flares.ts'
-import { Fight, idle } from '../src/sim/fight.ts'
+import { Fight, HP, idle } from '../src/sim/fight.ts'
 import { Corner } from '../src/sim/opponent.ts'
 import { identities } from '../src/sim/moves.ts'
 import { standing } from '../src/render/pose.ts'
@@ -51,7 +51,7 @@ test('a guarded Break draws its spark even though no limb threw it', () => {
   const spark = seen.find((c) => c.event === 'clash')
   assert.ok(spark, 'the guard met the shock')
   assert.equal(spark.move, undefined)
-  assert.equal(b.health, 1000)
+  assert.equal(b.health, HP)
 })
 test('every notice a real match can raise has a picture', () => {
   const events = new Set()

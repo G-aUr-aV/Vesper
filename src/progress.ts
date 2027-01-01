@@ -1,5 +1,6 @@
 import { crown, venues } from './arenas.ts'
 import type { Arena } from './arenas.ts'
+import { HP } from './sim/fight.ts'
 import type { Difficulty, Fight, Options, Cue } from './sim/fight.ts'
 import type { Playable } from './sim/moves.ts'
 import { counterpart, identities, isIdentity, opponents, roster, star } from './sim/moves.ts'
@@ -112,16 +113,18 @@ export function readCareer(): Career {
         const run = begin(track, hero, slot.level)
         run.stage = slot.stage
         if (track === 'survival') {
+          // A run saved before the health bar grew keeps the same share of it.
+          const full = slot.full === HP ? HP : 1000
           if (
             !Number.isInteger(slot.hp) ||
             slot.hp < 1 ||
-            slot.hp > 1000 ||
+            slot.hp > full ||
             !Number.isFinite(slot.meter) ||
             slot.meter < 0 ||
             slot.meter > 100
           )
             continue
-          run.hp = slot.hp
+          run.hp = Math.round((slot.hp / full) * HP)
           run.meter = slot.meter
         }
         c.runs[key] = run
@@ -242,9 +245,13 @@ export type Run = {
   meter: number
   out: boolean
   cleared: boolean
+  /** How much health a full bar held when this run was saved. */
+  full?: number
 }
+// What a Survival win gives back.
+export const MEND = 300
 export function begin(track: Track, hero: Playable, level: Difficulty): Run {
-  return { track, stage: 0, hero, level, hp: 1000, meter: 24, out: false, cleared: false }
+  return { track, stage: 0, hero, level, hp: HP, meter: 24, out: false, cleared: false }
 }
 export function bout(run: Run): {
   arena: Arena
@@ -264,13 +271,16 @@ export function bout(run: Run): {
   const summit = !endless && slot.arena === crown
   const rival = summit ? star : ladder[(stage + lap) % ladder.length]
   const style = endless && lap > 0 ? slot.style : roster[rival].tactic
-  const table: Record<Difficulty, Difficulty[]> = {
-    rookie: ['rookie', 'rookie', 'rookie', 'rival', 'rival'],
-    rival: ['rookie', 'rival', 'rival', 'rival', 'ace'],
-    ace: ['rival', 'ace', 'ace', 'ace', 'ace'],
+  // Each stop is a step up, and the evening star is the last of them. She
+  // brings a kit of her own, so her step is a small one.
+  const table: Record<Difficulty, number[]> = {
+    rookie: [0, 0, 0.12, 0.25, 0.4, 0.45],
+    rival: [0.55, 0.75, 0.9, 1.05, 1.25, 1.3],
+    ace: [1.5, 1.7, 1.85, 2, 2, 2],
   }
-  // She is hard enough as she is. Meet her at the level the player chose.
-  const difficulty = summit ? level : table[level][Math.min(4, endless ? Math.floor(stage / 2) : stage)]
+  const climb = table[level][summit ? 5 : Math.min(4, endless ? Math.floor(stage / 2) : stage)]
+  const difficulty = (['rookie', 'rival', 'ace'] as const)[Math.floor(climb)]
+  const edge = Math.round((climb % 1) * 100) / 100
   return {
     arena: endless ? venues[stage % venues.length] : slot.arena,
     style,
@@ -280,10 +290,12 @@ export function bout(run: Run): {
       hero,
       rival,
       mode: 'versus',
-      rounds: 1,
+      // Two quick stops to warm up. After that somebody has to win twice.
+      rounds: endless || stage < 2 ? 1 : 2,
       health: run.hp,
       meter: run.meter,
       difficulty,
+      ...(edge && { edge }),
       style,
       entrance: stage === 0,
     },
@@ -360,7 +372,7 @@ export class Progress {
         run.stage++
         if (run.track === 'survival') {
           c.survival = Math.max(c.survival, run.stage)
-          run.hp = Math.min(1000, g.players[0].health + 190)
+          run.hp = Math.min(HP, g.players[0].health + MEND)
           run.meter = g.players[0].power
         } else if (run.stage >= circuit.length) {
           run.cleared = true
@@ -371,7 +383,7 @@ export class Progress {
       }
       const key = `${run.track}:${run.hero}` as const
       if (run.cleared || (run.out && run.track === 'survival') || run.stage === 0) delete c.runs[key]
-      else c.runs[key] = { ...run, out: false }
+      else c.runs[key] = { ...run, out: false, full: HP }
     }
     c.xp += this.xp
     this.save()

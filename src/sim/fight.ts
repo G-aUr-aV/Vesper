@@ -34,8 +34,12 @@ export type Input = {
   buttons: Button[]
 }
 export const idle = (): Input => ({ x: 0, z: 0, block: false, dash: false, buttons: [] })
-export const HP = 1000,
-  LIMIT = 4.71,
+// A round has to be long enough for somebody to lose the lead.
+export const HP = 1600,
+  // The ring is small enough that giving ground runs out.
+  LIMIT = 3.9,
+  // Out of reach of everything but a dash, so each round begins with a choice.
+  START = 1.28,
   CLOCK = 60 * 60,
   STEP = 1 / 60
 const GUARD_DANGER = 72
@@ -131,6 +135,8 @@ export type Options = {
   rival?: Identity
   mode: Mode
   difficulty: Difficulty
+  /** How far the opponent leans towards the next level, from 0 to 1. */
+  edge?: number
   seed?: number
   bot?: Bot
   rounds?: 1 | 2
@@ -227,6 +233,8 @@ export class Combatant {
   echoed = 0
   surging = false
   surgedAt = -1000
+  // One surge to a combo. Cleared by the next first hit.
+  spent = false
   // Extra ticks a linked strike or a surge keeps this body reeling. Kept apart
   // from damage, which the renderer uses as the length of the reaction.
   hold = 0
@@ -343,9 +351,22 @@ type Impact = {
 }
 // Long strings still pay, but each link pays less. A signature keeps more
 // of its bite, so spending a full bar at the end of a route is worth it.
-const falloff = [1, 1, 0.93, 0.85, 0.77, 0.69, 0.62, 0.56, 0.5, 0.45]
+const falloff = [1, 1, 0.93, 0.85, 0.77, 0.68, 0.59, 0.5, 0.42, 0.35, 0.3, 0.25]
 export const scaling = (count: number, special = false) =>
-  max(special ? 0.58 : 0.42, falloff[min(count, falloff.length - 1)])
+  max(special ? 0.5 : 0.25, falloff[min(count, falloff.length - 1)])
+// The whole ring stops for a blow, for longer the more there is behind it.
+// Nobody can act meanwhile, but everybody can press the next button.
+export const holds = {
+  light: 6,
+  solid: 9,
+  heavy: 12,
+  special: 16,
+  counter: 5,
+  fold: 8,
+  guard: { light: 4, solid: 5, heavy: 7, special: 9 },
+}
+const heft = (m: { power: number; special?: boolean }) =>
+  m.special ? 'special' : m.power >= 95 ? 'heavy' : m.power >= 60 ? 'solid' : 'light'
 
 export class Fight {
   players: [Combatant, Combatant]
@@ -374,7 +395,7 @@ export class Fight {
     this.options = o
     this.bot = o.bot ?? 'idle'
     this.seed = o.seed ?? Math.floor(Math.random() * 4294967296)
-    this.cpu = new Corner(o.difficulty, o.style)
+    this.cpu = new Corner(o.difficulty, o.style, o.edge)
     this.players = this.create()
     this.start()
   }
@@ -405,7 +426,7 @@ export class Fight {
         p.health = this.options.health ?? HP
         p.power = this.options.meter ?? p.power
       }
-      p.x = -p.facing * (lab ? 0.523 : 0.916)
+      p.x = -p.facing * (lab ? 0.523 : START)
       p.yaw = (p.facing * PI) / 2
       p.enter(lab ? 'ready' : 'intro')
       p.snapshot()
@@ -734,6 +755,7 @@ export class Fight {
   surge(p: Combatant, q: Combatant) {
     p.power -= HALF
     p.surgedAt = this.beat
+    p.spent = true
     p.enter('step')
     p.surging = true
     p.dashX = 1.12
@@ -893,6 +915,7 @@ export class Fight {
       p.dashBuffer > 0 &&
       !p.rollInput &&
       p.queuedX > 0.4 &&
+      !p.spent &&
       !moves[p.action as Strike].special
     if (press) this.surge(p, q)
     else if (p.dashBuffer && p.rollInput && !p.dashWait && control) {
@@ -1240,10 +1263,12 @@ export class Fight {
       petals * PETAL
     const damage = blocked ? (m.special ? 25 : 0) : cinema ? min(52, q.health - 1) : raw
     const kick = isKick(move)
-    // A surge has to pay for itself with the life bar, not with more focus.
-    const earn = this.beat - p.surgedAt < 90 ? 0.4 : 1
-    if (!m.special) p.power = min(100, p.power + Math.ceil(((blocked ? 0.06 : 0.165) * raw + 1) * earn))
-    q.power = min(100, q.power + (blocked ? 4 : Math.ceil(0.104 * raw)))
+    // A surge has to pay for itself with the life bar. The rest of that combo
+    // earns no focus, and nobody gets to surge twice in one.
+    if (count === 1 || this.beat - p.surgedAt > 120) p.spent = false
+    const earn = p.spent ? 0 : 1
+    if (!m.special) p.power = min(100, p.power + Math.ceil(((blocked ? 0.06 : 0.13) * raw + 1) * earn))
+    q.power = min(100, q.power + (blocked ? 4 : Math.ceil(0.075 * raw)))
     if (!blocked && (petals || tip || form.spark)) this.cue('trait', side, move, petals || 1)
     if (petals) {
       // In a trade both sides earn their focus before any of it is lost.
@@ -1322,8 +1347,8 @@ export class Fight {
     // Mid-string links stay close enough for the next one to connect.
     const last = !blocked && !fold && !toss && (p.directionMove || closes(p.id, chain))
     const shove =
-      (last && (heavy(move) || move === 'push' || move === 'ponteira') ? 0.62 : 0) +
-      (last && heavy(move) && (counter || punish) ? 0.16 : 0)
+      (last && (heavy(move) || move === 'push' || move === 'ponteira') ? 0.86 : 0) +
+      (last && heavy(move) && (counter || punish) ? 0.2 : 0)
     const force =
       (m.special
         ? 1.06
@@ -1332,7 +1357,7 @@ export class Fight {
           : fold
             ? 0.05
             : (kick ? 0.28 : 0.089 + raw * 0.00081) + shove) *
-      (opening ? 0.24 : blocked ? 0.66 : pushBack ? 1.65 : 1)
+      (opening ? 0.24 : blocked ? 0.9 : pushBack ? 1.65 : 1)
     q.pushX = sin(dir) * force * 0.215
     q.pushZ = cos(dir) * force * 0.215
     // At the rim the defender cannot slide back. Transfer the extra
@@ -1341,13 +1366,11 @@ export class Fight {
       p.pushX = -q.pushX * 0.4
       p.pushZ = -q.pushZ * 0.4
     }
-    // Give both sides a longer input pause only on a predictable block.
-    // A strike has weight when the whole ring stops for it. Scale the stop
-    // with the blow, so a jab ticks and a signature lands like a door.
-    const stop = m.special ? 11 : m.power >= 95 ? 7 : m.power >= 60 ? 5 : 4
+    // Give both sides a longer input pause on a predictable block.
+    const stop = blocked ? holds.guard[heft(m)] : holds[heft(m)]
     this.freeze = max(
       this.freeze,
-      opening ? 6 : blocked ? (m.special ? 6 : stop > 5 ? 3 : 2) : stop + (fold ? 6 : counter ? 3 : 0),
+      blocked ? max(stop, opening ? 7 : 0) : stop + (fold ? holds.fold : counter ? holds.counter : 0),
     )
     this.cue(blocked ? 'clash' : 'hit', side, move, damage, counter, chain)
     if (fold) this.cue('crumple', side, move)
@@ -1479,7 +1502,7 @@ export class Fight {
     p.total = throwHit ? damage : p.total + damage
     q.hits = 0
     q.lowHit = false
-    q.power = min(100, q.power + Math.ceil(0.104 * damage))
+    q.power = min(100, q.power + Math.ceil(0.075 * damage))
     if (!side) this.best = max(this.best, p.hits)
     p.connected = true
     this.freeze = final ? 7 : 3

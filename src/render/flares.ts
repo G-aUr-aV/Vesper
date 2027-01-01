@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import { materialColor } from 'three/tsl'
 import { light } from './light.ts'
 import type { Actor } from './model.ts'
+import { LIMIT } from '../sim/fight.ts'
 import type { Cue, Combatant } from '../sim/fight.ts'
 import { isAttack, moves, launches, inFlight, star } from '../sim/moves.ts'
 import type { Identity, Strike } from '../sim/moves.ts'
@@ -231,7 +232,7 @@ const trails = [
   [0.352, 0.005, 0.2, 2.2, 0.04],
 ] as const
 // Just outside the painted edge of every deck.
-const rope = 4.71
+const rope = LIMIT
 // Whose light a signature throws. The evening star borrows them all.
 const owner: Partial<Record<Strike, Identity>> = {
   smash: 'kaia',

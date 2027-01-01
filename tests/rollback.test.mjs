@@ -165,14 +165,14 @@ test('a packet gap preserves guard height until a late hold or release is confir
         const a = new Rollback('zuri', 0, relay, 'elara')
         const guard = encode({ ...idle(), block: true, z: low ? -1 : 0 })
         // Close the distance, then withhold ten frames spanning the contact.
-        const end = 108 + a.delay
+        const end = 138 + a.delay
         const gap = end - 10
         for (let i = 0; i < end; i++) {
           if (i < gap) a.receive({ start: i, inputs: [guard], ack: 0 })
           a.advance(() => ({
             ...idle(),
-            x: i < 94 ? 1 : 0,
-            buttons: i === 94 ? [low ? 'C' : 'B'] : [],
+            x: i < 124 ? 1 : 0,
+            buttons: i === 124 ? [low ? 'C' : 'B'] : [],
           }))
         }
         assert.equal(a.lag, 10)

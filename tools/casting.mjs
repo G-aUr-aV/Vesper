@@ -32,7 +32,7 @@ export function review(favorite, seed) {
     }
     g.cues.length = 0
     const gap = g.players[0].health - g.players[1].health
-    const now = Math.abs(gap) < 60 ? leader : gap > 0 ? 0 : 1
+    const now = Math.abs(gap) < 96 ? leader : gap > 0 ? 0 : 1
     if (now !== leader) {
       if (leader >= 0) leads++
       leader = now
@@ -45,14 +45,14 @@ export function review(favorite, seed) {
     const needs = ['smash', 'wheel', 'upper', 'lift']
     if (g.result !== 0 || needs.some((m) => !landed.has(m))) return null
     if (!seen.evade || !g.log.some((h) => h.blocked) || ![...landed].some(inFlight)) return null
-    return { seed, frames, score: landed.size * 4 + (seen.surge ?? 0) * 3 - Math.abs(frames - 1000) / 12 }
+    return { seed, frames, score: landed.size * 4 + (seen.surge ?? 0) * 3 - Math.abs(frames - 1100) / 12 }
   }
   if (winner.id !== favorite || !arts[0] || !arts[1]) return null
   // Every demo shows an escape, a surge or a crumple, and real defence.
   if (!seen.burst || !(seen.surge || seen.crumple) || !seen.parry || !(seen.roll || seen.evade)) return null
   // It is close to the end, and the last blow is a big one.
   const last = g.log.at(-1)
-  if (moves[last.move].power <= 100 || winner.health >= 200) return null
+  if (moves[last.move].power <= 100 || winner.health >= 300) return null
   const some = (key, worth, cap = 2) => Math.min(seen[key] ?? 0, cap) * worth
   const score =
     landed.size * 2.4 +
@@ -70,9 +70,9 @@ export function review(favorite, seed) {
     (landed.has('clinch') ? 4 : 0) +
     ([...landed].some(inFlight) ? 5 : 0) +
     (arts[g.result] && last.move === roster[favorite].moves.X ? 22 : 0) -
-    winner.health / 24 -
+    winner.health / 38 -
     Math.max(0, lull - 110) / 4 -
-    Math.abs(frames - 1250) / 28
+    Math.abs(frames - 1500) / 32
   return { seed, frames, score, health: winner.health, leads, lull, last: last.move, ...seen }
 }
 if (!isMainThread) {

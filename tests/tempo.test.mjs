@@ -229,7 +229,7 @@ test('a heavy blow at the rim pins the rival to the light once per combo', () =>
   // A jab never rattles the ring.
   assert.equal(named(at(LIMIT - 0.12, { 0: tap('A') })[1], 'rim').length, 0)
   // A full string lands off the shock, and its kick cannot pin her there again.
-  const [h, again] = at(LIMIT - 0.12, { 0: tap('D'), 34: tap('A'), 44: tap('B'), 54: tap('D') }, 130)
+  const [h, again] = at(LIMIT - 0.12, { 0: tap('D'), 40: tap('A'), 52: tap('B'), 66: tap('D') }, 150)
   assert.deepEqual(
     h.log.map((hit) => hit.move),
     ['round', 'jab', 'cross', 'round'],
@@ -242,7 +242,7 @@ test('long strings pay less per link and a signature finish keeps its bite', () 
   assert.equal(scaling(1), 1)
   for (let n = 2; n < 20; n++) {
     assert.ok(scaling(n + 1) <= scaling(n))
-    assert.ok(scaling(n, true) >= 0.58 && scaling(n) >= 0.42)
+    assert.ok(scaling(n, true) >= 0.5 && scaling(n) >= 0.25)
   }
 })
 

@@ -36,7 +36,7 @@ export function pressure(
       if (live && game.phase === 'finish') {
         rounds++
         roundsWon += Number(game.result === 0)
-        perfects += Number(game.players[0].health === 1000 && game.result === 0)
+        perfects += Number(game.players[0].health === HP && game.result === 0)
       }
     }
     assert.equal(game.phase, 'result')

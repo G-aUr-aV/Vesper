@@ -142,7 +142,7 @@ test('both mirrored stances plant the ball of the foot on diagonals, advances an
 test('a dash or a new direction no longer snaps the foot through half a stride', async () => {
   const { sampleMotion } = await import('../tools/continuity.mjs')
   for (const hz of [60, 120]) {
-    const frames = sampleMotion(hz)
+    const frames = [...sampleMotion(hz), ...sampleMotion(hz, true, 'veyra')]
     for (const action of ['ready', 'step']) {
       const feet = frames.filter((e) => e.action === action && e.id.endsWith('Foot'))
       assert.ok(feet.length > 60)

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Fight, idle, HP } from '../src/sim/fight.ts'
-import { identities, moves, roster } from '../src/sim/moves.ts'
+import { finales, identities, moves, roster } from '../src/sim/moves.ts'
 function match(hero = 'kaia') {
   const g = new Fight({ mode: 'duel', hero, difficulty: 'rival', seed: 25 })
   g.skipIntro()
@@ -37,9 +37,9 @@ test('close throws beat guard, can be broken with Jab and lose to duck or a stri
     g.step(key('A', true), answer === 'hit' ? key('A') : answer === 'trade' ? key('A', true) : response)
     wait(g, 13, idle(), response)
     if (answer === 'break') g.step(idle(), key('A'))
-    wait(g, 40, idle(), response)
+    wait(g, 48, idle(), response)
     assert.equal(g.sequence, null)
-    assert.equal(q.health, answer === 'held' ? HP - moves.clinch.power : HP, answer)
+    assert.equal(q.health, answer === 'held' ? HP - roster.kaia.grab : HP, answer)
     assert.equal(p.health, answer === 'hit' ? HP - Math.round(moves.jab.power * 1.21) : HP, answer)
     assert.equal(
       g.cues.some((c) => c.event === 'tech'),
@@ -110,15 +110,16 @@ test('two air attacks can link once before touchdown and a knockdown admits a wa
   g.step({ ...key('A'), jump: true })
   wait(g, 10)
   g.step(key('D'))
-  wait(g, 30)
+  wait(g, 34)
   assert.deepEqual(
     g.log.map((h) => h.move),
     ['hammer', 'meteor'],
   )
   const f = match()
   f.step(key('B', false, 1))
-  wait(f, 54)
+  for (let i = 0; i < 70 && f.players[1].action !== 'down'; i++) f.step(idle())
   assert.equal(f.players[1].action, 'down')
+  wait(f, 8)
   f.step(idle(), { ...guard, dash: true })
   wait(f, 5)
   assert.equal(f.players[1].action, 'roll')
@@ -132,6 +133,7 @@ test('each ultimate needs meter and a clean hit, settles only on the final blow 
         const g = match(hero),
           p = g.players[side],
           q = g.players[1 - side]
+        const blows = finales[hero].reduce((sum, [, damage]) => sum + damage, 0)
         p.power = mode === 'empty' ? 99 : 100
         if (mode === 'ko') q.health = 9
         const cmd = [key('X', true), mode === 'guard' ? guard : idle()]
@@ -152,7 +154,7 @@ test('each ultimate needs meter and a clean hit, settles only on the final blow 
         assert.equal(g.log.length, active ? 4 : mode === 'guard' ? 1 : 0)
         assert.equal(
           q.health,
-          mode === 'empty' ? HP : mode === 'guard' ? HP - 25 : mode === 'ko' ? 0 : HP - 321,
+          mode === 'empty' ? HP : mode === 'guard' ? HP - 25 : mode === 'ko' ? 0 : HP - 52 - blows,
         )
         if (mode === 'ko') assert.equal(g.result, side)
         if (active) assert.equal(g.log[1].move, p.id === 'kaia' ? 'body' : 'side')
@@ -220,7 +222,7 @@ test('Watch demo is a close, full fight with both ultimates and a signature fini
     assert.ok(count('surge') + count('crumple') >= 1, favorite)
     assert.ok(count('parry') >= 1 && count('roll') + count('evade') >= 1, favorite)
     assert.ok(moves[g.log.at(-1).move].power > 100, favorite)
-    assert.ok(winner.health > 0 && winner.health < 200, favorite)
-    assert.ok(g.beat < 176 + 1500, favorite)
+    assert.ok(winner.health > 0 && winner.health < 300, favorite)
+    assert.ok(g.beat < 176 + 2400, favorite)
   }
 })

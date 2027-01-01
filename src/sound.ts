@@ -1,5 +1,6 @@
 import { art } from './assets.ts'
 import { moves, legs, star, type Identity, type Playable } from './sim/moves.ts'
+import { HP } from './sim/fight.ts'
 import type { Cue, Fight } from './sim/fight.ts'
 import type { Arena } from './arenas.ts'
 import { bed, type Bed } from './ambience.ts'
@@ -858,7 +859,7 @@ export class AudioDesk {
       case 'ko':
         // No music at all while it hangs there. The call comes once it has landed.
         this.signing = false
-        this.voice(fighter.health === 1000 ? 'perfect' : 'knockout', 1, undefined, 0.3)
+        this.voice(fighter.health === HP ? 'perfect' : 'knockout', 1, undefined, 0.3)
         this.crack(0.42, 0, 0, 0.8)
         this.sample('burst', 0.98, 0.69, 0, 0, 0.7)
         this.sample('slam', 0.8, 0.58, 0, 0.012, 0.8)
