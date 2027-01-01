@@ -862,7 +862,7 @@ function defense(p: Shape, s: StagePose, falling = false) {
     move(p.ankleR, settle, -19, -5, 3)
     move(p.hip, recover, 0, 0.44, -0.091)
     move(p.chest, recover, 26, -28, -2)
-    move(p.armR, recover, -0.34, 0.153, -0.078)
+    move(p.armR, recover, -0.34, 0.06, -0.078)
   }
 }
 // Where a body flies when a blow takes it off both feet. Every version keeps
@@ -1138,7 +1138,10 @@ function ending(p: Shape, state: StagePose, k: boolean) {
   move(p.armR, a, -0.251, 0.946, -0.031)
   if (k) {
     const raise = win ? ramp(46, 81, t) : bell(0, 50, t)
-    move(p.armR, raise, win ? -0.22 : 0.015, win ? 1.855 : 1.434, win ? 0.01 : 0.178)
+    // In her entrance the fist comes up well in front of her, elbow out, so the
+    // arm never has to pass through her jacket.
+    move(p.armR, raise, win ? -0.22 : -0.05, win ? 1.855 : 1.41, win ? 0.01 : 0.34)
+    if (!win) move(p.poleR, raise, -1, -0.62, 0.1)
     move(p.head, raise, win ? -3 : 12, win ? -3 + (state.turn || 0) : -4, 4)
   } else {
     move(p.armL, a, 0.07, 1.27, 0.32)
@@ -1287,6 +1290,8 @@ function regard(p: Shape, state: StagePose) {
             : 0
   if (hold) p.head.x += hold * clamp(state.sight ?? 0, -32, 36)
 }
+// Where a hand comes down to hold her up.
+const posted = new Set<string>(['sunwheel', 'rasteira', 'down'])
 const laidOut = [...tucked, ['Hips', 0.09], ['UpperChest', 0.1]] as const
 const facedown = [...tucked, ['Hips', 0.12], ['UpperChest', 0.112]] as const
 export class Animator {
@@ -1547,17 +1552,26 @@ export class Animator {
       a.top.position.copy(this.shoulder[i]).addScaledVector(front, reach)
       // Shoulder sockets have fixed translations in the shared rig.
       const shoulder = offset.copy(a.top.parent!.position).applyQuaternion(chestRotation).add(chest)
-      a.solve(
-        i ? p.armR : p.armL,
+      const hand = i ? p.armR : p.armL
+      const forearm = a.solve(
+        hand,
         i ? p.poleR : p.poleL,
         dt,
         instant || this.first,
         shoulder,
         chestRotation,
       )
-      a.mid.quaternion.multiply(
-        new Q().setFromAxisAngle(a.end.position.clone().normalize(), i ? -p.roll.y : p.roll.x),
-      )
+      const roll = new Q().setFromAxisAngle(a.end.position.clone().normalize(), i ? -p.roll.y : p.roll.x)
+      a.mid.quaternion.multiply(roll)
+      // A hand that takes her weight bends at the wrist and lies palm down,
+      // turned whichever way its forearm already faces.
+      a.end.quaternion.identity()
+      const press = posted.has(action) ? ramp(0.24, 0.08, hand.y) : 0
+      if (press) {
+        forearm.multiply(roll)
+        const palm = new Q(0, forearm.y, 0, forearm.w).normalize()
+        a.end.quaternion.copy(forearm).invert().multiply(forearm.slerp(palm, press))
+      }
       const shin = l.solve(
         i ? p.legR : p.legL,
         i ? p.kneeR : p.kneeL,

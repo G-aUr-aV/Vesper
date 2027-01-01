@@ -463,8 +463,8 @@ export function guideScreen(
  <p class="detail">Surge cancels the strike you just landed and carries you back in for another string. It works on a blocked strike too. Break blasts your rival away to end a combo, but a rival who guards it gets a free hit.</p>
  <p class="detail">Catch a rival mid-attack with a heavy strike and they crumple to their knees, open to anything. A heavy blow near the edge throws them into the light fence and leaves them stunned for a follow-up.</p>
  ${device === 'touch' ? `<p class="detail">Slide from Guard and release on ${labels.A} to throw or ${labels.B} to parry.</p>` : ''}
- <p class="detail">Stand guard against highs and mids. Down + Guard blocks lows and ducks highs and throws. When you see “Opening” up close, release Guard and tap ${labels.A} to hit back.</p>
- <p class="detail">Hold Guard and press the second input. Press ${labels.A} within 12 frames to escape a throw. Parry just before impact and hold down for lows.</p>
+ <p class="detail">Stand guard against highs and mids. Down + Guard blocks lows and ducks highs and throws. When you see “Opening” up close, release Guard and tap ${labels.A} to hit back. The same string three times running gives you one. Guard a jump kick and you get to move first.</p>
+ <p class="detail">Hold Guard and press the second input. Press ${labels.A} the moment you are grabbed to escape a throw. Parry just before impact and hold down for lows.</p>
  <p class="detail">Ordinary strikes can’t break guard. When the line below your health turns red, a signature can. Tara’s Citadel can always break a held guard. A perfect guard or parry stops both the break and chip damage. The line drains between attacks, faster with Guard released.</p>
  <p class="detail">Dash back to bait a miss. After a knockdown, hold Guard to stand early or tap Dash to roll. Low kicks catch rolls.</p>
  <p class="detail">With a full bar, Arts throws your signature and costs half of it. At the end of a combo it can’t miss, and it takes the whole bar. Guard + Arts spends it all too: land it clean on the ground and your ultimate begins. It hits hardest of all.</p>`,

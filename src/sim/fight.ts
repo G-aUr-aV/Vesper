@@ -48,15 +48,17 @@ const GUARD_DANGER = 72
 export const HALF = 50
 export const TIP = 0.8
 const PETAL = 34
+// How long a grip can still be broken, a little over a quarter of a second.
+const GRIP = 16
 // Once the sky is out, a clean hit by the evening star comes back after this
 // many ticks with a share of its weight. An echo alone never wins a round.
 // The dark also hands her part of her gauge. Both follow the chosen level.
 const ECHO = 16
 const DUSK = {
-  rookie: { power: 0, share: 0.18 },
-  rival: { power: 60, share: 0.28 },
-  veteran: { power: 80, share: 0.34 },
-  ace: { power: 100, share: 0.42 },
+  rookie: { power: 0, share: 0.2 },
+  rival: { power: 80, share: 0.42 },
+  veteran: { power: 100, share: 0.52 },
+  ace: { power: 100, share: 0.64 },
 }
 const { sin, cos, hypot, PI, min, max, abs, atan2 } = Math
 const clamp = (v: number, lo = 0, hi = 1) => max(lo, min(hi, v))
@@ -250,10 +252,16 @@ export class Combatant {
   lastAt = -1000
   lastHurt = -1000
   lastAction = -1000
+  leaptAt = -1000
   opener?: Strike
   previousOpener?: Strike
   openedAt = -1000
   repeats = 0
+  // The string under way, the last whole one, and how often it has come since.
+  tale = ''
+  told = ''
+  retold = 0
+  toldAt = -1000
   count = 0
   wins = 0
   constructor(id: Identity, side: Side) {
@@ -644,6 +652,7 @@ export class Fight {
     // single-button links (like DD) together as one attempt.
     if (route) {
       if (button !== chain[0]) p.openedAt = -1000
+      p.tale = chain
       // A named string is a promise. Once its next strike is on the way the
       // rival reels until it arrives, and only a Break gets her out.
       const named = p.connected && !p.blocked && roster[p.id].routes.some(([, s]) => s.startsWith(chain))
@@ -652,6 +661,10 @@ export class Fight {
           if (q.action === 'hurt') q.hold += min(8, max(0, moves[key].start + 2 - q.reeling))
         })
     } else {
+      p.retold = p.tale === p.told && p.lastHurt < p.toldAt ? p.retold + 1 : 0
+      p.told = p.tale
+      p.toldAt = this.beat
+      p.tale = button
       const repeat = p.opener === key && this.beat - p.openedAt <= 60 && p.lastHurt < p.openedAt
       p.repeats = repeat ? p.repeats + 1 : 0
       p.previousOpener = p.opener
@@ -683,6 +696,7 @@ export class Fight {
     p.jumpBuffer = p.dashBuffer = p.sprint = 0
     p.airTime = 0
     p.usedAirMove = p.airContact = false
+    p.leaptAt = this.beat
     p.yaw = aim(p, q.prev)
     const m = max(1, hypot(p.jumpX, p.jumpZ))
     p.airForward = clamp(((p.jumpX * p.facing) / m) * 2.47 + p.forward * 0.24, -2.45, 3.25)
@@ -845,7 +859,8 @@ export class Fight {
       p.juggle = p.airTime = p.velocity = 0
       p.airForward = p.airSide = 0
       if (!end) {
-        p.landingDelay = p.usedAirMove && !p.airContact ? 7 : 4
+        // A kick that only met a guard lands heavily, and it's the other one's turn.
+        p.landingDelay = !p.usedAirMove || (p.airContact && !p.blocked) ? 4 : p.blocked ? 11 : 7
         p.enter(knocked ? 'down' : 'landing')
       } else if (p.action === 'jump' || p.action === 'tumble') p.enter('ready')
       this.cue('land', p.side)
@@ -1209,9 +1224,12 @@ export class Fight {
       return
     }
     const repeated = p.repeats > 0 && chain.length === 1 && !m.special && !inFlight(move)
-    const opening = blocked && repeated
+    // The same string for the third time running gives its last blow away.
+    const recited =
+      p.retold > 0 && chain === p.told && chain.length > 1 && !m.special && p.lastHurt < p.toldAt
+    const opening = blocked && (repeated || recited)
     // Timing the block must never shorten a repeat's counter window.
-    const stagger = opening ? max(16, m.end - m.start) : 15
+    const stagger = opening ? max(22, m.end - m.start) : 15
     const sharp = q.id === 'veyra' ? 1 : 0
     const perfect = blocked && this.beat - q.guardAt <= 4 + sharp
     if (perfect || parried) {
@@ -1466,7 +1484,7 @@ export class Fight {
     p.tick++
     q.tick++
     if (kind === 'throw') {
-      if (t <= 12 && this.beat - q.lastJab <= 5) {
+      if (t <= GRIP && this.beat - q.lastJab <= 5) {
         this.escape()
         return
       }

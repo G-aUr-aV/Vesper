@@ -179,8 +179,14 @@ export function trimmings(venue: Arena): Trimmings {
     }
   }
   const turn = Math.PI * 2
+  // However tall it is, a post goes on down past the rim of the platform.
   const post = (rect: Rect, angle: number, radius: number, top: number, wide = 0.15) =>
-    piece(rect, angle, radius, top, [-wide / 2, (-(wide * rect[3]) / rect[2]) * 2.4, wide / 2, 0])
+    piece(rect, angle, radius, top, [
+      -wide / 2,
+      -Math.max(top + 1.1, 2.4 * ((wide * rect[3]) / rect[2])),
+      wide / 2,
+      0,
+    ])
 
   if (venue === 'panorama') {
     const s = sheets.panorama,
