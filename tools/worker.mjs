@@ -26,6 +26,8 @@ const types = {
   webp: 'image/webp',
   mp3: 'audio/mpeg',
   png: 'image/png',
+  jpg: 'image/jpeg',
+  webmanifest: 'application/manifest+json',
 }
 const etagOf = (data) => '"' + createHash('sha256').update(data).digest('hex').slice(0, 20) + '"'
 const files = {}

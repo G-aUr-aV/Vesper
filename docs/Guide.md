@@ -1,0 +1,129 @@
+# Player's guide
+
+Everything about fighting well in Vesper. For the controls and the modes, start with the [README](../README.md).
+
+## Taking your turn
+
+Hold **Guard** for high and mid attacks, including Zuri’s Cabeçada. Hold **Down + Guard** for a low. If a hit slips through, **Block low** or **Stand guard** tells you which defense would have worked. Pressing Guard clears older queued attacks. A move you already started still has to finish.
+
+If your opponent quickly repeats a grounded opener, block it at the right height. **Opening** means their string stopped. Release Guard and press your first strike (**J** on keyboard) to hit back up close. At long range, use the time to reposition. Mixing buttons, taking a hit or pausing for more than a second resets the pattern.
+
+**Guard pressure.** Ordinary strikes cannot break a correct guard. Heavy attacks fill the line under your health faster, while each quick repeat of the same opener adds less pressure. After two thirds of a second without a block, the line drains even if you keep guarding. Release Guard to recover faster.
+
+When the line turns **red**, a blocked full-meter signature can break your guard. Tara’s **Citadel** can do this at any pressure level. A perfect guard or parry stops the break and the 25 points of signature chip damage. To open up a defensive opponent, use a low or a throw against standing guard, then switch to a mid when they crouch.
+
+## Spend half a bar
+
+The meter under your name has a mark at the halfway point. What you do with it is half the fight.
+
+| You have   | Press                                        | It costs   | You get                                                 |
+| ---------- | -------------------------------------------- | ---------- | ------------------------------------------------------- |
+| Half a bar | Dash in as your strike lands                 | Half a bar | **Surge:** a second string, even off a blocked strike   |
+| Half a bar | Guard + Dash while you are being hit         | Half a bar | **Break:** the combo ends and your rival is pushed away |
+| A full bar | Arts                                         | Half of it | Your **signature**                                      |
+| A full bar | Guard + Arts, landed clean and on the ground | All of it  | Your **ultimate**                                       |
+
+So a full bar is one ultimate, or a signature with a Break still in your pocket.
+
+- **Surge:** dash in as your strike lands. It cancels the strike, carries you back into range and gives you time for a second string. It also works when the strike is blocked, which keeps the pressure on without opening the guard.
+- **Break:** press Guard + Dash while you are being hit. The shock ends the combo and pushes your rival away. It deals no damage, and a rival who waits and guards it gets a free hit.
+
+A few situations also pay off without any meter.
+
+- **Crumple:** catch a rival in the middle of an attack with one of the heavier strikes and they fold to their knees. Walk in and take a full combo.
+- **Ring light:** a heavy blow near the edge throws a rival into the light fence and leaves them stunned. Each combo can use the fence once.
+- **Rush strike:** dash toward your rival and press the heavy attack. Every school has its own way to cross open space.
+
+- **Hard fall:** a signature, a rush finish or a throw finish leaves a rival flat on the floor for a third of a second longer. Use it to choose where the next exchange starts.
+
+The hit counter shows only hits that your rival could not have escaped. Longer combos pay less per hit, and a signature at the end keeps most of its damage.
+
+## Six ways to win
+
+| Fighter   | Rush strike  | Trait                                                                                                                                         |
+| --------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Kaia**  | Flashpoint   | **Redshift.** Each clean hit stokes an ember, up to three. Embers add power and pace. Getting hit puts them out.                              |
+| **Elara** | Icebreaker   | **Afterglow.** A kick that lands at the very end of its reach hits much harder. Keep her opponents at a distance.                             |
+| **Rumi**  | Dempsey roll | **Sugar step.** Her dash slips high attacks, and the punch that follows hits harder.                                                          |
+| **Zuri**  | Meia lua     | **Ginga.** Make a rival miss and her next strike lands as a counter-hit.                                                                      |
+| **Veyra** | Ink spiral   | **Petals.** Perfect guards and parries store up to three petals. The next clean hit spends them for damage and drains the rival’s meter.      |
+| **Tara**  | Gate ram     | **Bastion.** Her heavy strikes walk through one high or mid blow, then need time to recover. Lows, throws and signatures go straight through. |
+
+## Advanced techniques
+
+| Try               | Input                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| Rush strike       | Dash toward the opponent and tap Kick                                                                        |
+| Surge             | At half a meter, dash in as your strike lands                                                                |
+| Break             | At half a meter, Guard + Dash while you are being hit                                                        |
+| Retreating attack | Hold away and tap Jab, Low or Kick                                                                           |
+| Launcher          | Hold toward the opponent and tap Cross                                                                       |
+| Advancing strike  | Hold toward the opponent and tap Kick                                                                        |
+| Throw             | Guard + Jab at close range. Jab within 12 frames to escape.                                                  |
+| Parry             | Guard + Cross just before impact. Hold down against a low.                                                   |
+| Evasive roll      | Guard + Dash. After a knockdown, tap Dash to roll or hold Guard to stand earlier.                            |
+| Perfect guard     | Start guarding within four ticks of contact. A perfect guard relieves pressure and stops chip damage.        |
+| Ultimate          | At full meter, land a grounded Guard + Arts attack. Arts alone throws your signature and keeps half the bar. |
+
+On a phone, you can slide a single thumb from Guard and release on Jab or Cross. Try a backdash to draw out a slow kick, then close the gap before your opponent recovers. Ace remembers repeated attacks between rounds.
+
+## Watch it again
+
+![A replay slowed to an eighth of its speed on Kaia’s roundhouse at Moon Gate, with the whole fight marked on the strip below](Replay.jpg)
+
+Every fight you finish is saved as the buttons both sides pressed, so a whole match takes about 2 KB and plays back with the real fighters. Star one to keep it after newer fights push the rest off the shelf. Replays stay in this browser.
+
+| In a replay           | Keyboard and mouse | Touch                    |
+| --------------------- | ------------------ | ------------------------ |
+| Play or pause         | Space or click     | Tap to pause, then again |
+| One second / frame    | ← → / , .          | Drag the strip / buttons |
+| Previous, next moment | ↓ / ↑              | Buttons                  |
+| Walk around           | Drag or W A S D    | Drag                     |
+| Move closer           | Wheel or Q / E     | Pinch                    |
+| Speed, 1× to ⅛        | 1 to 4             | Buttons                  |
+| Highlights            | H                  | Button                   |
+| Take a picture        | C                  | Button                   |
+| Film it               | V                  | Button                   |
+| Reset the camera      | R                  | Button                   |
+
+The strip shows both health lines, with a mark at every counter, long combo, signature and knockout. **Highlights** cuts the best of them together from new angles and slows down for the blow. **Picture** draws the moment again at up to 3840 pixels across. **Film** records what you see and hear, in browsers that can record a canvas, and you choose where to save or share it. On a controller the right stick moves the camera and the triggers zoom.
+
+## Getting out
+
+Nothing in Vesper works forever. Rivals and people have the same answers, and a good one uses them.
+
+- **Thrown again and again?** Tap Jab within 12 frames of the grab to escape it. Ducking lets a grab go over your head.
+- **Caught by the same string?** Guard its first blow at the right height, then hit back when **Opening** shows. A string you repeat is one your rival learns too.
+- **Stuck in a long combo?** Spend half a bar on a Break.
+- **Against the ring light?** Sidestep. You change places faster going around someone than through them.
+
+## Try an air combo
+
+![Kaia lands Tiger Knee in a phone-sized Practice session](TigerKnee.jpg)
+
+1. Start **Practice** with Kaia. Tap the combo name once for **Tiger Knee**. Push the joystick up, then tap **Kick** with your other thumb. On a keyboard, press **E** then **I**. Elara uses the same inputs for **Starfall**. Either punch button gives a hammer fist in the air.
+2. Reset with the circular arrow or **R**. Tap the combo name again for **Air juggle**. Hold the stick toward the opponent and tap **Cross**. Tap **Jab** as the opponent rises. On a keyboard use **D + K**, then **J**. The move strip lights up when the hits connect.
+3. For a harder follow-up, jump from the launcher and kick in the air. A blocked launcher leaves you on the ground. An early jump can clear a sweep, but your opponent can still knock you out of the air.
+
+## Learn a string
+
+![Kaia in the 3D fighter viewer](Kaia.jpg)
+
+**Kaia** fights close with a kickboxer’s guard. Tap **J → J → K** to land Ignition. For Overdrive, connect **J → K → I → L** with a full meter. Redline can beat a low guard. Supernova is **J → J → I → J → K → L**.
+
+![Elara demonstrating Moonfall](Moonfall.jpg)
+
+**Elara** uses a wider taekwondo stance. Tap **J → U → I** for Blue Hour. Try **U → I → I → L** for Eclipse. Moonfall tracks a sidestep but can be ducked. Blue Nova is **J → I → J → K → I → L**.
+
+![Heartbreaker, Sunwheel, Glass reversal and Citadel in motion](Signatures.jpg)
+
+| Fighter and stance           | First string        | Full-meter signature                                                                             | Six-hit finish              |
+| ---------------------------- | ------------------- | ------------------------------------------------------------------------------------------------ | --------------------------- |
+| **Rumi** · Peek-a-boo boxing | Spring load · J U K | **Heartbreaker** slips a high punch or grab on the way in.                                       | Punch drunk · U K J I K L   |
+| **Zuri** · Capoeira          | Skyline · J U I     | **Sunwheel** vaults a low sweep and follows a sidestep.                                          | Heliotrope · U I J U I L    |
+| **Veyra** · Baguazhang       | Still water · K I J | **Glass reversal** catches high and mid strikes. Low attacks, throws and signatures get through. | Looking glass · I J K U K L |
+| **Tara** · Kalaripayattu     | Twin claws · J J I  | **Citadel** shatters a held guard. A well-timed perfect guard still works.                       | Monsoon · K U K J I L       |
+
+Try **Space + L** at full meter on the ground. A clean hit starts Sugar Crash for Rumi, Solar Spiral for Zuri, Black Iris for Veyra or Temple Quake for Tara.
+
+Press the next button as the previous hit lands. A miss breaks the string. Block high to catch mid attacks, then shift into low guard to avoid a high punch or stop a sweep.

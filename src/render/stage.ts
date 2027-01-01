@@ -716,7 +716,9 @@ export class Stage {
     this.posed[p.side] = call
     anim.apply(
       {
-        clock,
+        // Her stance keeps its own time, and half of it is hands. The portrait
+        // always opens on the same beat, the one that leaves her face clear.
+        clock: call ? (seq!.tick + s) / 60 - 0.15 : clock,
         action: call === 'call' ? 'show' : call ? 'ready' : p.action,
         gesture: call === 'call' ? calls[p.id] : undefined,
         tick: call

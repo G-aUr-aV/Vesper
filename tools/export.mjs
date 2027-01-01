@@ -36,6 +36,8 @@ doc = doc.replace(/<link rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g, (_, file) 
     )
   return '<style>' + css + '</style>'
 })
+// A file opened from disk has no home screen to go to and nothing beside it.
+doc = doc.replace(/\s*<link\s[^>]*rel="(?:manifest|apple-touch-icon)"[^>]*>/g, '')
 // Vite produces one module for this single-page build. Fail closed if the
 // entry format changes instead of trying to strip arbitrary HTML tags.
 const entries = fs.readdirSync('dist/assets').filter((name) => /^index-[a-zA-Z0-9_-]+\.js$/.test(name))
@@ -50,7 +52,7 @@ const script = fs.readFileSync(path.join('dist/assets', entry), 'utf8')
 assert.ok(script.length > 10000)
 assert.ok(doc.includes('data:font/woff2;base64,'))
 assert.ok(!doc.includes('src="./assets/'))
-assert.ok(!doc.includes('href="./assets/'))
+assert.ok(!doc.includes('href="./'))
 const safe = (x) => x.replace(/<\/script/gi, '<\\/script')
 const notice = fs.readFileSync('dist/credits.txt', 'utf8').replaceAll('--', '- -')
 doc = doc.replace(
@@ -96,7 +98,7 @@ include('drizzle', /\.sql$/)
 include('tests', /\.mjs$/)
 include('tools', /\.(mjs|py|txt)$/)
 include('docs', /\.(md|jpg)$/)
-include('public', /\.(webp|glb|png|txt|mp3)$/)
+include('public', /\.(webp|glb|png|txt|mp3|jpg|webmanifest)$/)
 for (const file of [
   '.studio/duo.png',
   '.studio/challengers.png',
