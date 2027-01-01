@@ -9,6 +9,8 @@ export type Shot = {
   height: number
   center: number
   elevation: number
+  /** The camera's head on one side, in radians. */
+  roll?: number
 }
 const { PI, abs, sin, cos, max, min, exp } = Math
 const clamp = (n: number, a: number, b: number) => min(b, max(a, n))

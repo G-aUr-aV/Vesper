@@ -28,6 +28,7 @@ import { finish, lensing } from './finish'
 import type { Finish } from './finish'
 import { focus } from './focus'
 import { mirror } from './mirror'
+import { graphic } from './graphic'
 import { art } from '../assets'
 import { arenas, crown } from '../arenas'
 import type { Arena } from '../arenas'
@@ -271,7 +272,11 @@ export async function district(scene: T.Scene) {
   air.choose(current)
   const contacts = marks()
   deck.add(contacts.group)
-  scene.add(sky, under.mesh, deck, props.mesh, air.mesh)
+  // Everything that makes up the place, and the drawing that can stand in for it.
+  const place = new T.Group()
+  place.add(sky, deck, props.mesh, air.mesh, under.mesh)
+  const drawing = graphic()
+  scene.add(place, drawing.group)
   const forward = new T.Vector3()
   // Who is in the picture, and how close to them the lens is focused.
   let crowd: Actor[] = []
@@ -298,10 +303,12 @@ export async function district(scene: T.Scene) {
     if (train.near > 0) props.draught(-2, 2, train.near * 0.9)
     props.update(dt, !still, deck.visible, scenery.wind)
     under.mesh.visible = deck.visible && tier > 1
-    for (const actor of actors) actor.stand(deck.visible && tier > 0 ? floor : null, tier > 1)
+    const boards = deck.visible && !drawing.shown
+    for (const actor of actors) actor.stand(boards && tier > 0 ? floor : null, tier > 1)
     if (deck.visible) contacts.update(actors)
   }
   function render(gl: T.WebGPURenderer, camera: T.PerspectiveCamera) {
+    place.visible = !drawing.shown
     camera.getWorldDirection(forward)
     follow(camera)
     pull(camera)
@@ -368,6 +375,7 @@ export async function district(scene: T.Scene) {
     render,
     stir,
     frame: props.frame,
+    drawing,
     deck,
     sky,
     choose,

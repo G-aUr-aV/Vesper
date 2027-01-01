@@ -326,6 +326,7 @@ export class Cinema {
         }
       }
       if (playback.over) this.acc = 0
+      hud.film = stage
       hud.update(g, cues)
     }
     // The winner goes on breathing after the last tick of the tape.

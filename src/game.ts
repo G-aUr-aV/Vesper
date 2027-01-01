@@ -49,6 +49,7 @@ import { icon, item } from './ui/art'
 import {
   el,
   showHero,
+  billCard,
   rivalScreen,
   bots,
   loadSettings,
@@ -123,6 +124,11 @@ export class Game {
   /** The conversation on screen, and what was waiting for it. */
   play: Drama | null = null
   private captions = new Captions()
+  /** The card before a match, and the match it's holding back. */
+  private bill: { time: number; then: () => void } | null = null
+  /** Whether there's any ceremony at all: the door, and a card before a match.
+   * A rehearsal goes straight in. */
+  pomp = true
   private onward: (() => void) | null = null
   /** The stop whose scene has been played. Trying again goes straight in. */
   private told: { run: Run; stage: number } | null = null
@@ -288,6 +294,62 @@ export class Game {
     this.needsPaint = true
     then?.()
   }
+  /** The first thing anybody sees. Nothing may make a sound in a browser until it
+   * has been touched, so the evening waits for one press. */
+  greet() {
+    if (!this.pomp) return
+    front().hidden = true
+    el('stage').dataset.state = 'gate'
+    el('gate').hidden = false
+    this.stage.doorstep = -1
+    this.needsPaint = true
+  }
+  private enter() {
+    if (this.stage.doorstep === null || this.stage.doorstep >= 0) return
+    this.sound.open()
+    this.stage.doorstep = 0
+    el('gate').hidden = true
+    if (!this.config.motion) this.admit()
+  }
+  private admit() {
+    this.stage.doorstep = null
+    this.stage.reset()
+    this.stage.mood = 0
+    this.wipe()
+    front().hidden = false
+    el('stage').dataset.state = 'menu'
+    this.needsPaint = true
+  }
+  // Who is about to fight whom. Everybody has seen it once by the third second,
+  // and any button at all is enough to say so.
+  private announce(pair: [Identity, Identity], line: string, then: () => void) {
+    this.dismiss()
+    this.controls.live = false
+    front().hidden = true
+    el('match').hidden = true
+    el('stage').dataset.state = 'bill'
+    this.stage.arrange(...pair)
+    if (this.progress.run) this.dress(this.progress.run)
+    else this.outfit()
+    billCard(pair, line)
+    el('bill').hidden = false
+    el('narrator').textContent = pair.map((id) => roster[id].name).join(' versus ') + '. ' + line
+    this.bill = { time: 0, then }
+    this.stage.card = 0
+    this.sound.versus()
+  }
+  private raise() {
+    const { bill } = this
+    // The press that asked for the match mustn't also skip its card.
+    if (!bill || bill.time < 0.3) return
+    this.lower()
+    bill.then()
+  }
+  private lower() {
+    this.bill = this.stage.card = null
+    el('bill').hidden = true
+    this.needsPaint = true
+  }
   // The answer to a tap, a key or a button while somebody is talking.
   private reply(skip: boolean) {
     if (!this.play) return
@@ -398,6 +460,7 @@ export class Game {
     this.cinema = null
     this.onward = null
     if (this.play) this.curtain()
+    if (this.bill) this.lower()
     this.connection?.stop()
     this.connection = undefined
     this.hud.seat = this.sound.localSide = 0
@@ -437,12 +500,12 @@ export class Game {
     if (!this.config.motion) return
     const w = el('wipe')
     w.hidden = false
-    for (const anim of w.getAnimations()) {
+    for (const anim of w.getAnimations({ subtree: true })) {
       anim.cancel()
       anim.play()
     }
     window.clearTimeout(this.rewind)
-    this.rewind = window.setTimeout(() => (w.hidden = true), 495)
+    this.rewind = window.setTimeout(() => (w.hidden = true), 560)
   }
   configure() {
     const s = this.config
@@ -484,11 +547,23 @@ export class Game {
     // Nobody is holding anything while they watch.
     this.stage.touch = this.hud.touch = touch && !this.cinema
     this.hud.usingPad = this.controls.padActivity
+    el('knock').textContent = touch
+      ? 'Tap to start'
+      : this.hud.usingPad
+        ? 'Press any button'
+        : 'Press any key'
     const shown = this.cinema?.game ?? this.session
     if (shown) this.hud.redraw(shown)
     this.needsPaint = true
   }
-  start(mode: Mode, demo = false, test = false, guide: '' | 'lesson' | 'debut' = '', met = false) {
+  start(
+    mode: Mode,
+    demo = false,
+    test = false,
+    guide: '' | 'lesson' | 'debut' = '',
+    met = false,
+    announced = false,
+  ) {
     const run = this.progress.run
     const slot = run ? bout(run) : null
     const favorite = test ? 'kaia' : this.config.hero
@@ -500,6 +575,17 @@ export class Game {
         if (ok && source === this.scene && run === this.progress.run)
           this.start(mode, demo, test, guide, met)
       })
+      return
+    }
+    const seen = run
+      ? !met && this.told?.run === run && this.told.stage === run.stage
+      : this.scene === 'result'
+    const ceremony = this.pomp && this.config.motion && mode !== 'lab' && !demo && !guide && !seen
+    if (ceremony && !announced) {
+      const line = run ? place(run) + ' · ' : mode === 'duel' ? 'Local duel · ' : ''
+      this.announce([hero, rival], line + arenas[this.stage.env.current].name, () =>
+        this.start(mode, demo, test, guide, met, true),
+      )
       return
     }
     // The offline lobby offers a local duel. Release its network state
@@ -931,6 +1017,8 @@ export class Game {
   action(id: string) {
     if (this.disabled) return
     this.sound.unlock()
+    if (this.stage.doorstep !== null) return this.enter()
+    if (this.bill) return this.raise()
     if (this.play) {
       if (id === 'say' || id === 'skip-scene') this.reply(id !== 'say')
       return
@@ -1273,6 +1361,8 @@ export class Game {
   }
   navigate(action: string) {
     if (!action) return
+    if (this.stage.doorstep !== null) return this.enter()
+    if (this.bill) return this.raise()
     if (this.play) {
       if (['ok', 'pause', 'back'].includes(action)) this.reply(action !== 'ok')
       return
@@ -1371,6 +1461,14 @@ export class Game {
       }
       if (event.repeat) {
         if (!this.scene && this.session) event.preventDefault()
+        return
+      }
+      const waiting = this.stage.doorstep !== null
+      if (waiting || this.bill) {
+        if (code === 'Tab') return
+        event.preventDefault()
+        if (waiting) this.enter()
+        else this.raise()
         return
       }
       if (code === 'Escape' || code === 'KeyP') {
@@ -1534,8 +1632,13 @@ export class Game {
         this.sound.murmur(play.cast[play.speaker].id, letter)
       this.captions.update(play)
     }
-    const { cinema } = this
-    const g = play || cinema ? null : this.session
+    const { cinema, bill } = this
+    if (st.doorstep !== null && st.doorstep > 0.72) this.admit()
+    if (bill && (bill.time += dt) > 2.5) {
+      this.raise()
+      return
+    }
+    const g = play || cinema || bill ? null : this.session
     const online = this.connection?.status === 'playing' ? this.connection : undefined
     const start = online ? performance.now() : 0
     let alpha = 1
@@ -1641,6 +1744,7 @@ export class Game {
       cues.push(...g.cues.splice(0))
       for (const c of cues) this.sound.play(c, g)
       if (g.options.mode === 'versus') this.progress.tally(g, cues)
+      this.hud.film = st
       this.hud.update(g, cues)
       if (this.course) {
         this.hud.school(g, this.course)

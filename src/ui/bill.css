@@ -1,0 +1,290 @@
+/* The card before a match. The two of them fill the picture, so the words keep
+   to the corners: a name as large as it'll go, and what she fights with. */
+#bill {
+  --lean: -13.5deg;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  color: #fff;
+  cursor: pointer;
+}
+#bill[hidden] {
+  display: none;
+}
+#bill .side {
+  position: absolute;
+  bottom: calc(var(--bottom) + 4.2vh);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 50vw;
+  line-height: 1;
+}
+#bill .s0 {
+  left: calc(var(--left) + 3.4vw);
+}
+#bill .s1 {
+  right: calc(var(--right) + 3.4vw);
+  align-items: flex-end;
+}
+#bill .side b {
+  font: 400 clamp(54px, min(13.4vw, 25vh), 250px) / 0.98 var(--display);
+  text-transform: uppercase;
+  letter-spacing: -0.012em;
+  transform: skewX(-9deg);
+  text-shadow:
+    0.028em 0.034em var(--hue),
+    0.058em 0.07em #0b0716;
+}
+#bill .s0 {
+  --hue: var(--team0);
+}
+#bill .s1 {
+  --hue: var(--team1);
+}
+#bill .side small,
+#bill .side span {
+  white-space: nowrap;
+  transform: skewX(-9deg);
+  font: 800 clamp(13px, min(1.95vw, 3.6vh), 34px) / 1 var(--type);
+}
+#bill .side small {
+  margin: 0 0.3em 0.28em;
+  padding: 0.22em 0.62em 0.26em;
+  background: var(--hue);
+  color: #0b0716;
+}
+#bill .side span {
+  margin-top: 0.42em;
+  padding: 0.24em 0.66em 0.28em;
+  background: #0b0716;
+  color: var(--hue);
+}
+#billing {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--top) + 3.6vh);
+  left: calc(var(--left) + 3.4vw);
+  margin: 0;
+  padding: 0.3em 0.9em 0.34em;
+  transform: skewX(-9deg);
+  background: #0b0716;
+  font: 800 clamp(13px, min(1.7vw, 3.2vh), 30px) / 1 var(--type);
+}
+/* It lands on the cut, and the cut leans. */
+#bill .versus {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) skewX(-13deg);
+  font: 400 clamp(64px, min(15vw, 27vh), 290px) / 1 var(--display);
+  letter-spacing: -0.03em;
+  text-shadow:
+    0.03em 0.036em #ff3d2e,
+    0.07em 0.08em #0b0716;
+}
+[data-motion='on'] #bill .versus {
+  animation: clashIn 0.42s 0.25s cubic-bezier(0.16, 0.9, 0.24, 1) both;
+}
+[data-motion='on'] #bill .side {
+  animation: nameIn 0.44s 0.34s cubic-bezier(0.12, 0.86, 0.2, 1) both;
+}
+[data-motion='on'] #bill .s1 {
+  --from: 34%;
+  animation-delay: 0.42s;
+}
+[data-motion='on'] #billing {
+  animation: nameIn 0.36s 0.6s cubic-bezier(0.12, 0.86, 0.2, 1) both;
+}
+@keyframes clashIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(3.4) skewX(-13deg);
+  }
+  34% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.9) skewX(-13deg);
+  }
+  62% {
+    transform: translate(-50%, -50%) scale(1.06) skewX(-13deg);
+  }
+}
+@keyframes nameIn {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from, -34%));
+  }
+}
+@media (max-aspect-ratio: 93/100) {
+  #bill .side {
+    max-width: 92vw;
+  }
+  #bill .s0 {
+    align-items: flex-end;
+    bottom: 58.5vh;
+    left: auto;
+    right: calc(var(--right) + 5vw);
+  }
+  #bill .s1 {
+    bottom: calc(var(--bottom) + 4vh);
+    right: calc(var(--right) + 5vw);
+  }
+  #bill .side b {
+    font-size: min(25vw, 13vh);
+  }
+  #bill .side :is(small, span),
+  #billing {
+    font-size: min(4.6vw, 2.5vh);
+  }
+  #billing {
+    left: calc(var(--left) + 5vw);
+  }
+  #bill .versus {
+    font-size: min(27vw, 15vh);
+    transform: translate(-50%, -50%) skewX(-9deg) rotate(-16deg);
+  }
+  [data-motion='on'] #bill .versus {
+    animation-name: clashUp;
+  }
+}
+@keyframes clashUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(3.4) skewX(-9deg) rotate(-16deg);
+  }
+  34% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.9) skewX(-9deg) rotate(-16deg);
+  }
+  62% {
+    transform: translate(-50%, -50%) scale(1.06) skewX(-9deg) rotate(-16deg);
+  }
+}
+/* Every change of place opens along the same cut: two halves, a lit edge, and
+   the next thing behind them. */
+#wipe {
+  --team0: #ff4634;
+  --team1: #ff4634;
+  pointer-events: none;
+}
+#wipe i {
+  position: absolute;
+  top: -2%;
+  bottom: -2%;
+  width: 90%;
+  transform: skewX(-13.5deg);
+}
+#wipe i:first-child {
+  right: 50%;
+  background: linear-gradient(90deg, #0b0716 82%, color-mix(in srgb, var(--team0) 70%, #0b0716));
+  border-right: max(4px, 0.5vw) solid #fff2dd;
+  animation: partLeft 0.52s cubic-bezier(0.5, 0, 0.2, 1) both;
+}
+#wipe i:last-child {
+  left: 50%;
+  background: linear-gradient(-90deg, #0b0716 82%, color-mix(in srgb, var(--team1) 70%, #0b0716));
+  animation: partRight 0.52s cubic-bezier(0.5, 0, 0.2, 1) both;
+}
+@keyframes partLeft {
+  to {
+    transform: translateX(-76%) skewX(-13.5deg);
+  }
+}
+@keyframes partRight {
+  to {
+    transform: translateX(76%) skewX(-13.5deg);
+  }
+}
+@media (max-aspect-ratio: 93/100) {
+  #wipe i {
+    top: auto;
+    left: -4% !important;
+    right: -4% !important;
+    width: auto;
+    height: 76%;
+    transform: skewY(-16deg);
+  }
+  #wipe i:first-child {
+    bottom: 50%;
+    background: linear-gradient(#0b0716 76%, color-mix(in srgb, var(--team0) 70%, #0b0716));
+    border-right: 0;
+    border-bottom: max(4px, 0.9vw) solid #fff2dd;
+    animation-name: partUp;
+  }
+  #wipe i:last-child {
+    top: 50%;
+    bottom: auto;
+    background: linear-gradient(0deg, #0b0716 76%, color-mix(in srgb, var(--team1) 70%, #0b0716));
+    animation-name: partDown;
+  }
+}
+@keyframes partUp {
+  to {
+    transform: translateY(-92%) skewY(-16deg);
+  }
+}
+@keyframes partDown {
+  to {
+    transform: translateY(92%) skewY(-16deg);
+  }
+}
+/* The door. Everything waits for one press. */
+#gate {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  cursor: pointer;
+  color: var(--paper);
+  background:
+    linear-gradient(#0b0716b8, transparent 46%), linear-gradient(0deg, #0b0716d9, transparent 30%);
+}
+#gate[hidden] {
+  display: none;
+}
+#gate .marquee {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--top) + 9vh);
+  width: min(74vw, 106vh);
+  transform: translateX(-50%);
+}
+#gate .subtitle {
+  font-size: min(3.2vw, 4.6vh);
+}
+#knock {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bottom) + 7vh);
+  transform: translateX(-50%) skewX(-9deg);
+  padding: 0.34em 1.3em 0.4em;
+  background: #0b0716d0;
+  border: 0;
+  color: inherit;
+  white-space: nowrap;
+  font: 800 clamp(19px, min(2.7vw, 4.6vh), 44px) / 1 var(--type);
+}
+#stage[data-touch='on'] #knock {
+  font-size: clamp(22px, 5.4vmin, 44px);
+}
+[data-motion='on'] #knock {
+  animation: breathe 2.2s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (max-aspect-ratio: 93/100) {
+  #gate .marquee {
+    width: 88vw;
+    top: calc(var(--top) + 11vh);
+  }
+  #gate .subtitle {
+    font-size: 5.2vw;
+  }
+  #knock {
+    bottom: calc(var(--bottom) + 11vh);
+  }
+}

@@ -470,6 +470,61 @@ export class AudioDesk {
     this.beep(353, 713, 0.11)
     this.beep(540, 1080, 0.088, 0.042)
   }
+  /** The door. No sample has been fetched yet, so this one is made by hand: the
+   * air goes, something very large lands, and a chord is left ringing. */
+  open() {
+    const ctx = this.ctx
+    if (!this.enabled || !ctx) return
+    this.rush(0.3, 260, 5200, 0.34)
+    this.thump(1, 0, 0.02)
+    this.starlight(0.13, 0.045, 146.83, 3.4)
+    this.rush(0.24, 4200, 320, 0.3, 0.62)
+    this.thump(0.8, 0, 0.72)
+  }
+  // Air, pushed from one pitch to another.
+  private hiss?: AudioBuffer
+  rush(vol: number, from: number, to: number, length: number, delay = 0, pan = 0) {
+    const ctx = this.ctx
+    if (!this.enabled || !ctx) return
+    if (!this.hiss) {
+      this.hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
+      const data = this.hiss.getChannelData(0)
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    }
+    const t = ctx.currentTime + delay
+    const s = ctx.createBufferSource(),
+      f = ctx.createBiquadFilter(),
+      g = ctx.createGain()
+    s.buffer = this.hiss
+    f.type = 'bandpass'
+    f.Q.value = 0.9
+    f.frequency.setValueAtTime(from, t)
+    f.frequency.exponentialRampToValueAtTime(to, t + length)
+    g.gain.setValueAtTime(0.00001, t)
+    g.gain.exponentialRampToValueAtTime(vol, t + length * 0.55)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + length)
+    s.connect(f)
+    f.connect(g)
+    if (ctx.createStereoPanner && pan !== 0) {
+      const p = ctx.createStereoPanner()
+      p.pan.value = pan
+      g.connect(p)
+      p.connect(this.bus!)
+    } else g.connect(this.bus!)
+    s.start(t, Math.random() * 0.4)
+    s.stop(t + length + 0.02)
+  }
+  /** The card before a match: two halves come together, and the cut lights up. */
+  versus() {
+    this.silence()
+    this.sample('swerve', 0.5, 0.62)
+    this.sample('swerve', 0.42, 0.84, 0.3, 0.1)
+    this.sample('slam', 0.9, 0.86, 0, 0.3)
+    this.sample('burst', 0.62, 0.8, 0, 0.32)
+    this.sample('chime', 0.3, 0.5, 0, 0.34)
+    this.thump(1, 0, 0.3)
+    this.duck(0.85, 0.5)
+  }
   play(c: Cue, g: Fight) {
     const fighter = g.players[c.side],
       other = g.players[1 - c.side]
