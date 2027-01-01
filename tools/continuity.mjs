@@ -1,4 +1,4 @@
-import { drawn, poseTick } from '../src/render/pose.ts'
+import { apart, drawn, poseTick } from '../src/render/pose.ts'
 import { rig, point } from './rig.mjs'
 import { Fight, delta } from '../src/sim/fight.ts'
 import { tape, billing } from '../src/sim/exhibition.ts'
@@ -71,7 +71,7 @@ export const sampleMotion = (hz = 60, showcase = false, favorite = 'kaia', route
             walled: p.walled,
             felled: p.felled,
             defended: g.players[1 - j].guarding,
-            gap: g.distance,
+            gap: apart(g, frame / steps),
           },
           1 / hz,
         )

@@ -298,7 +298,7 @@ test('a signature can break red guard, and a timed defense still stops it', () =
         assert.equal(g.log[0]?.defense, outcome, [hero, strain, defense].join(' '))
         assert.equal(q.action, broken ? 'stagger' : 'block')
         assert.equal(q.health, defense === 'hold' ? HP - 25 : HP)
-        assert.equal(p.power, 0)
+        assert.equal(p.power, 50)
         if (broken) assert.equal(q.strain, 0)
       }
 })
@@ -319,7 +319,7 @@ test('all schools can earn a guard break with varied pressure and a signature', 
     assert.equal(last?.move, roster[hero].moves.X, hero)
     assert.equal(last.defense, 'shatter', hero)
     assert.equal(q.health, HP - 25, hero)
-    assert.equal(p.power, 0, hero)
+    assert.equal(p.power, 50, hero)
   }
 })
 

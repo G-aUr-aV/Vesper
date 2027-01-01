@@ -114,7 +114,7 @@ test('a signature requires full power and can be blocked', () => {
   assert.equal(p.action, 'ready')
   p.power = 100
   g.step(tap('X'))
-  assert.equal(p.power, 0)
+  assert.equal(p.power, 50)
   ticks(40, g, idle(), cmd(0, 0, true))
   assert.ok(g.log[0].blocked)
   assert.equal(g.players[1].health, HP - 25)

@@ -55,6 +55,7 @@ function beginner(c, g, s) {
     Object.assign(pad, { block: true, dash: true })
     s.wait = 20
   } else if (id === 'art' && close() && p.ready) {
+    Object.assign(pad, { block: true })
     pad.buttons.push('X')
     s.wait = 90
   }
