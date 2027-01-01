@@ -2,7 +2,7 @@ import { art } from '../assets'
 import { arenas, venues } from '../arenas'
 import type { Arena } from '../arenas'
 import type { Identity } from '../sim/moves'
-import { roster } from '../sim/moves'
+import { identities, roster } from '../sim/moves'
 import {
   colors,
   dyes,
@@ -15,8 +15,10 @@ import {
   styles,
 } from '../progress'
 import type { Progress, Look } from '../progress'
+import type { Fight } from '../sim/fight'
+import type { Tally } from '../tally'
 import { fighterFiles } from './fighters'
-import { panel } from './screen'
+import { panel, tape } from './screen'
 import { icon, square, item } from './art'
 
 export function banner(id: Arena, name: string, sub: string) {
@@ -31,7 +33,7 @@ export function arenaScreen(selected: Arena) {
   ${banner(id, arenas[id].name, arenas[id].place)}${id === selected ? icon('check') : ''}</button>`,
       )
       .join('')}</div>
-  <p class="detail">Your arena for Fight, Practice, Local duel and private rooms. The circuit has its own stops.</p>`,
+  <p class="detail">Your arena, and its music, for Fight, Practice, Local duel and private rooms. The circuit has its own stops.</p>`,
     'venuePanel',
   )
 }
@@ -67,6 +69,12 @@ export function recordsScreen(p: Progress) {
       .map(([n, label]) => `<span><strong>${n}</strong>${label}</span>`)
       .join('')}</div>
   <div class="trophyHead"><h3>Medals</h3><b>${c.xp} XP</b></div>
+  <div class="ranks" aria-label="Best grade with each fighter">${identities
+    .map(
+      (id) =>
+        `<span class="${c.grades[id] ? '' : 'none'}" style="--team: ${fighterFiles[id].color}" title="${roster[id].name}"><img src="${art(id + '.png')}" alt=""><b data-grade="${c.grades[id] ?? ''}">${c.grades[id] ?? '–'}</b><small>${roster[id].name}</small></span>`,
+    )
+    .join('')}</div>
   ${milestones.map((m) => `<div class="milestone ${m.done(c) ? 'earned' : ''}">${icon(m.done(c) ? 'cup' : 'lock')}<span><b>${m.name}</b><small>${m.goal}</small></span>${m.done(c) ? icon('check') : ''}</div>`).join('')}
   <p class="detail">${p.saved ? 'Saved in this browser. Practice drills and solo fights earn XP.' : 'Storage unavailable. Records last for this session only.'}</p>
   <div class="menuList">${item('wardrobe', 'Outfits & colors', icon('wardrobe'))}</div>`,
@@ -118,8 +126,9 @@ export function wardrobeScreen(p: Progress, hero: Identity, view: Look) {
     <div class="orbitKeys">${square('left', 'Rotate left', 'back')}<span>${icon('orbit')} Drag to rotate</span>${square('right', 'Rotate right', 'right')}</div>
     ${square('back', 'Close outfits', 'close')}`
 }
-export function summaryScreen(p: Progress, won: boolean) {
+export function summaryScreen(p: Progress, g: Fight, tally: Tally, medal: string) {
   const r = p.run!
+  const won = g.result === 0
   const endless = r.track === 'survival'
   const lead = r.cleared ? 'Circuit clear' : r.out ? (endless ? 'Run over' : 'Defeat') : 'Victory'
   const sub = r.cleared
@@ -137,9 +146,9 @@ export function summaryScreen(p: Progress, won: boolean) {
           : 'Next stage'
   return panel(
     lead,
-    `<p class="caption">${sub}</p>${rewards(p)}<div class="menuList">
+    `${medal}<p class="caption">${sub}</p>${r.cleared ? '' : tape(tally, g.players[0].id, g.players[1].id)}${rewards(p)}<div class="menuList">
   ${item('advance', again, icon('play'))}${item('home', 'Main menu', icon('back'))}</div>`,
-    'result',
+    'result' + (r.cleared ? ' cleared' : ''),
     false,
   )
 }

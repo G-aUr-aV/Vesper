@@ -7,6 +7,8 @@ import type { Actor, Who } from './model'
 import { Scaler } from './quality'
 import type { Quality } from './quality'
 import { Flares, isTurn } from './flares'
+import { light } from './light'
+import { breeze } from './weather'
 import type { Cue, Combatant } from '../sim/fight'
 import { Fight, delta } from '../sim/fight'
 import { counterpart, isAttack, moves, roster } from '../sim/moves'
@@ -98,6 +100,9 @@ export class Stage {
   target = new T.Vector3()
   lean = 0
   zoom = 0
+  // How far the lights are down, and how close the camera is on a knockout.
+  gloom = 0
+  drop = 0
   canvas: HTMLCanvasElement
   lost: Loss
   constructor(canvas: HTMLCanvasElement, lost: Loss) {
@@ -189,12 +194,13 @@ export class Stage {
       }
       other = twin
     }
-    for (const member of this.pair ?? []) member.figure.removeFromParent()
+    for (const member of this.pair ?? [])
+      for (const part of [member.figure, ...member.floor]) part.removeFromParent()
     this.hero = id
     this.mood = 0
     this.active = [lead, other]
     this.pair = [lead.actor, other.actor]
-    this.scene.add(lead.actor.figure, other.actor.figure)
+    for (const { figure, floor } of this.pair) this.scene.add(figure, ...floor)
     // Each 2048px atlas with its mip levels takes ~21 MiB on the GPU.
     // Keep this pair plus one recent pick. Reuse the decoded image on
     // return, so streaming textures never requires a second download.
@@ -214,7 +220,8 @@ export class Stage {
   reset() {
     for (const obj of this.active) obj.anim.reset()
     this.fx.reset()
-    this.outro = 0
+    this.outro = this.gloom = this.drop = 0
+    light.dim.value = 1
     this.snapFrame = true
     this.roundToken = null
   }
@@ -272,6 +279,10 @@ export class Stage {
     actor.figure.rotation.set(0, yaw - look, 0)
     actor.figure.scale.setScalar(1)
     actor.figure.position.set(side * cos(look), 0, side * sin(look))
+    // Rooftop wind, across the picture and toward the title. A tied tail needs
+    // more of it than loose hair before it shows past a shoulder.
+    const wind = k ? 34 : actor.id === 'tara' ? 11 : 15
+    this.active[0].anim.wind.set(-cos(look), 0.12, -sin(look)).multiplyScalar(wind)
     this.active[0].anim.apply(
       { ...standing(t), action: 'show', turn: (k || yaw < 0 ? 5 : -14) + this.aimX * 3 },
       dt,
@@ -287,7 +298,7 @@ export class Stage {
       },
       0,
     )
-    this.env.update(this.pair)
+    this.env.update(this.pair, this.scaler.tier, dt, this.reduced)
     this.fx.update(this.pair, this.cam, dt, this.scaler.tier > 0, null, this.reduced)
   }
   inspect(on: boolean) {
@@ -317,7 +328,8 @@ export class Stage {
     const offset = tall ? 0 : min(1.38, height * this.aspect * 0.225)
     const center = tall ? 0.94 - height * 0.21 : this.height < 540 ? 0.764 : 0.808
     const active = view.tick < moves[art].end
-    const action = active ? art : 'ready'
+    // Rumi's working guard covers her face. Here she lowers it for company.
+    const action = active ? art : actor.id === 'rumi' ? 'show' : 'ready'
     const tick = active ? view.tick : 0
     this.env.deck.visible = true
     this.pair[1].figure.visible = false
@@ -325,12 +337,13 @@ export class Stage {
     actor.figure.position.set(0, 0, 0)
     actor.figure.scale.setScalar(1)
     actor.figure.rotation.set(0, (k ? 0.535 : 0.072) - base, 0)
+    this.active[0].anim.wind.set(-cos(base), 0.12, -sin(base)).multiplyScalar(12)
     this.active[0].anim.apply({ ...standing(this.time), action, tick, gap: 1.17 }, dt * (active ? 0.5 : 1))
     this.lens(
       { x: -offset * cos(bearing), z: -offset * sin(bearing), height, center, elevation: 0.24, bearing },
       0,
     )
-    this.env.update(this.pair)
+    this.env.update(this.pair, this.scaler.tier, dt, this.reduced)
     this.fx.update(
       this.pair,
       this.cam,
@@ -366,6 +379,7 @@ export class Stage {
     figure.rotation.set(0, yaw, 0)
     figure.scale.set(p.facing, 1, 1)
     const win = g.result === p.side && g.phase !== 'fight' && !this.reduced
+    breeze(this.env.current, anim.wind)
     anim.apply(
       {
         clock,
@@ -385,6 +399,7 @@ export class Stage {
         reaction: p.reaction,
         impact: p.impact,
         walled: p.walled,
+        felled: p.felled,
         gap: g.distance,
         defended: g.players[1 - p.side].guarding,
         guardLow: p.guardLow,
@@ -396,6 +411,9 @@ export class Stage {
   // A falling fighter can extend well past her root. Track only the
   // outward displacement and lead the camera's damping by a few ticks.
   private clearance(i: 0 | 1, p: Combatant, bearing: number) {
+    // An upright screen has no room for a shove to outrun the camera. Open up
+    // for where the slide will end, as soon as it starts.
+    if (p.action === 'hurt' && this.aspect < 0.93) return 4.6 * Math.hypot(p.pushX, p.pushZ)
     if (p.action !== 'down' && p.action !== 'tumble' && p.action !== 'fall' && p.action !== 'stagger')
       return 0
     const actor = this.pair[i]
@@ -410,12 +428,33 @@ export class Stage {
     this.lean = clamp(this.lean + p.facing * push, -1.3, 1.3)
     this.zoom = max(this.zoom, close)
   }
+  // Lower the lights on the sky and the boards, never on the fighters, while a
+  // signature winds up and while the last blow of a round hangs in the air.
+  private lights(game: Fight, dt: number) {
+    let low = 0
+    if (!this.reduced) {
+      for (const p of game.players)
+        if (isAttack(p.action) && moves[p.action].special) {
+          const { start } = moves[p.action]
+          low = max(low, 0.52 * ease(0, 7, p.tick) * (1 - ease(start + 3, start + 17, p.tick)))
+        }
+      const seq = game.sequence
+      if (seq?.kind === 'ultimate') low = max(low, 0.56 * ease(0, 7, seq.tick))
+      if (game.phase === 'finish' && game.finishKO) low = max(low, 0.7 * (1 - ease(3, 24, game.elapsed)))
+    }
+    this.gloom = lerp(this.gloom, low, blend(dt, low > this.gloom ? 27 : 6))
+    light.dim.value = 1 - this.gloom
+  }
   track(game: Fight, s: number, dt: number, snap: boolean) {
     const [a, b] = this.pair.map((actor, i) => {
       const p = game.players[i]
       return p.action === 'roll' ? p : actor.figure.position
     })
-    const span = Math.hypot(a.x - b.x, a.z - b.z)
+    // A roll away is quicker than the damping. Open up for where it will end.
+    const back = max(
+      ...game.players.map((p) => (p.action === 'roll' ? -0.6 * p.dashX * (1 - ease(0, 20, p.tick)) : 0)),
+    )
+    const span = Math.hypot(a.x - b.x, a.z - b.z) + back
     const ratio = this.aspect
     const portrait = ratio < 0.93
     const thumbRoom = this.touch && ratio > 1
@@ -456,8 +495,13 @@ export class Stage {
       moonfall * 0.097 +
       wheel * (portrait ? 0 : 0.46) -
       end * 0.164
-    const left = portrait ? this.clearance(0, game.players[0], bearing) : 0
-    const right = portrait ? this.clearance(1, game.players[1], bearing) : 0
+    // A wide frame has the room, until a signature throws a body to its edge.
+    const thrown =
+      game.phase === 'finish' ? game.finishKO : game.phase === 'fight' && game.players.some((p) => p.felled)
+    const wide = thrown ? 0.8 * (1 - victory) : 0
+    const need = portrait ? 1 : wide
+    const left = need && need * this.clearance(0, game.players[0], bearing)
+    const right = need && need * this.clearance(1, game.players[1], bearing)
     height += (left + right) / ratio
     let center =
       0.968 +
@@ -481,9 +525,11 @@ export class Stage {
     const raised = winning === 'rumi' || winning === 'zuri'
     center = lerp(center, portrait ? 1.05 : raised ? 1.31 : 1.23, victory)
     height = lerp(height, portrait ? 1.98 : raised ? 1.84 : winning === 'kaia' ? 1.67 : 1.32, victory)
-    const lead = portrait
-      ? (right - left) * 0.5 * (1 - victory)
-      : 0.224 * height * ratio * victory + (thumbRoom ? 0.028 * space * ratio * (1 - victory) : 0)
+    const lead =
+      (right - left) * 0.5 * (1 - victory) +
+      (portrait
+        ? 0
+        : 0.224 * height * ratio * victory + (thumbRoom ? 0.028 * space * ratio * (1 - victory) : 0))
     const target = {
       x: lerp(x, winner.x, victory) + lead * cos(bearing),
       z: lerp(z, winner.z, victory) + lead * sin(bearing),
@@ -491,6 +537,51 @@ export class Stage {
       center,
       elevation,
       bearing,
+    }
+    // The knockout. Sink to the boards beside the body and go down with it.
+    const finale =
+      game.phase === 'finish' && game.finishKO && game.result !== null && !this.reduced
+        ? 1 - ease(37, 62, game.elapsed)
+        : 0
+    this.drop = lerp(this.drop, finale, blend(dt, finale > this.drop ? 6.5 : 30))
+    if (this.drop > 0.001 && game.result !== null) {
+      const k = this.drop
+      const bones = this.pair[1 - game.result].bones
+      const body = bones.Hips.matrixWorld.elements
+      const near = portrait ? 0.56 : 0.58
+      const turn = bearing + v * 0.5 * k
+      // Back off until the winner and the body both fit, however far she flew.
+      const across = (m: ArrayLike<number>) =>
+        (m[12] - winner.x) * cos(turn) + (m[14] - winner.z) * sin(turn)
+      const span = Math.abs(across(body))
+      // An upright screen has no width to spare. Measure her from crown to
+      // heel, and stand between the two of them.
+      const side = Math.sign(across(body)) || 1
+      const reach = max(
+        span,
+        side * across(bones.Head.matrixWorld.elements) + 0.12,
+        side * across(bones.LFoot.matrixWorld.elements),
+        side * across(bones.RFoot.matrixWorld.elements),
+      )
+      const low = portrait ? 3.2 : thumbRoom ? 2.28 : 2.14
+      const tall = clamp(
+        portrait ? (reach + 0.86) / ratio : (2 * near * span + 1.36) / ratio,
+        low,
+        portrait ? 6.4 : 3,
+      )
+      const shift = portrait ? side * ((reach - 0.16) * 0.5 - near * span) * k : 0
+      target.x = lerp(target.x, lerp(winner.x, body[12], near), k) + shift * cos(turn)
+      target.z = lerp(target.z, lerp(winner.z, body[14], near), k) + shift * sin(turn)
+      target.height = lerp(target.height, tall, k)
+      // A blow can find her in the air. Keep her head in the picture.
+      const aloft = max(0, body[13] - 0.95) * (1 - ease(12, 26, game.elapsed))
+      target.center = lerp(
+        target.center,
+        (portrait ? 0.93 : thumbRoom ? 0.9 : 0.85) + (tall - low) * (portrait ? 0.1 : 0.42) + aloft,
+        k,
+      )
+      target.elevation = lerp(target.elevation, -0.42, k)
+      target.bearing = turn
     }
     // Character entrances have two controlled camera cuts. The first and
     // last live frames always use the normal side view for input clarity.
@@ -626,10 +717,13 @@ export class Stage {
           (c.event === 'jump' || c.event === 'land' || c.event === 'dash' || c.event === 'fall')
         )
           this.fx.contact(this.pair[c.side], game.players[c.side], c.event)
+        // All of their weight arrives at once, boots and coat and pride.
+        if (c.event === 'fall') this.press(p, 0, 0.6)
       }
+      this.lights(game, dt)
       this.track(game, s, dt, changed || this.snapFrame || cues.some((c) => c.event === 'fight'))
       this.snapFrame = false
-      this.env.update(this.pair)
+      this.env.update(this.pair, this.scaler.tier, dt * (frozen ? 0.1 : game.rate), this.reduced)
       this.fx.update(
         this.pair,
         this.cam,

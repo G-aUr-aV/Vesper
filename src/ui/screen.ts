@@ -6,7 +6,9 @@ import { art } from '../assets'
 import type { Button, Identity } from '../sim/moves'
 import { fighterFiles, cycleFighter } from './fighters'
 import { identities, counterpart, roster, moves } from '../sim/moves'
-import type { Difficulty, Mode, Bot } from '../sim/fight'
+import type { Difficulty, Fight, Mode, Bot } from '../sim/fight'
+import { accuracy } from '../tally'
+import type { Grade, Tally } from '../tally'
 import type { RunStats } from '../render/frames'
 import type { Quality } from '../render/quality'
 import { keys, keys2, pad } from '../controls'
@@ -91,7 +93,7 @@ const life = (i: number) => `<div class="player p${i}" id="p${i}">
      <div class="strain"><div id="guard${i}"></div></div><div class="charge"><div class="fuel"><div id="fuel${i}"></div></div><div class="pips" id="trait${i}" aria-hidden="true"><i></i><i></i><i></i></div><span id="special${i}"></span></div>
    </div>
  </div>
- <div class="combo c${i}" id="combo${i}" hidden><small id="counter${i}"></small><div><strong id="hits${i}"></strong> <b id="hitWord${i}"></b></div><em id="damage${i}"></em></div>`
+ <div class="combo c${i}" id="combo${i}" hidden><small id="counter${i}"></small><div id="count${i}"><strong id="hits${i}"></strong> <b id="hitWord${i}"></b></div><em id="damage${i}"></em></div>`
 const press = (cmd: string, label: string, symbol = '') =>
   `<button tabindex="-1" aria-label="${label}" data-game="${cmd}" id="pad${cmd}">${symbol}<span>${label}</span></button>`
 export function mount() {
@@ -217,6 +219,7 @@ export function identity(hero: Identity, rival: Identity, mode: Mode, seat: numb
 export function codes(which: 'keyboard' | 'pad' | 'touch' | 'second', hero: Identity) {
   return which === 'touch' ? shorts[hero] : which === 'pad' ? pad : which === 'second' ? keys2 : keys
 }
+// A browser never breaks a line at ›, so a long route needs the hint to wrap.
 export const routeKeys = (route: string, which: keyof typeof controlLabels, hero: Identity, active = 0) => {
   const labels = codes(which, hero)
   const jump = { keyboard: 'E', pad: '↑', second: '8', touch: '↑' }[which]
@@ -229,7 +232,7 @@ export const routeKeys = (route: string, which: keyof typeof controlLabels, hero
     .map((key, i) =>
       i === 0 || route.slice(i - 1, i + 1) === '>>'
         ? key
-        : `<span class="arrow">${route[i - 1] === 'G' || (route[i - 1] === '>' && route[i - 2] !== '>') ? '+' : '›'}</span>` +
+        : `<span class="arrow">${route[i - 1] === 'G' || (route[i - 1] === '>' && route[i - 2] !== '>') ? '+' : '›'}<wbr></span>` +
           key,
     )
     .join('')
@@ -256,23 +259,52 @@ export function pauseScreen(lab: boolean) {
     false,
   )
 }
-export function resultScreen(
-  hero: Identity,
-  rival: Identity,
-  winner: 0 | 1,
-  score: number[],
-  hits: number,
-  mode: Mode,
-  arena: string,
-) {
-  const name = winner === 0 ? hero : rival
+// Both fighters' numbers on one bar each. The better one is the bright one.
+export function tape(tally: Tally, hero: Identity, rival: Identity) {
+  const [one, two] = tally.sheets
+  const rows = [
+    ['Damage', one.damage, two.damage, ''],
+    ['Strikes landed', accuracy(one), accuracy(two), '%'],
+    ['Longest string', one.best, two.best, ''],
+    ['Parries & perfect guards', one.reads, two.reads, ''],
+    ['Arts landed', one.arts, two.arts, ''],
+  ] as const
+  const colors = [fighterFiles[hero].color, hero === rival ? '#d8cfe6' : fighterFiles[rival].color]
+  return `<div class="tape" style="--one: ${colors[0]}; --two: ${colors[1]}">${rows
+    .map(([label, a, b, unit]) => {
+      const share = a + b ? Math.round((100 * a) / (a + b)) : 50
+      return `<div class="${a === b ? 'even' : ''}"><b class="${a >= b && a ? 'top' : ''}">${a}${unit}</b><span>${label}</span><b class="${b >= a && b ? 'top' : ''}">${b}${unit}</b><i><u style="width: ${share}%"></u></i></div>`
+    })
+    .join('')}</div>`
+}
+export function faceoff(g: Fight) {
+  const face = (i: 0 | 1) => {
+    const id = g.players[i].id
+    return `<span class="${g.result === i ? '' : 'lost'}" style="--team: ${fighterFiles[id].color}"><i>${portrait(id)}</i><b>${roster[id].name}</b></span>`
+  }
+  return `<div class="faceoff">${face(0)}<strong>${g.players[0].wins} – ${g.players[1].wins}</strong>${face(1)}</div>`
+}
+export const stamp = (grade: Grade, record: boolean) =>
+  `<div class="grade" data-grade="${grade}" role="img" aria-label="Grade ${grade}${record ? ', your best with this fighter' : ''}"><b>${grade}</b><small>${record ? 'New best' : 'Grade'}</small></div>`
+export function resultScreen(g: Fight, tally: Tally, medal: string, arena: string) {
+  const winner = g.result!
+  const duel = g.options.mode === 'duel'
+  const [hero, rival] = g.players.map((p) => p.id)
   return panel(
-    roster[name].name + ' wins',
-    `<div class="resultLine"><span>${mode === 'duel' ? 'Local duel' : winner ? 'Defeat' : 'Victory'}</span><b>${score[0]} – ${score[1]}</b></div>
+    roster[g.players[winner].id].name + ' wins',
+    `${medal}${faceoff(g)}${tape(tally, hero, rival)}
  <div class="menuList">${item('again', 'Rematch', icon('next'))}${item('home', 'Main menu', emblem)}</div>`,
     'result',
     false,
-    mode === 'duel' ? 'Player ' + (winner + 1) : hits > 1 ? 'Best string · ' + hits + ' hits' : arena,
+    (duel
+      ? 'Player ' + (winner + 1)
+      : winner
+        ? 'Defeat'
+        : tally.flawless === g.players[0].wins
+          ? 'Flawless victory'
+          : 'Victory') +
+      ' · ' +
+      arena,
   )
 }
 export function settingScreen(s: Settings, status: string, inMatch: boolean) {
@@ -342,6 +374,9 @@ export function guideScreen(
  <div><h3>Controls</h3>
  ${directions.map((a, i) => `<div class="guideRow">${actions[i]}<kbd class="${i === 6 ? 'x' : ''}">${a}</kbd></div>`).join('')}
  <div class="buttonsList">${(['A', 'B', 'C', 'D'] as Button[]).map((b) => `<div><kbd>${labels[b]}</kbd> ${moves[meta.moves[b]].name}</div>`).join('')}</div>
+ <p class="detail"><b>${meta.trait.name}.</b> ${meta.trait.line}</p>
+ <p class="detail">Launch with forward + ${labels.B}, then juggle with ${labels.A}. Chain hits to charge your art. ${meta.tip}</p>
+ <p class="detail">${device === 'second' ? 'Use the number row. A second player can also use a connected gamepad.' : device === 'touch' ? 'Push the stick up to jump, or diagonally up to leap left or right. Use an attack in the air. Hold down and Guard to block a sweep.' : 'Double tap a direction to dash. Sidestep a straight punch, or duck under a high kick with low guard.'}</p>
  </div>
  <div><h3>${meta.name} · ${meta.school}</h3>
  ${meta.routes.map(([label, route]) => `<div class="guideRow"><span>${label}</span><div>${routeKeys(route, device, player)}</div></div>`).join('')}
@@ -352,9 +387,6 @@ export function guideScreen(
  <div class="guideRow"><span>${moves[meta.back.C].name} / ${moves[meta.back.D].name}</span><div>Back + <kbd>${labels.C}</kbd> / <kbd>${labels.D}</kbd></div></div>
  <div class="guideRow"><span>${moves[meta.forward].name}</span><div>Forward + <kbd>${labels.D}</kbd></div></div>
  <div class="guideRow"><span>${moves[meta.rush].name}</span><div>Dash in › <kbd>${labels.D}</kbd></div></div>
- <p class="detail"><b>${meta.trait.name}.</b> ${meta.trait.line}</p>
- <p class="detail">Launch with forward + ${labels.B}, then juggle with ${labels.A}. Chain hits to charge your art. ${meta.tip}</p>
- <p class="detail">${device === 'second' ? 'Use the number row. A second player can also use a connected gamepad.' : device === 'touch' ? 'Push the stick up to jump, or diagonally up to leap left or right. Use an attack in the air. Hold down and Guard to block a sweep.' : 'Double tap a direction to dash. Sidestep a straight punch, or duck under a high kick with low guard.'}</p>
  </div></div>
  <h3>Advanced techniques</h3>
  ${[

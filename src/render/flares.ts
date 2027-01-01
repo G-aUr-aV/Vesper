@@ -1,8 +1,9 @@
 import * as T from 'three/webgpu'
-import type { Actor } from './model'
-import type { Cue, Combatant } from '../sim/fight'
-import { isAttack, moves, launches, inFlight } from '../sim/moves'
-import type { Strike } from '../sim/moves'
+import { light } from './light.ts'
+import type { Actor } from './model.ts'
+import type { Cue, Combatant } from '../sim/fight.ts'
+import { isAttack, moves, launches, inFlight } from '../sim/moves.ts'
+import type { Strike } from '../sim/moves.ts'
 const { PI, sin, cos, pow, min, max } = Math
 const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 type V = T.Vector3
@@ -197,7 +198,7 @@ type HitFx = {
 type Trace = { age: number; p: V; q: V; large: boolean }
 // The six moments a bout turns on. Each is a shape of its own, so a player
 // can tell a break from a surge in the corner of an eye.
-const waves = { surge: 0.36, burst: 0.44, crumple: 0.58, rim: 0.72, armor: 0.4, trait: 0.3 }
+const waves = { surge: 0.36, burst: 0.44, crumple: 0.58, rim: 0.72, armor: 0.4, trait: 0.3, slam: 0.62 }
 export type Turn = keyof typeof waves
 type Wave = { kind: Turn; p: V; dir: V; age: number; tint: T.Color; accent: T.Color }
 export const isTurn = (event: string): event is Turn => event in waves
@@ -243,6 +244,7 @@ export class Flares {
       dz = cos(p.yaw) * drive - sin(p.yaw) * side
     const joint = type === 'fall' ? 'Hips' : landing ? 'LFoot' : 'RFoot'
     const { x, z } = actor.bones[joint].getWorldPosition(v())
+    if (type === 'fall') this.slam(actor, v(x, 0.01, z))
     this.contacts.unshift({
       x,
       z,
@@ -253,6 +255,13 @@ export class Flares {
       dz: landing ? 0 : dz,
     })
     if (this.contacts.length > 4) this.contacts.pop()
+  }
+  // A whole body meets the boards.
+  private slam(actor: Actor, p: V) {
+    const { glow, hot } = palette[actor.id]
+    this.waves.unshift({ kind: 'slam', p, dir: v(), age: 0, tint: glow, accent: hot })
+    if (this.waves.length > 5) this.waves.pop()
+    this.intensity = max(this.intensity, 1.75)
   }
   turn(kind: Turn, actor: Actor, yaw: number, reduced: boolean) {
     const { edge, hot, glow } = palette[actor.id]
@@ -276,16 +285,15 @@ export class Flares {
     const id = cue.side,
       attacker = actors[id],
       victim = actors[1 - id]
+    // The shock of a Break can be guarded too, and it has no limb behind it.
     const block = cue.event === 'clash',
-      move = cue.move!,
-      special = moves[move].special
+      move = cue.move,
+      special = !!move && !!moves[move].special,
+      level = move ? moves[move].level : 'mid'
     const { edge, glow, hot } = palette[attacker.id]
-    const weapon = tip(attacker, move)
-    const joint =
-      victim.bones[
-        moves[move].level === 'high' ? 'Head' : moves[move].level === 'low' ? 'LLowerLeg' : 'UpperChest'
-      ]
-    const target = block && moves[move].level !== 'low' ? victim.bones.LLowerArm : joint
+    const weapon = move ? tip(attacker, move) : attacker.bones.Chest.getWorldPosition(v())
+    const joint = victim.bones[level === 'high' ? 'Head' : level === 'low' ? 'LLowerLeg' : 'UpperChest']
+    const target = block && level !== 'low' ? victim.bones.LLowerArm : joint
     const p = weapon.clone().lerp(target.getWorldPosition(v()), block ? 0.49 : 0.245)
     // A high kick can connect with the hips or the knee on a launched fighter.
     // Anchor the burst to the actual striking point, not the airborne head.
@@ -490,20 +498,29 @@ export class Flares {
       lamp(p, tint, 2.4, flash * 0.8)
       lamp(p, white, 0.9, flash * 0.7)
     } else if (kind === 'crumple') {
-      const star = clip(1 - age / 0.2)
-      if (star > 0)
-        for (let i = 0; i < 8; i++) {
-          const angle = (i * PI) / 4 + 0.2,
-            far = (i % 2 ? 0.58 : 1.18) * (0.55 + 0.45 * open)
-          const q = p
+      // Three bent blades drive through the body one behind the other, and
+      // she folds around them. `dir` is the way she faces, into the blow.
+      for (let i = 0; i < 3; i++) {
+        const u = clip((age - i * 0.045) / 0.3)
+        if (!u || u >= 1) continue
+        const k = pow(1 - u, 1.4),
+          near = 0.5 - 1.05 * (1 - pow(1 - u, 2.4)) + 0.13 * i,
+          tall = (0.3 + 0.5 * u) * (1 - 0.2 * i),
+          bend = 0.34 + 0.3 * u
+        const nose = p
+          .clone()
+          .addScaledVector(eye, 0.12)
+          .addScaledVector(dir, near - bend)
+        for (const way of [1, -1]) {
+          const wing = nose
             .clone()
-            .addScaledVector(eye, 0.12)
-            .addScaledVector(right, cos(angle) * far)
-            .addScaledVector(up, sin(angle) * far)
-          streak(p.clone().addScaledVector(eye, 0.12), q, 0.056 * star, i % 2 ? accent : white, star * 0.94)
+            .addScaledVector(dir, bend)
+            .addScaledVector(up, way * tall)
+          streak(nose, wing, 0.1 * k + 0.008, i ? accent : white, k, k * 0.1)
+          streak(nose, wing, 0.19 * k, tint, k * 0.5, 0)
         }
-      hoop(p, right, up, 0.12 + 0.76 * open, 0.2 * fade + 0.012, accent, fade * fade)
-      hoop(p, right, up, 0.06 + 0.44 * open, 0.03, white, fade * fade * 0.8)
+      }
+      lamp(p, white, 0.8, flash * 0.8)
       // Spent light hangs, then drops with her.
       if (!reduced)
         for (let i = 0; i < (many ? 26 : 13); i++) {
@@ -521,7 +538,33 @@ export class Flares {
             fade,
           )
         }
-      lamp(p, tint, 1.7, star * 0.66)
+      lamp(p, tint, 1.7, clip(1 - age / 0.2) * 0.66)
+    } else if (kind === 'slam') {
+      const flat = v(1, 0, 0),
+        deep = v(0, 0, 1)
+      hoop(p, flat, deep, 0.2 + 1.5 * open, 0.3 * fade + 0.01, tint, fade * fade * 0.6)
+      hoop(p, flat, deep, 0.12 + 0.95 * open, 0.05 * fade + 0.006, white, fade * fade * 0.85)
+      // Dust rolls out along the boards and thins as it climbs.
+      const n = many ? 11 : 6
+      for (let i = 0; i < n; i++) {
+        const angle = i * 2.39996,
+          far = (0.25 + 1.05 * open) * (0.7 + 0.3 * sin(i * 5.3))
+        const q = p
+          .clone()
+          .addScaledVector(flat, cos(angle) * far)
+          .addScaledVector(deep, sin(angle) * far * 0.8)
+        q.y = 0.05 + 0.2 * open * (0.6 + 0.4 * sin(i * 3.1))
+        lamp(q, tint, 0.3 + 0.55 * open, 0.15 * fade, 1.5)
+        // Chips skip away low, along the line they were thrown.
+        const chip = q.clone().setY(0.03 + (0.34 + 0.3 * sin(i * 7.7)) * 4 * t * (1 - t))
+        const tail = chip
+          .clone()
+          .addScaledVector(flat, -cos(angle) * 0.24 * fade)
+          .addScaledVector(deep, -sin(angle) * 0.2 * fade)
+        tail.y -= 0.09 * (1 - 2 * t)
+        streak(chip, tail, 0.008, i % 3 ? accent : white, fade * 0.85)
+      }
+      lamp(p, white, 1.3, flash * 0.75, 1.7)
     } else if (kind === 'rim') {
       // The ring itself answers: a curtain of light where the body met it.
       const center = Math.atan2(p.x, p.z),
@@ -829,6 +872,7 @@ export class Flares {
     this.intensity *= Math.exp(-12 * dt)
     this.clock += dt
     for (const actor of actors) actor.material.color.setScalar(1)
+    light.flashColor.value.setScalar(0)
     if (
       !this.contacts.length &&
       !this.impacts.length &&
@@ -898,8 +942,16 @@ export class Flares {
     }
     while (this.contacts.length && this.contacts[this.contacts.length - 1].age > 0.43) this.contacts.pop()
     const halo = v()
+    let brightest = 0.05
     const lamp = (p: V, col: T.Color, size: number, opacity: number, ratio = 1) => {
       if (opacity < 0.012) return
+      // The strongest glow on screen also falls on the bodies and the floor.
+      const power = size * opacity
+      if (power > brightest) {
+        brightest = power
+        light.flash.value.copy(p)
+        light.flashColor.value.copy(col).multiplyScalar(min(2.6, power * 1.9) * (reduced ? 0.3 : 1))
+      }
       halo.copy(p).addScaledVector(eye, 0.073)
       const point = (out: V, axis: number[], radius: number) =>
         out

@@ -71,11 +71,16 @@ const instance = await start()
 try {
   const { get } = instance
   let checked = 0
+  const spared = new Set(['neon', 'shrine', 'summit', 'tide'].map((n) => path.join('art', n + '.mp3')))
   for (const file of readdirSync('dist', { recursive: true })) {
     const p = path.join('dist', file)
     if (!statSync(p).isFile()) continue
     const key = file === 'index.html' ? '/' : '/' + file.split(path.sep).join('/') + '?v=5'
     const res = await get(key)
+    if (spared.has(file)) {
+      assert.equal(res.status, 404, file)
+      continue
+    }
     assert.equal(res.status, 200, file)
     assert.ok(res.headers.has('content-type'), file)
     assert.equal(hash(Buffer.from(await res.arrayBuffer())), hash(readFileSync(p)), file)

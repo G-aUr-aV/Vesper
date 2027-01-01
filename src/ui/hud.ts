@@ -5,6 +5,7 @@ import { HP, HALF } from '../sim/fight'
 import type { Fight, Cue, Combatant } from '../sim/fight'
 import { drills, lessons } from '../training'
 import type { Practice } from '../training'
+import { Tally } from '../tally'
 import { pad, keys } from '../controls'
 function set(id: string, t: string) {
   const node = el(id)
@@ -54,6 +55,8 @@ export class HUD {
   arenaName = 'Midnight District'
   seat = 0
   hintsKey = ''
+  tally = new Tally()
+  finisher = ''
   start(g: Fight, touch: boolean, usingPad: boolean) {
     this.which = 0
     this.opening = true
@@ -63,6 +66,8 @@ export class HUD {
     this.feedback = ['', '']
     this.ends = [0, 0]
     this.hintsKey = ''
+    this.tally.reset()
+    this.finisher = ''
     this.touch = touch
     this.usingPad = usingPad
     identity(g.players[0].id, g.players[1].id, g.options.mode, this.seat)
@@ -205,15 +210,20 @@ export class HUD {
     switch (cue.event) {
       case 'hit': {
         this.lessonHit(g, cue)
+        if (cue.move && !g.players[1 - i].health) this.finisher = moves[cue.move].name
         const n = p.hits
         const airborne = g.players[1 - i].juggle > 1
         if (cue.move && !airborne && (inFlight(cue.move) || launches(cue.move)))
           this.note(g, moves[cue.move].name, 27, i)
         if (n >= 2 || cue.counter) {
-          set('counter' + i, airborne ? 'Air juggle' : cue.counter ? 'Counter' : '')
+          const praise = n > 8 ? 'Unreal' : n > 6 ? 'Relentless' : n > 4 ? 'Fierce' : ''
+          set('counter' + i, praise || (airborne ? 'Air juggle' : cue.counter ? 'Counter' : ''))
           set('hits' + i, n >= 2 ? String(n) : '')
           set('hitWord' + i, n >= 2 ? 'Hits' : '')
+          toggle('count' + i, n >= 2)
           set('damage' + i, p.total + ' damage')
+          const heat = String(Math.min(3, Math.floor(n / 2.5)))
+          if (el('combo' + i).dataset.heat !== heat) el('combo' + i).dataset.heat = heat
           this.ends[i] = g.beat + 63
           this.ends[1 - i] = 0
           const node = el('combo' + i)
@@ -322,6 +332,7 @@ export class HUD {
     if (this.refill && !jump)
       for (const id of ['hp', 'delay', 'fuel']) for (let i = 0; i < 2; i++) el(id + i).style.transition = ''
     this.refill = jump
+    this.tally.take(g, cues)
     for (const c of cues) this.event(g, c)
     const timer = g.lab ? '∞' : String(g.seconds).padStart(2, '0')
     set('seconds', timer)
@@ -399,7 +410,15 @@ export class HUD {
       )
     } else if (phase === 'fight' && elapsed < 18 && this.opening && !g.lab) this.shout('Fight', 'fight')
     else if (phase === 'finish' && elapsed >= 5 && elapsed < 62)
-      this.shout(g.result === null ? 'Draw' : g.finishKO ? 'K.O.' : 'Time', 'ko')
+      this.shout(
+        g.result === null ? 'Draw' : g.finishKO ? 'K.O.' : 'Time',
+        'ko',
+        g.finishKO && g.result !== null
+          ? g.players[g.result].health === HP
+            ? 'Flawless'
+            : this.finisher
+          : '',
+      )
     else if (phase === 'finish' && !g.matchOver && elapsed >= 65 && elapsed < 112)
       this.shout(g.title, 'win')
     else this.shout('')

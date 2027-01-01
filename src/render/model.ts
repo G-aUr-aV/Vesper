@@ -1,4 +1,6 @@
-import { skin } from './skin'
+import { reflection, shadow, skin } from './skin'
+import { light } from './light'
+import { rim } from './district'
 import type { Look } from '../progress'
 import { art } from '../assets'
 import * as T from 'three/webgpu'
@@ -34,12 +36,14 @@ export async function loadRole(id: Who) {
   for (let i = 0; i < source.count; i++) {
     for (let c = 0; c < 3; c++)
       ink[i * 4 + c] = Math.round(255 * Math.pow(source.getComponent(i, c), 1 / 2.2))
-    ink[i * 4 + 3] = 255
+    // How open this spot is to the sky, baked by tools/relief.mjs.
+    ink[i * 4 + 3] = Math.round(255 * source.getW(i))
   }
   geo.setAttribute('color', new T.Uint8BufferAttribute(ink, 4, true))
+  geo.setAttribute('relief', geo.getAttribute('_relief'))
+  geo.deleteAttribute('_relief')
   const material = new T.MeshBasicNodeMaterial({
     map,
-    vertexColors: true,
     side: T.DoubleSide,
     toneMapped: false,
   })
@@ -64,7 +68,15 @@ function rig(
   const bones = Object.fromEntries(body.skeleton.bones.map((b) => [b.name, b]))
   const geo = body.geometry
   body.material = material
-  const palette = skin(body, material)
+  const rigged = skin(body, material)
+  const ground = shadow(body, rigged, material.map!, rim)
+  const mirrored = reflection(body, rigged, material.map!, rim)
+  for (const { mesh } of [ground, mirrored]) {
+    for (const [key, value] of Object.entries(geo.attributes)) mesh.geometry.setAttribute(key, value)
+    // Both follow the body exactly, so they can share its place in the world.
+    mesh.matrixWorldAutoUpdate = mesh.matrixAutoUpdate = false
+    mesh.matrixWorld = body.matrixWorld
+  }
   body.frustumCulled = false
   body.renderOrder = -2
   figure.name = id
@@ -74,8 +86,7 @@ function rig(
   let selection = 0,
     dye = 0,
     level = 1
-  const detail = (value: number) => {
-    level = value
+  const cut = (level: number) => {
     const key = selection * 3 + level
     let index = cuts.get(key)
     if (!index) {
@@ -93,7 +104,27 @@ function rig(
       }
       cuts.set(key, index)
     }
+    return index
+  }
+  const detail = (value: number) => {
+    level = value
+    const index = cut(level)
     if (geo.index !== index) geo.setIndex(index)
+    for (const { mesh } of [ground, mirrored]) mesh.geometry.setIndex(cut(0))
+  }
+  // What the floor shows of this fighter: where her light stops, and, on a
+  // good graphics tier, her reflection.
+  const stand = (floor: T.Texture | null, polished: boolean) => {
+    const on = figure.visible && !!floor
+    ground.mesh.visible = on
+    mirrored.mesh.visible = on && polished
+    if (!on) return
+    ground.map.value = floor
+    const hips = bones.Hips.matrixWorld.elements
+    ground.centre.value.set(
+      hips[12] + light.cast.value.x * hips[13],
+      hips[14] + light.cast.value.y * hips[13],
+    )
   }
   const outfit = (look: Look) => {
     selection = (look.coat ? 1 : 0) + (look.charm ? 2 : 0)
@@ -147,7 +178,18 @@ function rig(
     mesh.geometry = g
     return rig(id, other, material.clone(), indices, ink)
   }
-  return { id, figure, bones, body, material, palette, detail, outfit, mirror }
+  return {
+    id,
+    figure,
+    bones,
+    body,
+    material,
+    floor: [mirrored.mesh, ground.mesh],
+    stand,
+    detail,
+    outfit,
+    mirror,
+  }
 }
 export type Actor = {
   id: Who
@@ -155,7 +197,8 @@ export type Actor = {
   body: T.SkinnedMesh
   bones: Record<string, T.Bone>
   material: T.MeshBasicNodeMaterial
-  palette: ReturnType<typeof skin>
+  floor: T.Mesh[]
+  stand: (floor: T.Texture | null, polished: boolean) => void
   detail: (level: number) => void
   outfit: (look: Look) => void
   mirror: () => Actor

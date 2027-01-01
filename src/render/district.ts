@@ -1,9 +1,23 @@
 import * as T from 'three/webgpu'
+import {
+  Fn,
+  materialColor,
+  positionGeometry,
+  positionWorld,
+  step,
+  varying,
+  vec4,
+  vertexColor,
+} from 'three/tsl'
+import { follow, illuminate, light } from './light'
+import { weather } from './weather'
 import { art } from '../assets'
 import { arenas } from '../arenas'
 import type { Arena } from '../arenas'
 import type { Actor } from './model'
 
+// Where the printed floor ends and the drop begins.
+export const rim = 6.36
 // Six flat ellipses are printed under the players in one tiny batch.
 // A fixed centre mark keeps a leap legible. Smaller ones follow each shoe.
 function marks() {
@@ -65,7 +79,7 @@ function marks() {
 // around the rim stop the platform looking paper-thin from tall camera angles.
 function roof(map: T.Texture) {
   const n = 72,
-    r = 6.36
+    r = rim
   const pos = [0, 0, 0],
     uv = [0.5, 0.5],
     color = [1, 1, 1],
@@ -98,7 +112,22 @@ function roof(map: T.Texture) {
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   geo.setAttribute('color', new T.Float32BufferAttribute(color, 3))
   geo.setIndex(ix)
-  const deck = new T.Mesh(geo, new T.MeshBasicMaterial({ map, vertexColors: true }))
+  const material = new T.MeshBasicNodeMaterial({ map })
+  const top = varying(step(-0.001, positionGeometry.y))
+  material.colorNode = Fn(() => {
+    const paint = materialColor.rgb.mul(vertexColor().rgb)
+    // A heavy blow throws its light across the boards as well.
+    const gap = light.flash.sub(positionWorld)
+    const glow = light.flashColor.div(gap.dot(gap).mul(2.6).add(1))
+    const lit = paint.mul(light.dim).mul(glow.mul(0.85).add(1)).add(glow.mul(0.07))
+    return vec4(lit, light.gloss.mul(step(0.5, top)))
+  })()
+  // The mirrored bodies are already drawn underneath. Let the floor add them
+  // by its gloss, which costs no extra pass and no second buffer.
+  material.blending = T.CustomBlending
+  material.blendSrc = T.OneFactor
+  material.blendDst = T.SrcAlphaFactor
+  const deck = new T.Mesh(geo, material)
   deck.renderOrder = -1
   return deck
 }
@@ -113,8 +142,9 @@ export async function district(scene: T.Scene) {
   // bearing, so a full orbit can pass through dusk and back without a cut.
   const sky = new T.Mesh(
     new T.PlaneGeometry(1, 1),
-    new T.MeshBasicMaterial({ map: skyline, depthWrite: false }),
+    new T.MeshBasicNodeMaterial({ map: skyline, depthWrite: false }),
   )
+  sky.material.colorNode = vec4(materialColor.rgb.mul(light.dim), 1)
   sky.renderOrder = 5
   sky.frustumCulled = false
   const deck = roof(floor)
@@ -138,16 +168,24 @@ export async function district(scene: T.Scene) {
     floor.dispose()
     sky.material.map = skyline = view
     deck.material.map = floor = mat
+    illuminate(venue, arenas[venue].u)
+    air.choose(venue)
   }
+  illuminate(current, arenas[current].u)
+  const air = weather()
+  air.choose(current)
   const contacts = marks()
   deck.add(contacts.group)
-  scene.add(sky, deck)
+  scene.add(sky, deck, air.mesh)
   const forward = new T.Vector3()
-  function update(actors: Actor[]) {
+  function update(actors: Actor[], tier: number, dt: number, still: boolean) {
+    air.update(dt, tier, still)
+    for (const actor of actors) actor.stand(deck.visible && tier > 0 ? floor : null, tier > 1)
     if (deck.visible) contacts.update(actors)
   }
   function render(gl: T.WebGPURenderer, camera: T.PerspectiveCamera) {
     camera.getWorldDirection(forward)
+    follow(camera)
     const a = Math.atan2(forward.x, -forward.z)
     const side = camera.position.x * Math.cos(a) + camera.position.z * Math.sin(a)
     const h = 160 * Math.tan((camera.fov * Math.PI) / 360)

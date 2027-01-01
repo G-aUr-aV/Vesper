@@ -165,16 +165,19 @@ development server discards the local rankings. `npm run preview` serves only
 the static client. The offline HTML works on its own.
 
 `npm run package` produces `release/Vesper-Worker.zip`. Extract it into a fresh
-directory. It contains an ESM fetch handler in `worker/index.js`, all browser
-assets inside that module, and ordered SQL migrations under `drizzle/`. The
+directory. It contains an ESM fetch handler in `worker/index.js`, the browser
+assets inside that module, and ordered SQL migrations under `drizzle/`. A
+hosted Worker may weigh 10 MB compressed, so this one leaves out the four
+newer arena themes and plays the Midnight District theme in every arena. The
+offline HTML, the static ZIP and the LAN kit carry all five. The
 server expects a D1 binding named `DB`. Serve the shell and `/api/arena` at
 the same origin. Only POST is accepted at the lobby. Apply pending migrations
 in order before serving new traffic. Never reapply or edit a migration that
 has already run.
 
-Aftershock 0.7.0 uses protocol version 9 so both players and the server
+Aftershock 0.8.0 uses protocol version 10 so both players and the server
 resolve the new combat rules identically. There is no database change
-from 0.6.0, 0.6.1 or 0.6.2. For a 0.5 database, apply only
+from 0.6.0 through 0.8.0. For a 0.5 database, apply only
 `drizzle/0003_series.sql`. For a 0.4 database, apply
 `drizzle/0002_guest_fighter.sql` first. The new migration adds series fields
 to `bouts` and creates `match_stats`. Existing ranked profiles are preserved.

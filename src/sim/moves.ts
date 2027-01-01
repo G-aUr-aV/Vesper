@@ -229,6 +229,8 @@ const turning = new Set<Strike>([
   'au',
   'scissor',
 ])
+// The tick on which a falling body meets the floor.
+export const SLAM = { fall: 31, down: 15 }
 export function reaction(move: Strike): Reaction {
   if (moves[move].level === 'low') return 'legs'
   if (launches(move) || move === 'heartbeat') return 'chin'
