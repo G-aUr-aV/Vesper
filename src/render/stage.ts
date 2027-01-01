@@ -572,6 +572,13 @@ export class Stage {
     this.lean = clamp(this.lean + p.facing * push, -1.3, 1.3)
     this.zoom = max(this.zoom, close)
   }
+  // Send a ring out through the painting behind a blow.
+  private stir(side: number, power: number, low = false) {
+    if (this.reduced || power <= 0.12) return
+    const [a, b] = this.pair.map((actor) => actor.figure.position)
+    const k = low ? side : 0.5
+    this.env.stir(lerp(a.x, b.x, k), low ? 0.1 : 1.15, lerp(a.z, b.z, k), power, this.cam)
+  }
   // Lower the lights on the sky and the boards, never on the fighters, while a
   // signature winds up and while the last blow of a round hangs in the air.
   private lights(game: Fight, dt: number) {
@@ -889,20 +896,30 @@ export class Stage {
           q = game.players[1 - c.side]
         if (c.event === 'hit' || c.event === 'clash') {
           this.fx.hit(c, this.pair, this.reduced, q.impact)
-          if (c.event === 'hit')
+          if (c.event === 'hit') {
             this.press(p, 0.24 + 0.5 * q.impact + (c.counter ? 0.3 : 0), c.counter ? 0.5 : 0)
+            // The place they fight in feels the heavy ones too.
+            const ended = game.phase === 'finish' && game.finishKO
+            this.stir(c.side, ended ? 1.5 : q.impact + (c.counter ? 0.25 : 0) - 0.2)
+          }
         } else if (isTurn(c.event)) {
           // A body folds where it was struck. Every other turn starts at home.
           const who = c.event === 'crumple' || c.event === 'echo' ? 1 - c.side : c.side
           this.fx.turn(c.event, this.pair[who], game.players[who].yaw, this.reduced)
-          if (c.event !== 'trait') this.press(p, 0, weight[c.event])
+          if (c.event !== 'trait') {
+            this.press(p, 0, weight[c.event])
+            this.stir(c.side, weight[c.event])
+          }
         } else if (
           !this.reduced &&
           (c.event === 'jump' || c.event === 'land' || c.event === 'dash' || c.event === 'fall')
         )
           this.fx.contact(this.pair[c.side], game.players[c.side], c.event)
         // All of their weight arrives at once, boots and coat and pride.
-        if (c.event === 'fall') this.press(p, 0, 0.6)
+        if (c.event === 'fall') {
+          this.press(p, 0, 0.6)
+          this.stir(c.side, 0.55, true)
+        }
       }
       this.lights(game, dt)
       this.track(game, s, dt, changed || this.snapFrame || cues.some((c) => c.event === 'fight'))
