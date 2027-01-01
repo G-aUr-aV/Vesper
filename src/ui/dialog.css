@@ -412,7 +412,7 @@
 }
 .pairing i {
   display: block;
-  height: min(6.4em, 17vh);
+  height: clamp(5.4em, 30vh, 6.8em);
   overflow: hidden;
   transform: skewX(-8deg);
   background: linear-gradient(140deg, #17101f 10%, var(--team));
@@ -425,7 +425,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 18%;
+  object-position: 50% 24%;
   transform: skewX(8deg) scale(1.16);
 }
 .pairing .two img {
@@ -729,7 +729,8 @@
   gap: 0.41em;
   height: 2.32em;
   min-height: 41px;
-  flex: 1;
+  flex: 1 1 auto;
+  padding: 0 0.55em;
   background: #191523cb;
   border: 1px solid #ffffff59;
   transition: filter 0.16s;

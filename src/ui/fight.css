@@ -351,7 +351,8 @@
   font-weight: 800;
   white-space: nowrap;
   border-top: 2px solid var(--paper);
-  padding-top: 0.23em;
+  padding: 0.26em 1.3em 0.14em;
+  background: radial-gradient(closest-side, #0b0618b8 42%, transparent);
 }
 .actions {
   position: absolute;
@@ -518,6 +519,21 @@
 .callout[data-kind='finisher'] #shout {
   color: #fff;
   text-shadow: 0.035em 0.04em #ff3d2e;
+}
+/* On a wide screen it is stamped on the sky over whoever is going down, where
+   nobody stands. Upright, there's room for it under their feet. */
+@media (aspect-ratio > 1/1) {
+  .callout[data-kind='finisher'] {
+    top: 36%;
+    left: auto;
+    right: calc(var(--right) + 7.4vw);
+    transform: translateY(-50%) skewX(-9deg);
+    font-size: clamp(24px, min(5.6vw, 9.9vh), 84px);
+  }
+  .callout[data-kind='finisher'][data-over='0'] {
+    right: auto;
+    left: calc(var(--left) + 7.4vw);
+  }
 }
 #notify {
   position: absolute;
@@ -701,9 +717,9 @@ kbd.done {
 #stick span,
 #touch button {
   border: 1.4px solid #fff7ed91;
-  background: #0a071d75;
+  background: #0a071d52;
   box-shadow:
-    inset 0 0 0.75em #14203a91,
+    inset 0 0 0.75em #14203a66,
     0 3px 9px #08071847;
   color: #fffbf5;
   border-radius: 50%;
@@ -795,7 +811,7 @@ kbd.done {
 }
 #touch #padA,
 #touch #padB {
-  background: linear-gradient(145deg, #ab3429c7, #2c0f27be);
+  background: linear-gradient(145deg, #ab34299c, #2c0f2794);
   border-color: #ffd1b2d1;
 }
 #padA {
@@ -820,7 +836,7 @@ kbd.done {
   width: calc(var(--btn) * 1.05);
   height: calc(var(--btn) * 1.05);
   font-size: calc(var(--btn) * 0.207);
-  background: #18243aac;
+  background: #18243a85;
 }
 
 #touch #padX {
@@ -989,7 +1005,8 @@ kbd.done {
     left: auto;
     right: 2px;
   }
-  .player:not(.charged) .charge > span {
+  .player:not(.charged) .charge > span,
+  .charged .fuel:after {
     display: none;
   }
   .clock span {
@@ -1255,8 +1272,11 @@ kbd.done {
 /* While she's ending it there's nothing on top of her but the name of it, and
    that goes too once the first blow is on its way. The bars come back to fall. */
 #match.climax :is(.hud, .actions, #sessionInfo, .combo, #touch),
-#match.crowned .hud {
+#match.crowned :is(.hud, .actions) {
   opacity: 0;
+}
+#match:is(.climax, .burst) .demoBar {
+  visibility: hidden;
 }
 .hud {
   transition: opacity 0.22s;

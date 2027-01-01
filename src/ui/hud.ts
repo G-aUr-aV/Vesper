@@ -496,6 +496,7 @@ export class HUD {
     else if (phase === 'finish' && this.film.spelled && elapsed < 62) {
       // It's been said, behind them and taller than they are. What's left is how.
       const clean = g.result !== null && g.players[g.result].health === HP
+      el('callout').dataset.over = g.result === 1 ? '0' : '1'
       this.shout(this.film.burst ? '' : clean ? 'Flawless' : this.finisher, 'finisher', 'K.O.')
     } else if (phase === 'finish' && elapsed >= 5 && elapsed < 62)
       this.shout(

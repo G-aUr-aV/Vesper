@@ -303,7 +303,10 @@ export async function district(scene: T.Scene) {
     if (train.near > 0) props.draught(-2, 2, train.near * 0.9)
     props.update(dt, !still, deck.visible, scenery.wind)
     under.mesh.visible = deck.visible && tier > 1
-    if (film) film.bleed.value = tier > 0 ? 1 : 0
+    if (film) {
+      film.bleed.value = tier > 0 ? 1 : 0
+      film.steady.value = tier > 0 && film.alone ? 1 : 0
+    }
     const boards = deck.visible && !drawing.shown
     for (const actor of actors) actor.stand(boards && tier > 0 ? floor : null, tier > 1)
     if (deck.visible) contacts.update(actors)

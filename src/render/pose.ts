@@ -313,12 +313,12 @@ function impact(p: Shape, state: StagePose) {
     return
   }
   if (reaction === 'body') {
-    add(p.hip, a, 0, -0.028, -0.205)
-    move(p.pel, a, 21, -13, 2 * sign)
-    move(p.chest, a, 57, -9, 5 * sign)
-    move(p.head, neck, 46, -8, 6 * sign)
-    move(p.armL, a, 0.135, 0.934, 0.303)
-    move(p.armR, a, -0.123, 0.906, 0.281)
+    add(p.hip, a, 0, -0.028, -0.26)
+    move(p.pel, a, 23, -13, 2 * sign)
+    move(p.chest, a, 47, -9, 5 * sign)
+    move(p.head, neck, 31, -8, 6 * sign)
+    move(p.armL, a, 0.141, 0.913, 0.187)
+    move(p.armR, a, -0.127, 0.889, 0.162)
     move(p.poleL, a, 1, -0.28, -0.33)
     move(p.poleR, a, -1, -0.28, -0.33)
   } else if (reaction === 'spin') {
@@ -372,12 +372,14 @@ function jolt(p: Shape, s: StagePose, k: number) {
       move(p.armR, k, -0.63, 1.33, -0.12)
       return
     case 'body':
-      add(p.hip, k, 0, 0.055, -0.14)
-      move(p.pel, k, 32, -9, 2 * d)
-      move(p.chest, k, 79, -5, 5 * d)
-      move(p.head, k, 52, -6, 8 * d)
-      move(p.armL, k, 0.29, 1, 0.6)
-      move(p.armR, k, -0.27, 0.95, 0.56)
+      // Driven back off the glove from the belt, elbows thrown wide. Arms that
+      // trail straight out in front would hang on to whoever threw it.
+      add(p.hip, k, 0, 0.055, -0.19)
+      move(p.pel, k, 36, -9, 2 * d)
+      move(p.chest, k, 57, -5, 5 * d)
+      move(p.head, k, 11, -6, 8 * d)
+      move(p.armL, k, 0.53, 0.87, 0.13)
+      move(p.armR, k, -0.55, 0.96, 0.02)
       add(p.legL, k, 0, 0.09, -0.02)
       add(p.ankleL, k, 27, 0, 0)
       add(p.ankleR, k, 24, 0, 0)
@@ -411,7 +413,7 @@ function jolt(p: Shape, s: StagePose, k: number) {
       move(p.pel, k, -21, -13, -3 * d)
       move(p.chest, k, -56, 25 * d - 5, -11 * d)
       move(p.head, k, -77, 39 * d, 18 * d)
-      move(p.armL, k, 0.59, 1.27, 0.41)
+      move(p.armL, k, 0.62, 1.24, 0.17)
       move(p.armR, k, -0.57, 1.37, -0.07)
       add(p.legL, k, 0.02, 0.17, 0.06)
       add(p.ankleL, k, -26, 0, 0)
@@ -641,7 +643,9 @@ function kick(p: Shape, key: Strike, t: number, gap = 2, defended = false, timin
   move(near, a, d * 0.331, 1.215 - drop, -0.028)
   move(near, swing, d * 0.436, 1.095 - drop, -0.29)
   move(far, a, -d * 0.164, 1.35 - drop, 0.263)
-  move(far, swing, -d * 0.43, 1.3 - drop, 0.299)
+  // The heel comes straight down over the far shoulder, so that arm opens wide.
+  if (axe) move(far, swing, -d * 0.56, 1.06, -0.06)
+  else move(far, swing, -d * 0.43, 1.3 - drop, 0.299)
   if (wheel) {
     const leap = bell(0.38, 1.52, u)
     add(p.hip, leap, 0, 0.147, 0)
