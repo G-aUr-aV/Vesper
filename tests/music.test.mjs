@@ -1,12 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { beds } from '../src/ambience.ts'
 import { AudioDesk, themes } from '../src/sound.ts'
 import { venues } from '../src/arenas.ts'
 
 // Just enough of Web Audio to see what starts, stops and stays connected.
 function studio() {
-  const sources = []
+  const sources = [],
+    gains = []
   const param = () => ({
     value: 0,
     cancelScheduledValues() {},
@@ -22,7 +24,11 @@ function studio() {
     currentTime = 0
     state = 'running'
     destination = {}
-    createGain = node
+    createGain = () => {
+      const gain = node()
+      gains.push(gain)
+      return gain
+    }
     createBiquadFilter = node
     createDynamicsCompressor = () => ({
       threshold: param(),
@@ -33,6 +39,7 @@ function studio() {
     })
     createBufferSource() {
       const s = {
+        playbackRate: param(),
         starts: 0,
         stopped: false,
         connect() {},
@@ -41,6 +48,9 @@ function studio() {
       }
       sources.push(s)
       return s
+    }
+    createBuffer(channels, length, rate) {
+      return { bed: length / rate, copyToChannel() {} }
     }
     async decodeAudioData(name) {
       return { name, duration: 60 }
@@ -65,8 +75,10 @@ function studio() {
     waits[name] = []
     await new Promise((r) => setTimeout(r, 1))
   }
-  const heard = () => sources.filter((s) => s.loop && s.starts && !s.stopped).map((s) => s.buffer.name)
-  return { desk, start, arrive, heard, sources, waits }
+  const playing = () => sources.filter((s) => s.loop && s.starts && !s.stopped).map((s) => s.buffer)
+  const heard = () => playing().flatMap((b) => b.name ?? [])
+  const around = () => playing().flatMap((b) => b.bed ?? [])
+  return { desk, start, arrive, heard, around, sources, waits }
 }
 
 test('every arena has a theme long enough for its loop', () => {
@@ -89,7 +101,7 @@ test('one theme plays at a time and follows the arena', async () => {
   assert.deepEqual(heard(), ['midnight'], 'the old theme holds until the new one is ready')
   await arrive('neon')
   assert.deepEqual(heard(), ['neon'])
-  const last = sources.findLast((s) => s.loop)
+  const last = sources.findLast((s) => s.loop && s.buffer.name)
   assert.equal(last.loopEnd - last.loopStart, themes.neon.loop)
   desk.travel('neon')
   desk.volume()
@@ -136,7 +148,7 @@ test('an arena whose theme was left out of the build borrows the rooftop theme',
   desk.travel('tide')
   await new Promise((r) => setTimeout(r, 1))
   assert.deepEqual(heard(), ['midnight'], 'the theme that was playing plays on')
-  assert.equal(sources.filter((s) => s.loop).length, 1)
+  assert.equal(sources.filter((s) => s.loop && s.buffer.name).length, 1)
   desk.volume()
   desk.set('match')
   await new Promise((r) => setTimeout(r, 1))
@@ -148,4 +160,31 @@ test('an arena whose theme was left out of the build borrows the rooftop theme',
   desk.travel('tide')
   await arrive('midnight')
   assert.deepEqual(heard(), ['midnight'])
+})
+
+test('the sound of a place follows the arena, with or without music', async () => {
+  const { desk, start, around } = studio()
+  desk.music = false
+  start()
+  const settle = async (count) => {
+    for (let i = 0; i < 400 && around().length !== count; i++) await new Promise((r) => setTimeout(r, 10))
+  }
+  // Two quick changes of mind leave only the last place.
+  desk.travel('tide')
+  desk.travel('neon')
+  await settle(2)
+  assert.deepEqual(around(), [beds.neon, beds.train])
+  const [rain, train] = ['neon', 'train'].map((name) => desk.beds.get(name))
+  assert.equal(train.gain.gain.value, 0, 'the train is far away')
+  desk.breathe(0, 1)
+  assert.ok(train.gain.gain.value > 1)
+  desk.breathe(1, 0)
+  assert.equal(train.gain.gain.value, 0)
+  assert.ok(rain.gain.gain.value > 1.5, 'a heavy blow stirs the rain')
+  desk.pace = 0.25
+  desk.breathe(0, 0)
+  assert.ok(rain.source.playbackRate.value < 0.5, 'slow motion slows it')
+  desk.travel('summit')
+  await settle(1)
+  assert.deepEqual(around(), [beds.summit])
 })

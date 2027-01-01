@@ -315,6 +315,14 @@ export async function district(scene: T.Scene) {
     get current() {
       return current
     },
+    /** How hard a blow has the air moving. */
+    get wind() {
+      return scenery.wind
+    },
+    /** How near the train is, up to 1 behind the ring. */
+    get passing() {
+      return train.near
+    },
   }
 }
 export type District = Awaited<ReturnType<typeof district>>
