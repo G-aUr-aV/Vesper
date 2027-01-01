@@ -464,6 +464,63 @@
     transform: scale(1);
   }
 }
+/* What he'd shout from the front row. */
+#slam {
+  --focus: #ff5032;
+  position: absolute;
+  z-index: 1;
+  top: 33%;
+  left: calc(var(--left) + 5.4vw);
+  transform: skewX(-9deg);
+  transform-origin: 0 50%;
+  font: 400 clamp(38px, min(8.6vw, 15.5vh), 138px) / 1 var(--display);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #fff;
+  text-shadow:
+    0.035em 0.04em var(--focus),
+    0.075em 0.085em #0b0716;
+  pointer-events: none;
+}
+#slam[data-side='1'] {
+  left: auto;
+  right: calc(var(--right) + 5.4vw);
+  transform-origin: 100% 50%;
+}
+[data-motion='on'] #slam {
+  animation: slam 0.83s linear both;
+}
+@keyframes slam {
+  0% {
+    opacity: 0;
+    transform: scale(2.1) skewX(-9deg);
+  }
+  11% {
+    opacity: 1;
+    transform: scale(0.94) skewX(-9deg);
+  }
+  18% {
+    transform: scale(1.03) skewX(-9deg);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1) skewX(-9deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1, 0.3) skewX(-34deg);
+  }
+}
+.callout[data-kind='finisher'] {
+  top: 70%;
+  font-size: clamp(30px, min(9vw, 15vh), 130px);
+}
+.callout[data-kind='finisher'] #shout {
+  color: #fff;
+  text-shadow:
+    0.035em 0.04em #ff3d2e,
+    0.075em 0.085em #0b0716;
+}
 #notify {
   position: absolute;
   top: calc(var(--hud-top) + 11.5 * var(--unit));
@@ -1143,20 +1200,38 @@ kbd.done {
 #match.climax :is(#trainer, #hints) {
   opacity: 0;
 }
-#match.opening #touch,
-#match.climax #touch {
-  opacity: 0.28;
+#touch {
+  transition: opacity 0.3s;
 }
+/* Nothing under a thumb does anything yet, and the corner is hers. */
+#match.opening #touch {
+  opacity: 0;
+}
+#match.climax #touch {
+  opacity: 0.16;
+}
+/* The name of it, on a slab cut across the corner. The rest of the screen is hers. */
 #match.climax #director {
-  left: 0;
-  right: 0;
-  text-align: center;
-  bottom: max(var(--bottom), 4%);
-  text-shadow: none;
+  bottom: calc(max(var(--bottom), 3%) + 1.5vh);
+}
+#match.climax #director small {
+  color: #150b1c;
+  background: var(--focus);
 }
 #match.climax #director b {
-  font-size: clamp(20px, min(5vw, 6vh), 62px);
-  margin: 0.08em auto;
+  font-size: clamp(34px, min(8.4vw, 13vh), 132px);
+  margin-top: 0.02em;
+}
+#match.closeup :is(.hud, .actions, #sessionInfo, .combo, #touch) {
+  opacity: 0;
+}
+/* For half a second there's nothing in the picture but the two of them. */
+#match.burst :is(.hud, .actions, #sessionInfo, .combo, #touch, #hints, #trainer, #labLink, #history) {
+  opacity: 0;
+  transition: none;
+}
+#match.opening #director b {
+  font-size: clamp(44px, min(11vw, 18vh), 168px);
 }
 [data-motion='on'] #director {
   animation: arrival 0.22s ease-out both;
@@ -1181,6 +1256,9 @@ kbd.done {
     bottom: calc(19% + var(--bottom));
   }
   #match.climax #director {
-    bottom: 26%;
+    bottom: 27%;
+  }
+  #match:is(.opening, .climax) #director b {
+    font-size: min(20vw, 11vh);
   }
 }

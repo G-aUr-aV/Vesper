@@ -146,6 +146,7 @@ export function mount() {
     <div class="actions">${square('pause', 'Pause match', 'pause')}</div>
     <div id="callout" class="callout" hidden><div id="shout"></div><span id="sub"></span></div>
     <span id="sessionInfo" hidden></span><div id="director" hidden><small id="signatureType"></small><b id="signatureName"></b></div>
+    <div id="slam" aria-hidden="true" hidden></div>
     <div id="notify" role="status" hidden></div>
     <div id="hints"></div>
     <section id="course" aria-label="Lesson" hidden></section>
@@ -176,10 +177,31 @@ export function mount() {
     <div class="speech" aria-hidden="true"><b id="speaker"></b><p id="line"><span><span id="said"></span><span id="unsaid"></span></span></p><span class="onward">${icon('right')}</span></div>
   </section>
   ${cinemaMarkup}
-  <div id="wipe" hidden></div>
+  <section id="gate" data-do="enter" aria-label="Title" hidden>
+    <div class="marquee"><p class="sr">Vesper Aftershock</p>${wordmark}<div class="subtitle">Aftershock</div></div>
+    <button id="knock" data-do="enter">Press any key</button>
+  </section>
+  <section id="bill" data-do="bill" aria-label="Next match" hidden>
+    <p id="billing"></p>
+    ${[0, 1].map((i) => `<div class="side s${i}"><small id="billTitle${i}"></small><b id="billName${i}"></b><span id="billSchool${i}"></span></div>`).join('')}
+    <i class="versus" aria-hidden="true">VS</i>
+  </section>
+  <div id="wipe" hidden><i></i><i></i></div>
   <section id="overlay" role="dialog" aria-modal="true" aria-labelledby="panelTitle" hidden></section>
   <div id="metrics" hidden></div>
   <div id="narrator" class="sr" aria-live="polite"></div>`
+}
+/** What the card before a match says: who, from which school, and where. */
+export function billCard(pair: [Identity, Identity], line: string) {
+  el('billing').textContent = line
+  for (const [i, id] of pair.entries()) {
+    const { name, title, school } = roster[id]
+    el('billName' + i).textContent = name
+    el('billTitle' + i).textContent = title
+    el('billSchool' + i).textContent = school
+    el('bill').style.setProperty('--team' + i, fighterFiles[id].color)
+    el('wipe').style.setProperty('--team' + i, fighterFiles[id].color)
+  }
 }
 export function rivalScreen(selected: Identity, duel = false, open = false) {
   const card = (id: Identity) =>

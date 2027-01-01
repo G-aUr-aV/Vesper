@@ -1,0 +1,292 @@
+import * as T from 'three/webgpu'
+import {
+  atan,
+  float,
+  floor,
+  Fn,
+  fract,
+  hash,
+  mix,
+  positionGeometry,
+  smoothstep,
+  step,
+  texture,
+  uniform,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
+
+// Some moments are too big for a rooftop. For those the whole world is taken
+// away and a drawing is put up behind the fighters in its place: two halves
+// of a fight card before a match, and a burst of speed lines with one enormous
+// word running through it when somebody means to end one. The fighters stay
+// who they are, in the clothes they're wearing, and it costs less to draw than
+// the city does.
+const TAU = Math.PI * 2
+const wide = 2048,
+  tall = 384
+
+/** One line of very large type, kept as a strip that can run past for ever. */
+function strip() {
+  const canvas = document.createElement('canvas')
+  canvas.width = wide
+  canvas.height = tall
+  const map = new T.CanvasTexture(canvas)
+  map.generateMipmaps = false
+  map.minFilter = map.magFilter = T.LinearFilter
+  // How much of the strip one word and the gap after it take up, and how long
+  // that is for a line one unit tall.
+  const used = uniform(1),
+    length = uniform(4)
+  let written = ''
+  return {
+    map,
+    used,
+    length,
+    write(word: string) {
+      if (word === written) return
+      written = word
+      const ink = canvas.getContext('2d')!
+      ink.setTransform(1, 0, 0, 1, 0, 0)
+      ink.fillStyle = '#000'
+      ink.fillRect(0, 0, wide, tall)
+      let size = tall * 0.93
+      const pick = () => (ink.font = `400 ${size}px Anton, Impact, sans-serif`)
+      pick()
+      const gap = 0.3
+      const across = () => ink.measureText(word).width + size * gap
+      const room = (wide * 0.995) / across()
+      // A long name is squeezed on and given its true length back when drawn.
+      const squeeze = Math.min(1, room)
+      const full = across()
+      ink.setTransform(squeeze, 0, 0, 1, 0, 0)
+      ink.textBaseline = 'alphabetic'
+      ink.fillStyle = '#fff'
+      ink.fillText(word, size * gap * 0.5, tall * 0.5 + size * 0.43)
+      used.value = Math.min(1, (full * squeeze) / wide)
+      length.value = full / tall
+      map.needsUpdate = true
+    },
+  }
+}
+type Strip = ReturnType<typeof strip>
+
+const clock = uniform(0),
+  aspect = uniform(1.6),
+  /** Where the lines run from, measured from the middle in picture heights. */
+  centre = uniform(new T.Vector2(0, 0.1)),
+  rushTint = uniform(new T.Color(1, 0.3, 0.2)),
+  rushHeat = uniform(1),
+  /** The front row of type: how high it runs, how tall it is, and whether it runs at all. */
+  row = uniform(new T.Vector3(0, 0.5, 0)),
+  /** One drawing in two colours: a pale page, with everything on it in ink. */
+  page = uniform(0),
+  /** How far the type has come. */
+  travel = uniform(0),
+  tints = [uniform(new T.Color()), uniform(new T.Color())],
+  /** Which way the cut between the halves faces, and how far it has been pushed back. */
+  cut = uniform(new T.Vector3(1, -0.24, 0)),
+  spark = uniform(0),
+  between = uniform(0.99)
+
+// How much of a running line of type covers a spot.
+const run = (s: Strip, at: any, from: number, size: number, shift: any) => {
+  const y = at.y.sub(from).div(size).add(0.5)
+  const u = fract(at.x.sub(shift).div(size).div(s.length)).mul(s.used)
+  return texture(s.map, vec2(u, y)).level(float(0)).r.mul(step(0, y)).mul(step(y, 1)) as any
+}
+// The same type standing still, once.
+const stand = (s: Strip, at: any) => {
+  const y = at.y.sub(row.x).div(row.y).add(0.5)
+  const x = at.x.sub(travel).div(row.y).div(s.length).add(0.5)
+  const u = mix(x, fract(x), step(row.z, 0.5))
+  return texture(s.map, vec2(u.clamp(0, 1).mul(s.used), y))
+    .level(float(0))
+    .r.mul(step(0, y))
+    .mul(step(y, 1))
+    .mul(step(0, u))
+    .mul(step(u, 1)) as any
+}
+// Newsprint. The dots grow with the amount asked for.
+const dots = (at: any, amount: any, scale: number) => {
+  const g = vec2(at.x.add(at.y), at.x.sub(at.y)).mul(scale * 0.7071)
+  const d = fract(g).sub(0.5).length()
+  const r = amount.clamp(0, 1).sqrt().mul(0.72)
+  return smoothstep(r, r.sub(0.09), d).mul(step(0.004, amount)) as any
+}
+const tilt = (at: any, angle: number) => {
+  const c = Math.cos(angle),
+    s = Math.sin(angle)
+  return vec2(at.x.mul(c).add(at.y.mul(s)), at.y.mul(c).sub(at.x.mul(s))) as any
+}
+
+function rush(word: Strip) {
+  return Fn(() => {
+    const p = uv().sub(0.5).mul(vec2(aspect, 1)).toVar()
+    const q = p.sub(centre).toVar()
+    const r = q.length().toVar()
+    const deep = rushTint
+      .mul(0.1)
+      .add(vec3(0.02, 0.008, 0.04))
+      .toVar()
+    const c = mix(rushTint.mul(0.92), deep, smoothstep(0.02, 0.86, r)).toVar()
+    c.assign(mix(c, deep, dots(p, smoothstep(0.1, 1.0, r).mul(0.8), 46).mul(0.55)))
+    // Three rows of the same word, and the middle one is meant to be read.
+    const t = tilt(p, 0.13)
+    const back = run(word, t, 0.43, 0.36, travel.mul(-0.7))
+      .add(run(word, t, -0.43, 0.36, travel.mul(-0.9).add(0.6)))
+      .toVar()
+    c.assign(mix(c, rushTint.mul(1.25).add(0.04), back.mul(0.3).mul(float(1).sub(row.z))))
+    const front = stand(word, t).toVar()
+    c.assign(mix(c, mix(rushTint, vec3(1), 0.72).mul(1.05), front.mul(0.94)))
+    // Lines drawn inward by hand, and drawn again twelve times a second.
+    const turn = floor(clock.mul(18)).toVar()
+    for (const [n, edge, cover, bright] of [
+      [96, 0.58, 0.44, 0],
+      [54, 0.8, 0.3, 1],
+    ] as const) {
+      const a = atan(q.y, q.x).div(TAU).add(0.5).mul(n).toVar()
+      const cell = floor(a)
+        .mod(n)
+        .add(turn.mul(37))
+        .add(edge * 1000)
+      const h = hash(cell).toVar(),
+        h2 = hash(cell.add(977)).toVar()
+      const start = h2.mul(0.34).add(bright ? 0.42 : 0.3)
+      const width = smoothstep(start, start.add(0.62), r).mul(cover)
+      const on = smoothstep(width, width.sub(0.06), fract(a).sub(0.5).abs())
+        .mul(step(edge, h))
+        .mul(step(start, r))
+      c.assign(
+        bright
+          ? mix(c, mix(rushTint, vec3(1), 0.55).mul(rushHeat.mul(1.1).add(1)), on)
+          : mix(c, deep.mul(0.6), on.mul(0.88)),
+      )
+      if (!bright) c.assign(mix(c, vec3(float(1).sub(on.max(front))), page))
+    }
+    return vec4(c, 1)
+  })()
+}
+
+// One half of a fight card.
+function half(i: 0 | 1, word: Strip) {
+  return Fn(() => {
+    const p = uv().sub(0.5).mul(vec2(aspect, 1)).toVar()
+    const tint = tints[i]
+    const side = p.dot(cut.xy).sub(cut.z).toVar()
+    const deep = tint
+      .mul(0.14)
+      .add(vec3(0.025, 0.012, 0.05))
+      .toVar()
+    const c = mix(deep, tint.mul(0.95), smoothstep(-0.62, 0.5, p.y.add(side.abs().mul(0.35)))).toVar()
+    // Wide bands sliding by, like light through the slats of a gate.
+    const d = p.x.add(p.y.mul(i ? -0.24 : -0.24))
+    const band = fract(d.mul(2.6).add(clock.mul(i ? -0.16 : 0.16))).toVar()
+    c.addAssign(tint.mul(step(0.62, band).mul(0.13)))
+    c.addAssign(tint.mul(step(0.9, band).mul(0.16)))
+    // Their name, far too big to fit.
+    const t = tilt(p, 0.24)
+    const name = run(word, t, i ? 0.14 : 0.2, 0.62, clock.mul(i ? -0.13 : 0.13).add(i ? 0.2 : -0.9))
+    c.assign(mix(c, mix(tint, vec3(1), 0.3).mul(1.15), name.mul(0.34)))
+    c.assign(mix(c, deep, dots(p, smoothstep(0.12, -0.55, p.y), 40).mul(0.7)))
+    // The cut itself is still hot.
+    const hair = hash(floor(clock.mul(30)).add(floor(p.y.sub(p.x).mul(26)).mul(13)))
+      .sub(0.5)
+      .mul(0.016)
+      .mul(spark)
+    const near = side.add(hair).abs()
+    const core = smoothstep(0.0085, 0.003, near)
+    c.assign(mix(c, vec3(1, 0.95, 0.86).mul(spark.mul(3).add(1.5)), core))
+    c.addAssign(
+      mix(vec3(1, 0.75, 0.5), tint, 0.4)
+        .mul(near.mul(-26).exp())
+        .mul(spark.mul(1.2).add(0.25)),
+    )
+    return vec4(c, i ? smoothstep(-0.0085, -0.0055, side.add(hair)) : 1)
+  })()
+}
+
+function board(colour: any, deep: any, clear = false) {
+  const material = new T.MeshBasicNodeMaterial({
+    depthWrite: false,
+    toneMapped: false,
+    transparent: clear,
+  })
+  material.vertexNode = vec4(positionGeometry.xy.mul(2), deep, 1)
+  if (clear) {
+    material.colorNode = colour.rgb
+    material.opacityNode = colour.a
+  } else material.colorNode = colour
+  const mesh = new T.Mesh(new T.PlaneGeometry(1, 1), material)
+  mesh.frustumCulled = mesh.visible = false
+  return mesh
+}
+
+export type Backdrop = 'rush' | 'card' | null
+export function graphic() {
+  const word = strip(),
+    names = [strip(), strip()]
+  const burst = board(rush(word), float(0.99999))
+  const left = board(half(0, names[0]), float(0.99999)),
+    right = board(half(1, names[1]), between, true)
+  burst.renderOrder = left.renderOrder = -3
+  right.renderOrder = 4
+  const group = new T.Group()
+  group.add(burst, left, right)
+  const spot = new T.Vector3()
+  let shown: Backdrop = null
+  return {
+    group,
+    get shown() {
+      return shown
+    },
+    show(next: Backdrop) {
+      shown = next
+      burst.visible = next === 'rush'
+      left.visible = right.visible = next === 'card'
+    },
+    /** The word, its colour, and how far it has run. */
+    rush(text: string, tint: string, x: number, y: number, run: number, heat = 1) {
+      word.write(text)
+      row.value.set(0, 0.5, 0)
+      page.value = 0
+      rushTint.value.setStyle(tint, T.LinearSRGBColorSpace)
+      centre.value.set(x, y)
+      travel.value = run
+      rushHeat.value = heat
+    },
+    /** Stands the word still, this high and this tall, instead of running it past. */
+    still(high: number, size: number) {
+      row.value.set(high, size, 1)
+    },
+    /** Draws the burst in ink on a pale page. */
+    print() {
+      page.value = 1
+    },
+    /** How long the word is for a line one unit tall. */
+    get length() {
+      return word.length.value
+    },
+    card(texts: [string, string], colors: [string, string]) {
+      texts.forEach((text, i) => {
+        names[i].write(text)
+        tints[i].value.setStyle(colors[i], T.LinearSRGBColorSpace)
+      })
+    },
+    /** Opens or closes the card. `away` is how far its second half still has to come. */
+    open(nx: number, ny: number, away: number, hot: number) {
+      const n = Math.hypot(nx, ny)
+      cut.value.set(nx / n, ny / n, away)
+      spark.value = hot
+    },
+    /** `depth` is how far from the lens the second half of a card stands. */
+    aim(camera: T.PerspectiveCamera, dt: number, depth?: number) {
+      if (!shown) return
+      clock.value = (clock.value + dt) % 600
+      aspect.value = camera.aspect
+      if (depth) between.value = spot.set(0, 0, -depth).applyMatrix4(camera.projectionMatrix).z
+    },
+  }
+}

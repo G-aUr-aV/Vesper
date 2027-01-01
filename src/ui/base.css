@@ -505,26 +505,6 @@ h1 {
   line-height: 1.15;
   padding: 0 5px;
 }
-#wipe {
-  background: linear-gradient(
-    107deg,
-    #080914 0 52%,
-    var(--red) 52.1% 54%,
-    #ff502d44 54.1% 55%,
-    transparent 55%
-  );
-  width: 290%;
-  animation: wipe 0.46s ease-in-out both;
-  pointer-events: none;
-}
-@keyframes wipe {
-  from {
-    transform: translateX(-12%);
-  }
-  to {
-    transform: translateX(-103%);
-  }
-}
 @keyframes fadeOut {
   0% {
     opacity: 1;

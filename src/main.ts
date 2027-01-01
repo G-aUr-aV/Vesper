@@ -3,6 +3,7 @@ import './ui/aftershock.css'
 import './ui/roster.css'
 import './ui/school.css'
 import './ui/drama.css'
+import './ui/bill.css'
 import './ui/cinema.css'
 import { Stage } from './render/stage'
 import { Game } from './game'
@@ -84,13 +85,18 @@ async function boot() {
   }
   if (fail) return
   app = new Game(stage, prefs)
+  const rehearsed = import.meta.env.DEV && flag.has('rehearse')
+  // Browsers that are driven by a script are here to measure a fight, not to
+  // be led up to one.
+  app.pomp = !rehearsed && !navigator.webdriver
+  app.greet()
   progress.value = 91
   el('bootLabel').textContent = 'Taking the stage'
   app.tick(1 / 60)
   await Promise.all([document.fonts.ready, (stage.gl.backend as any).device?.queue.onSubmittedWorkDone()])
   if (fail) return
   progress.value = 100
-  if (import.meta.env.DEV && flag.has('rehearse')) {
+  if (rehearsed) {
     app.manual = true
     Object.assign(window, { vesper: app })
   }

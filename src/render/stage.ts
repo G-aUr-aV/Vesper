@@ -12,12 +12,14 @@ import { lensing } from './finish'
 import { evening } from './evening'
 import { expression, speaking } from './face'
 import type { Drama } from '../drama'
+import type { Gesture } from '../story'
+import { fighterFiles } from '../ui/fighters'
 import { throwOf } from '../orbit'
 import type { Shot } from '../orbit'
 import { breeze } from './weather'
 import type { Cue, Combatant } from '../sim/fight'
 import { Fight, HP, delta } from '../sim/fight'
-import { star, counterpart, isAttack, moves, roster } from '../sim/moves'
+import { star, counterpart, finales, isAttack, moves, roster } from '../sim/moves'
 
 const { sin, cos, PI, max, min, exp } = Math
 const clamp = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n))
@@ -62,6 +64,17 @@ async function createGPU(canvas: HTMLCanvasElement, webgl: boolean) {
   return gl
 }
 
+const white = new T.Color(1, 1, 1)
+// How each of them stands for a fight card.
+const stances: Record<Who, Gesture> = {
+  kaia: 'hips',
+  elara: 'folded',
+  rumi: 'point',
+  zuri: 'open',
+  veyra: 'touch',
+  tara: 'hips',
+  vesper: 'rest',
+}
 // How far the camera steps in for each turn of a bout.
 const weight = { crumple: 1, surge: 0.6, burst: 0.55, rim: 0.7, armor: 0.4, slam: 0, dusk: 1.1, echo: 0.34 }
 export class Stage {
@@ -100,6 +113,8 @@ export class Stage {
   // How bright the star is that follows the Arcade from place to place.
   watched = 0
   private cut = 0
+  /** Seconds into the card that comes before a match, while it's up. */
+  card: number | null = null
   /** Somebody else's hand on the camera. It is shown the shot the game would take. */
   rig: ((shot: Readonly<Shot>, snap: boolean) => Shot | null) | null = null
   focus: Shot = { x: 0, z: 0, bearing: 0, height: 2.38, center: 0.945, elevation: 0.298 }
@@ -111,6 +126,17 @@ export class Stage {
   // How hard the glass is still shaking from the last blow.
   private shock = 0
   drop = 0
+  /** Which set-up of the film the camera is on. A new one is a hard cut. */
+  private take = ''
+  /** Seconds since the blow that ended it, and who landed it. */
+  private blow = -1
+  /** Whether this knockout has already been spelled out behind the two of them. */
+  spelled = false
+  /** Before anything else: how long ago somebody knocked. Below zero, nobody has. */
+  doorstep: number | null = null
+  private victor = 0
+  /** True while one of them has the picture to herself. */
+  alone = false
   canvas: HTMLCanvasElement
   lost: Loss
   constructor(canvas: HTMLCanvasElement, lost: Loss) {
@@ -179,6 +205,19 @@ export class Stage {
     rehearsal.players[0].enter(roster[hero].moves.X)
     rehearsal.players[0].tick = moves[roster[hero].moves.X].start
     this.draw(rehearsal, 1, 0, [spark])
+    // And everything that's put up behind them, so that no big moment begins
+    // with a wait. The type has to be here before it's painted.
+    await document.fonts?.load('400 96px Anton', 'KO').catch(() => {})
+    this.card = 0.5
+    this.draw(null, 1, 0)
+    this.card = null
+    this.env.drawing.show('rush')
+    this.env.drawing.rush('K.O.', fighterFiles[hero].color, 0, 0, 0)
+    this.env.render(gl, this.cam)
+    lensing.ink.value = 1
+    this.env.render(gl, this.cam)
+    lensing.ink.value = 0
+    this.env.drawing.show(null)
     await (gl.backend as any).device?.queue.onSubmittedWorkDone()
     this.lastGame = null
     this.reset()
@@ -233,6 +272,9 @@ export class Stage {
     for (const obj of this.active) obj.anim.reset()
     this.fx.reset()
     this.outro = this.gloom = this.drop = this.shock = 0
+    this.blow = -1
+    this.take = ''
+    this.spelled = false
     light.dim.value = 1
     evening.hour.value = light.night.value = 0
     this.snapFrame = true
@@ -476,13 +518,143 @@ export class Stage {
     if (moved || this.snapFrame) Object.assign(this.focus, frame)
     else {
       const k = blend(dt, 9)
-      for (const key of Object.keys(frame) as (keyof Shot)[])
+      for (const key of ['x', 'z', 'bearing', 'height', 'center', 'elevation'] as const)
         this.focus[key] = lerp(this.focus[key], frame[key], k)
     }
     this.snapFrame = false
     this.lens(this.focus, 0)
     const faces = this.pair.map((who) => who.bones.Head.matrixWorld)
     this.env.frame(this.cam, 1, faces[0], faces[1])
+    this.env.update(this.pair, this.scaler.tier, dt, this.reduced)
+    this.fx.update(this.pair, this.cam, dt, this.scaler.tier > 0, null, this.reduced)
+  }
+  /** Whether the last blow is still hanging in the air, with nothing behind it but lines. */
+  get burst() {
+    return this.blow >= 0
+  }
+  // Her back, the whole evening in front of her, and then her eyes.
+  private wait(dt: number) {
+    const [{ actor, anim }] = this.active
+    const { figure } = actor
+    const { drawing } = this.env
+    const upright = this.aspect < 0.93
+    const t = (this.doorstep! += this.doorstep! < 0 ? 0 : dt)
+    this.pair[1].figure.visible = false
+    figure.visible = true
+    figure.scale.setScalar(1)
+    figure.position.set(0, 0, 0)
+    this.env.deck.visible = true
+    const roused = t >= 0
+    const bearing = ['kaia', 'zuri', 'tara'].includes(actor.id) ? -0.149 : 2.987
+    const look = bearing + (this.reduced ? 0 : 0.05 * sin(this.time * 0.16))
+    figure.rotation.set(0, roused ? 0 : PI - look + 0.34, 0)
+    // The wind comes off the water and past her, so everything loose streams.
+    anim.wind.set(-cos(look), 0.1, -sin(look)).multiplyScalar(actor.id === 'kaia' ? 30 : 15)
+    anim.apply(
+      roused
+        ? { ...standing(this.time), action: 'show' }
+        : { ...standing(this.time), action: 'show', gesture: 'hips', tick: 60 },
+      dt,
+      roused && t <= dt,
+    )
+    actor.wear(expression(actor.id, { action: roused ? 'intro' : 'show', tick: 40, clock: this.time }))
+    if (roused) {
+      figure.updateMatrixWorld(true)
+      const at = actor.bones.Head.matrixWorld.elements
+      const k = clamp(t / 0.7)
+      drawing.show('rush')
+      drawing.rush(
+        roster[actor.id].name.toUpperCase(),
+        fighterFiles[actor.id].color,
+        0,
+        0,
+        0.7 - t * 1.2,
+        1.3,
+      )
+      this.lens(
+        {
+          x: at[12] + at[4] * 0.06,
+          z: at[14] + at[6] * 0.06,
+          center: at[13] + at[5] * 0.075,
+          height: (upright ? 0.6 : 0.35) * (1 - 0.14 * (1 - (1 - k) ** 3)),
+          elevation: -0.02,
+          bearing: 0.36 - 0.09 * k,
+          roll: 0.1,
+        },
+        0,
+      )
+    } else {
+      drawing.show(null)
+      const height = upright ? 3.5 : 2.95
+      this.lens(
+        {
+          x: 0,
+          z: 0,
+          bearing: look,
+          height,
+          center: height * (upright ? 0.4 : 0.44),
+          elevation: -0.5,
+        },
+        0,
+      )
+    }
+    this.env.update(this.pair, this.scaler.tier, dt, this.reduced)
+    this.fx.update(this.pair, this.cam, dt, this.scaler.tier > 0, null, this.reduced)
+  }
+  // The two of them, side by side and larger than life, on a card cut down the
+  // middle. Held upright, one stands over the other.
+  private present(dt: number) {
+    const t = (this.card! += dt)
+    const { drawing } = this.env
+    const upright = this.aspect < 0.93
+    const quick = (from: number, long: number) => 1 - (1 - clamp((t - from) / long)) ** 4
+    const names = this.pair.map((she) => roster[she.id].name.toUpperCase()) as [string, string]
+    const colors = this.pair.map((she) => fighterFiles[she.id].color) as [string, string]
+    // Against herself, one of them fights under a paler flag.
+    if (this.pair[0].id === this.pair[1].id) colors[1] = '#b9a9d6'
+    drawing.show('card')
+    drawing.card(names, colors)
+    // The second half comes down like a gate, and the edges strike a light.
+    const shut = quick(0.06, 0.34)
+    const strike = exp(-max(0, t - 0.3) * 4.5) * (t > 0.3 ? 1 : 0)
+    if (upright) drawing.open(0.3, -1, (1 - shut) * 1.1, strike)
+    else drawing.open(1, -0.24, (1 - shut) * this.aspect, strike)
+    light.dim.value = 1
+    breeze(this.env.current, this.active[0].anim.wind)
+    this.active[1].anim.wind.copy(this.active[0].anim.wind)
+    const height = upright ? 2.5 : max(1.16, 1.8 / this.aspect)
+    const level = upright ? 1.3 : 1.44 - height * 0.06
+    const back = height * throwOf
+    for (const i of [0, 1] as const) {
+      const { actor, anim } = this.active[i]
+      const { figure } = actor
+      const side = i ? 1 : -1
+      const clock = this.time + i * 1.7
+      // She steps in fast and then never quite stops.
+      const far = (1 - quick(0.02 + i * 0.1, 0.5)) * 1.9 - 0.03 * t
+      // Nearer the lens she'd look larger, so she's made that much smaller.
+      const depth = i ? (upright ? 0.9 : 0.36) : 0
+      const near = (back - depth) / back
+      figure.visible = true
+      figure.scale.set(-side * near, near, near)
+      figure.position.set(
+        side * (upright ? 0.2 + far * 0.7 : 0.245 * height * this.aspect + far) * near,
+        level * (1 - near) + (upright ? (i ? -0.72 : 0.56) * near : 0),
+        depth,
+      )
+      figure.rotation.set(0, -side * 0.5, 0)
+      const pose = stances[actor.id]
+      anim.apply(
+        pose === 'ready'
+          ? { ...standing(clock), action: 'ready', tick: 30 }
+          : { ...standing(clock), action: 'show', gesture: pose, tick: 30 + t * 60 },
+        dt,
+        t <= dt,
+      )
+      actor.wear(expression(actor.id, { action: 'intro', tick: 40, clock }))
+    }
+    this.lens({ x: 0, z: 0, bearing: 0, height, center: level, elevation: -0.1 }, 0)
+    drawing.aim(this.cam, dt, back - (upright ? 0.5 : 0.2))
     this.env.update(this.pair, this.scaler.tier, dt, this.reduced)
     this.fx.update(this.pair, this.cam, dt, this.scaler.tier > 0, null, this.reduced)
   }
@@ -713,7 +885,7 @@ export class Stage {
       (portrait
         ? 0
         : 0.224 * height * ratio * victory + (thumbRoom ? 0.028 * space * ratio * (1 - victory) : 0))
-    const target = {
+    const target: Shot = {
       x: lerp(x, winner.x, victory) + lead * cos(bearing),
       z: lerp(z, winner.z, victory) + lead * sin(bearing),
       height,
@@ -789,41 +961,8 @@ export class Stage {
     const seq = game.sequence
     if (seq && !this.reduced) {
       const t = seq.tick + s
-      const actor = seq.side ? b : a
       const dir = seq.side ? -1 : 1
-      if (seq.kind === 'ultimate') {
-        const close = ease(0, 7, t) * (1 - ease(16, 31, t))
-        const arc = ease(15, 68, t)
-        const flare = ease(35, 55, t) * (1 - ease(57, 79, t))
-        target.x = lerp(x, actor.x, close * 0.71)
-        target.z = lerp(z, actor.z, close * 0.71)
-        target.height = lerp(portrait ? 2.84 : 2.141, portrait ? 1.82 : 1.19, close) - 0.18 * flare
-        target.center = lerp(1.06, 1.31, close)
-        target.elevation = lerp(-0.28, 0.21, arc) - 0.28 * flare
-        if (game.players[seq.side].id === 'zuri') {
-          // During the handstand her face is near the floor. Track it on
-          // the way up and hold a wider angle for the final inverted kick.
-          const opening = 1 - ease(16, 32, t)
-          const rising = ease(4, 19, t)
-          const turn = ease(60, 81, t)
-          target.center = lerp(target.center, 0.968 + 0.157 * rising, opening) - turn * 0.079
-          target.height =
-            lerp(target.height, (portrait ? 2.94 : 2.56) - 0.35 * rising, opening) + turn * 0.655
-          target.elevation += 0.4 * opening
-        }
-        target.bearing = PI * 0.5 - game.bearing + dir * (-0.72 * close - 0.31 + 0.85 * arc)
-        if (game.players[seq.side].id === star) {
-          // Six borrowed blows and one of her own take three seconds. Circle
-          // them the whole way, and look up when she calls the sky.
-          const around = ease(12, 176, t)
-          const look = ease(178, 196, t) * (1 - ease(203, 218, t))
-          target.height = lerp(portrait ? 3.1 : 2.42, portrait ? 2.1 : 1.5, close) + 0.5 * look
-          target.center = lerp(1.05, 1.12, close) + 0.27 * look
-          target.elevation = lerp(-0.3, 0.3, around) - 0.3 * look
-          target.bearing =
-            PI * 0.5 - game.bearing + dir * (-0.42 * close - 0.24 + 0.72 * around - 0.3 * look)
-        }
-      } else {
+      if (seq.kind === 'throw') {
         const tilt = ease(8, 24, t)
         target.height -= tilt * 0.188
         target.center -= tilt * 0.117
@@ -831,6 +970,7 @@ export class Stage {
         target.elevation += tilt * 0.48
       }
     }
+    if (this.film(game, s, dt, target, x, z)) snap = true
     const focus = this.focus
     if (snap) Object.assign(focus, target)
     else {
@@ -850,6 +990,7 @@ export class Stage {
       )
       focus.center = lerp(focus.center, target.center, k)
       focus.elevation = lerp(focus.elevation, target.elevation, k)
+      focus.roll = lerp(focus.roll ?? 0, target.roll ?? 0, k)
     }
     this.lean *= Math.exp(-15 * dt)
     this.zoom *= Math.exp(-5.2 * dt)
@@ -859,8 +1000,158 @@ export class Stage {
     frame.x += 0.055 * this.lean * cos(focus.bearing)
     frame.z += 0.055 * this.lean * sin(focus.bearing)
     frame.bearing += 0.016 * this.lean
+    frame.roll = focus.roll
     const held = this.rig?.(frame, snap)
+    // Whoever has taken the camera gets to see the place, and both of them.
+    if (held) {
+      this.env.drawing.show(null)
+      lensing.ink.value = 0
+      this.pair.forEach((actor) => (actor.figure.visible = true))
+    }
     this.lens(held ?? frame, held || this.reduced ? 0 : this.fx.intensity)
+  }
+  // Somebody means to end it, and the match turns into a film of itself: her
+  // eyes, then all of her against her own colour, then a cut for every blow.
+  // The one that lands last is a drawing for a few frames, then a burst of
+  // lines, and then the evening comes back. Returns true on a hard cut.
+  private film(game: Fight, s: number, dt: number, target: Shot, x: number, z: number) {
+    const { drawing } = this.env
+    const seq = game.sequence?.kind === 'ultimate' ? game.sequence : null
+    lensing.ink.value = 0
+    this.alone = false
+    target.roll = 0
+    if (this.reduced || (!seq && this.blow < 0)) {
+      if (drawing.shown) drawing.show(null)
+      const cut = this.take !== ''
+      this.take = ''
+      return cut && this.reduced
+    }
+    const side = seq ? seq.side : this.victor
+    const she = this.pair[side]
+    const p = game.players[side]
+    const color = fighterFiles[p.id].color
+    const dir = side ? -1 : 1
+    const portrait = this.aspect < 0.93
+    const base = PI * 0.5 - game.bearing
+    let take = this.take
+    if (seq) {
+      const t = seq.tick + s
+      this.blow = -1
+      this.victor = side
+      if (seq.stage < 0) {
+        const at = she.bones.Head.matrixWorld.elements
+        const eyes = t < 9.5
+        take = eyes ? 'eyes' : 'call'
+        this.alone = true
+        this.pair[1 - side].figure.visible = false
+        const k = eyes ? t / 9.5 : (t - 9.5) / 10.5
+        if (eyes) {
+          target.x = at[12] + at[4] * 0.06
+          target.z = at[14] + at[6] * 0.06
+          target.center = at[13] + at[5] * 0.075
+          target.height = (portrait ? 0.56 : 0.34) * (1 - 0.1 * k)
+          target.elevation = -0.02
+          target.bearing = base - dir * (1.22 - 0.08 * k)
+          target.roll = dir * 0.1
+        } else {
+          const { position } = she.figure
+          target.x = position.x
+          target.z = position.z
+          target.height = lerp(portrait ? 2.3 : 1.62, portrait ? 2.6 : 1.9, 1 - (1 - k) ** 3)
+          target.center = portrait ? 0.98 : 1.06
+          target.elevation = -0.34
+          target.bearing = base - dir * (0.95 - 0.1 * k)
+          target.roll = -dir * 0.07
+        }
+        drawing.show('rush')
+        drawing.rush(
+          roster[p.id].ultimate.toUpperCase(),
+          color,
+          eyes ? 0 : -0.02 * dir,
+          eyes ? 0 : 0.16,
+          0.9 - t * 0.085,
+          eyes ? 1.2 : 0.4,
+        )
+      } else {
+        drawing.show(null)
+        const strike = isAttack(p.action) ? moves[p.action] : null
+        const count = finales[p.id].length
+        const last = seq.stage === count - 1
+        const k = clamp((p.tick + s) / (strike?.start ?? 20))
+        take = 's' + seq.stage
+        // Inverted kicks, leaps and a sky called down all need headroom.
+        const tall =
+          p.action === 'sunwheel' ? 0.42 : p.action === 'wheel' ? 0.3 : p.action === 'nightfall' ? 0.55 : 0
+        target.x = x
+        target.z = z
+        if (last) {
+          // From the boards, drawing closer as she winds up.
+          target.height = (portrait ? 3.1 : 2.5) + tall - 0.42 * k
+          target.center = 1.02 + tall * 0.42
+          target.elevation = -0.5
+          target.bearing = base - dir * (0.62 - 0.34 * k)
+          target.roll = dir * (0.1 - 0.05 * k)
+        } else if (seq.stage % 2) {
+          // Over her shoulder, at what's about to be hit.
+          target.height = (portrait ? 2.5 : 1.86) + tall - 0.12 * k
+          target.center = 1.1 + tall * 0.34
+          target.elevation = 0.26
+          target.bearing = base + dir * (0.88 + 0.12 * k)
+          target.roll = -dir * 0.09
+        } else {
+          // Her face, past the one she's coming for.
+          target.height = (portrait ? 2.56 : 1.9) + tall - 0.14 * k
+          target.center = 1.04 + tall * 0.38
+          target.elevation = -0.36
+          target.bearing = base - dir * (0.98 - 0.16 * k)
+          target.roll = dir * 0.08
+        }
+      }
+    } else {
+      this.blow += dt
+      const t = this.blow
+      const ko = game.phase === 'finish'
+      const long = ko ? 0.62 : 0.4
+      if (t >= long) {
+        drawing.show(null)
+        this.blow = -1
+        this.take = ''
+        return false
+      }
+      // Hold the shot the blow was thrown from.
+      if (take) Object.assign(target, this.focus)
+      target.height *= 1 - dt * 0.2
+      // She's flying out of it, so drift after the two of them.
+      const after = 1 - exp(-dt * 6)
+      target.x = lerp(target.x, x, after)
+      target.z = lerp(target.z, z, after)
+      drawing.show('rush')
+      const spot = this.target.set(x, 1.12, z).project(this.cam)
+      drawing.rush(
+        // Held sideways, the two letters stand on either side of them.
+        !ko ? roster[p.id].ultimate.toUpperCase() : portrait ? 'K.O.' : 'K.         O.',
+        color,
+        spot.x * 0.5 * this.aspect,
+        spot.y * 0.5,
+        ko ? 0 : 0.9 - t * 0.9,
+        1.4 - t,
+      )
+      if (ko) {
+        const swell = 1 + 0.06 * (t / long) + 0.5 * exp(-t * 26)
+        const size = min(portrait ? 0.34 : 0.84, (this.aspect * 0.97) / drawing.length)
+        drawing.still(portrait ? 0.27 : 0.02, size * swell)
+        this.spelled = true
+      }
+      // For a few frames it isn't a picture at all, only ink.
+      if (t < 0.085) {
+        drawing.print()
+        lensing.ink.value = 1
+        lensing.pale.value.setStyle(color, T.LinearSRGBColorSpace).lerp(white, 0.35)
+      }
+    }
+    const cut = take !== this.take
+    this.take = take
+    return cut
   }
   lens(frame: Shot, shake: number) {
     const { cam } = this
@@ -870,6 +1161,7 @@ export class Stage {
     const dy = cos(this.time * 139.97) * 0.018 * shake
     cam.position.set(x - radius * sin(bearing) + dx, center + elevation + dy, z + radius * cos(bearing))
     cam.lookAt(x + dx * 0.74, center + dy * 0.88, z)
+    if (frame.roll) cam.rotateZ(frame.roll)
     cam.near = 0.044
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld(true)
@@ -886,7 +1178,16 @@ export class Stage {
       this.cut = 0
       this.snapFrame = this.env.deck.visible = true
     }
-    if (this.play) {
+    if (this.card === null && !game) this.env.drawing.show(null)
+    if (this.doorstep !== null) {
+      this.wait(dt)
+      game = null
+    } else if (this.card !== null) {
+      if (this.lastGame || this.snapFrame) this.setDetail(true)
+      this.snapFrame = false
+      this.present(dt)
+      game = null
+    } else if (this.play) {
       if (this.lastGame || this.snapFrame) this.setDetail(true)
       this.act(this.play, dt)
       game = null
@@ -921,6 +1222,10 @@ export class Stage {
             this.press(p, 0.24 + 0.5 * q.impact + (c.counter ? 0.3 : 0), c.counter ? 0.5 : 0)
             // The place they fight in feels the heavy ones too.
             const ended = game.phase === 'finish' && game.finishKO
+            if (ended || (this.take && !game.sequence)) {
+              this.blow = 0
+              this.victor = c.side
+            }
             this.stir(c.side, ended ? 1.5 : q.impact + (c.counter ? 0.25 : 0) - 0.2)
           }
         } else if (isTurn(c.event)) {
@@ -963,6 +1268,8 @@ export class Stage {
     lensing.push.value = this.shock
     this.shock = this.shock < 0.01 ? 0 : this.shock * exp(-dt * 11)
     lensing.iris.value = min(1, this.gloom * 1.1)
+    if (this.card === null) this.env.drawing.aim(this.cam, dt)
+    if (lensing.ink.value) this.fx.hide(this.pair)
     if (show) this.env.render(this.gl, this.cam)
   }
   /** The same moment again, at the size of a poster. The screen gets its own back. */

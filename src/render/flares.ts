@@ -1141,6 +1141,12 @@ export class Flares {
       batch.ribbon(a, b, c, d, glow, energy * sin(PI * t))
     }
   }
+  /** Nothing but the bodies, for a frame that's drawn in ink. */
+  hide(actors: Actor[]) {
+    this.sparks.mesh.visible = false
+    light.flashColor.value.setScalar(0)
+    for (const actor of actors) actor.material.color.setScalar(1)
+  }
   update(
     actors: Actor[],
     cam: T.PerspectiveCamera,

@@ -206,7 +206,7 @@ export function finish(samples: number, steps: number) {
       ),
     )
     If(ink.greaterThan(0), () => {
-      const edge = smoothstep(0.36, 0.44, shine(c as any).add(c.r.mul(0.12)))
+      const edge = smoothstep(0.52, 0.58, shine(c as any).add(c.r.mul(0.12)))
       c.assign(mix(c, mix(dark, pale, edge), ink))
     })
     // A little unevenness, finer than one step of the screen, hides the steps.

@@ -436,7 +436,10 @@ export class Fight {
     return this.beat * STEP
   }
   get rate() {
-    return this.phase === 'finish' && this.finishKO && this.elapsed < 15 ? 0.33 : 1
+    if (this.phase === 'finish' && this.finishKO && this.elapsed < 15) return 0.33
+    // Everybody gets to see whose ultimate this is going to be.
+    if (this.sequence?.kind === 'ultimate' && this.sequence.stage < 0) return 0.5
+    return 1
   }
   get title() {
     return this.result === null ? 'Draw' : nameOf(this.players[this.result].id) + ' wins'
