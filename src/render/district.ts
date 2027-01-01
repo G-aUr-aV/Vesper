@@ -1,5 +1,7 @@
 import * as T from 'three/webgpu'
 import {
+  cameraPosition,
+  float,
   Fn,
   If,
   materialColor,
@@ -12,6 +14,7 @@ import {
   uv,
   varying,
   vec2,
+  vec3,
   vec4,
   vertexColor,
 } from 'three/tsl'
@@ -21,6 +24,10 @@ import { living, lifeOf } from './living'
 import { skyrail } from './skyrail'
 import { trim } from './trim'
 import { weather } from './weather'
+import { finish, lensing } from './finish'
+import type { Finish } from './finish'
+import { focus } from './focus'
+import { mirror } from './mirror'
 import { art } from '../assets'
 import { arenas, crown } from '../arenas'
 import type { Arena } from '../arenas'
@@ -143,7 +150,15 @@ function roof(map: T.Texture) {
     const gap = light.flash.sub(positionWorld)
     const glow = light.flashColor.div(gap.dot(gap).mul(2.6).add(1))
     const lit = paint.mul(light.dim).mul(glow.mul(0.85).add(1)).add(glow.mul(0.07))
-    return vec4(lit, light.gloss.mul(step(0.5, top)))
+    // Lacquer gives back little underfoot and nearly everything far away, and
+    // its dark boards more than the paint on them.
+    const sight = cameraPosition.sub(positionWorld).normalize().y
+    const graze = float(1).sub(sight.clamp(0, 1)).pow(5)
+    const dark = smoothstep(0.75, 0.15, paint.dot(vec3(0.3, 0.5, 0.2)))
+      .mul(0.55)
+      .add(0.45)
+    const sheen = light.gloss.mul(graze.mul(2.1).add(0.42)).mul(dark).min(0.9).mul(step(0.5, top)).toVar()
+    return vec4(lit.mul(float(1).sub(sheen.mul(0.72))), sheen)
   })()
   // The mirrored bodies are already drawn underneath. Let the floor add them
   // by its gloss, which costs no extra pass and no second buffer.
@@ -197,6 +212,7 @@ export async function district(scene: T.Scene) {
   })()
   sky.renderOrder = 5
   sky.frustumCulled = false
+  const under = mirror(scenery.blur, scenery.pane)
   const train = skyrail(scenery.pane)
   sky.add(train.mesh)
   const deck = roof(floor)
@@ -225,32 +241,70 @@ export async function district(scene: T.Scene) {
     skyline = view
     life = map
     scenery.choose(venue, view, map)
+    develop()
     train.choose(cars)
     props.choose(venue, sheet)
     deck.material.map = floor = mat
     illuminate(venue, arenas[venue].u)
     air.choose(venue)
   }
+  // The last steps between the stage and the glass, on hardware that has room.
+  let gpu: T.WebGPURenderer | null = null,
+    film: Finish | null = null
+  const lens = focus()
+  function develop() {
+    film?.mood(current)
+    if (!gpu || !film) return
+    const [fight, close] = lens.shoot(gpu, skyline as T.Texture<HTMLImageElement>)
+    scenery.focus(fight, close)
+    // Both lenses have seen it. The card needn't keep the painting as well.
+    skyline.dispose()
+  }
+  function equip(gl: T.WebGPURenderer, samples: number, steps: number) {
+    gpu = gl
+    film = finish(samples, steps)
+    light.heat.value = 1
+    develop()
+  }
   illuminate(current, arenas[current].u)
   const air = weather()
   air.choose(current)
   const contacts = marks()
   deck.add(contacts.group)
-  scene.add(sky, deck, props.mesh, air.mesh)
+  scene.add(sky, under.mesh, deck, props.mesh, air.mesh)
   const forward = new T.Vector3()
+  // Who is in the picture, and how close to them the lens is focused.
+  let crowd: Actor[] = []
+  const gap = new T.Vector3()
+  function pull(camera: T.PerspectiveCamera) {
+    let least = 9
+    for (const { figure, bones } of crowd) {
+      if (!figure.visible) continue
+      const { elements: e } = bones.Head.matrixWorld
+      const away = gap.set(e[12], e[13], e[14]).sub(camera.position).dot(forward)
+      if (away > 0.2) least = Math.min(least, away)
+    }
+    // How many metres tall the picture is, where she stands.
+    const tall = 2 * least * Math.tan((camera.fov * Math.PI) / 360)
+    const k = Math.max(0, Math.min(1, (2.25 - tall) / 1.25))
+    scenery.near.value = k * k * (3 - 2 * k)
+  }
   function update(actors: Actor[], tier: number, dt: number, still: boolean) {
+    crowd = actors
     air.update(dt, tier, still)
     scenery.update(dt, tier > 0 && !still)
     train.update(still)
     // The streamers on that side snap when the train goes by.
     if (train.near > 0) props.draught(-2, 2, train.near * 0.9)
     props.update(dt, !still, deck.visible, scenery.wind)
+    under.mesh.visible = deck.visible && tier > 1
     for (const actor of actors) actor.stand(deck.visible && tier > 0 ? floor : null, tier > 1)
     if (deck.visible) contacts.update(actors)
   }
   function render(gl: T.WebGPURenderer, camera: T.PerspectiveCamera) {
     camera.getWorldDirection(forward)
     follow(camera)
+    pull(camera)
     props.view(camera)
     const a = Math.atan2(forward.x, -forward.z)
     const side = camera.position.x * Math.cos(a) + camera.position.z * Math.sin(a)
@@ -292,13 +346,16 @@ export async function district(scene: T.Scene) {
       pane.from.value.set((near - Math.round(near + w * 0.5)) * wide, offset.y - (own ? 0.67 : 0.86))
       pane.low.value = own ? -0.25 : -0.5
     }
-    gl.render(scene, camera)
+    if (under.mesh.visible) under.aim(camera, forward.y)
+    if (film) film.render(gl, scene, camera)
+    else gl.render(scene, camera)
   }
   // A blow at this spot of the ring, seen from where the camera stands.
   const spot = new T.Vector3()
   function stir(x: number, y: number, z: number, power: number, camera: T.Camera) {
     props.stir(x, z, power)
     spot.set(x, y, z).project(camera)
+    lensing.centre.value.set(spot.x * 0.5 + 0.5, 0.5 - spot.y * 0.5)
     scenery.stir(
       offset.x + (spot.x * 0.5 + 0.5) * repeat.x,
       offset.y + (spot.y * 0.5 + 0.5) * repeat.y,
@@ -307,6 +364,7 @@ export async function district(scene: T.Scene) {
   }
   return {
     update,
+    equip,
     render,
     stir,
     frame: props.frame,

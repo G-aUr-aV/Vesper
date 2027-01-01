@@ -8,6 +8,7 @@ import { Scaler } from './quality'
 import type { Quality } from './quality'
 import { Flares, isTurn } from './flares'
 import { light } from './light'
+import { lensing } from './finish'
 import { evening } from './evening'
 import { expression, speaking } from './face'
 import type { Drama } from '../drama'
@@ -39,16 +40,15 @@ function software(gl: T.WebGPURenderer) {
   const ext = webgl.getExtension('WEBGL_debug_renderer_info')
   return !!ext && /swiftshader|llvmpipe/i.test(webgl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
 }
-async function createGPU(canvas: HTMLCanvasElement, webgl: boolean, quality: Quality) {
+// How many samples make one pixel. A phone's pixels are too small to need more
+// than one, and its chip has better things to do.
+const edges = (webgl: boolean, quality: Quality) =>
+  quality === 'ultra' || (!webgl && quality !== 'speed' && !matchMedia('(pointer: coarse)').matches) ? 4 : 0
+async function createGPU(canvas: HTMLCanvasElement, webgl: boolean) {
   const gl = new T.WebGPURenderer({
     canvas,
-    // Avoid a four-sample framebuffer and a resolve on high-DPI phones.
-    antialias:
-      quality === 'ultra' ||
-      (!webgl &&
-        quality !== 'speed' &&
-        !matchMedia('(pointer: coarse)').matches &&
-        window.devicePixelRatio < 1.5),
+    // Edges are smoothed in a buffer of our own, before the glass.
+    antialias: false,
     alpha: false,
     powerPreference: 'high-performance',
     forceWebGL: webgl,
@@ -108,6 +108,8 @@ export class Stage {
   zoom = 0
   // How far the lights are down, and how close the camera is on a knockout.
   gloom = 0
+  // How hard the glass is still shaking from the last blow.
+  private shock = 0
   drop = 0
   canvas: HTMLCanvasElement
   lost: Loss
@@ -146,7 +148,7 @@ export class Stage {
       progress(progressValue)
     }
     const [gl, env] = await Promise.all([
-      createGPU(this.canvas, forceGL, quality).then((g) => {
+      createGPU(this.canvas, forceGL).then((g) => {
         tick(0.17)
         return g
       }),
@@ -163,6 +165,7 @@ export class Stage {
     this.scaler.start(software(gl), matchMedia('(pointer: coarse)').matches)
     this.scaler.set(quality)
     this.env = env
+    if (!this.scaler.software) env.equip(gl, edges(forceGL, quality), this.scaler.portable ? 4 : 5)
     this.fx = new Flares(this.scene)
     this.arrange(hero, rival)
     this.setDetail(false)
@@ -229,7 +232,7 @@ export class Stage {
   reset() {
     for (const obj of this.active) obj.anim.reset()
     this.fx.reset()
-    this.outro = this.gloom = this.drop = 0
+    this.outro = this.gloom = this.drop = this.shock = 0
     light.dim.value = 1
     evening.hour.value = light.night.value = 0
     this.snapFrame = true
@@ -580,6 +583,7 @@ export class Stage {
     const [a, b] = this.pair.map((actor) => actor.figure.position)
     const k = low ? side : 0.5
     this.env.stir(lerp(a.x, b.x, k), low ? 0.1 : 1.15, lerp(a.z, b.z, k), power, this.cam)
+    if (!low) this.shock = max(this.shock, min(1.2, power * 0.9) - 0.2)
   }
   // Lower the lights on the sky and the boards, never on the fighters, while a
   // signature winds up and while the last blow of a round hangs in the air.
@@ -956,6 +960,9 @@ export class Stage {
       this.env.frame(this.cam, won, this.pair[game?.result ?? 0].bones.Head.matrixWorld)
     }
     this.lastGame = game
+    lensing.push.value = this.shock
+    this.shock = this.shock < 0.01 ? 0 : this.shock * exp(-dt * 11)
+    lensing.iris.value = min(1, this.gloom * 1.1)
     if (show) this.env.render(this.gl, this.cam)
   }
   /** The same moment again, at the size of a poster. The screen gets its own back. */

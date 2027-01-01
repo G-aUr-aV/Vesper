@@ -26,6 +26,7 @@ import {
   uv,
 } from 'three/tsl'
 import { light } from './light'
+import { below } from './mirror'
 import { brow, mouthOf, onAtlas, slide, eyes, lips } from './face'
 import type { Look } from './face'
 import { sky, weave } from './evening'
@@ -108,7 +109,8 @@ export function skin(
   const cast = varyingProperty('vec3', 'vCast'),
     trim = varyingProperty('vec3', 'vTrim'),
     blow = varyingProperty('vec3', 'vBlow'),
-    edge = varyingProperty('float', 'vEdge'),
+    // Which way the skin faces: the lens, the key light, and how soft to be.
+    edge = varyingProperty('vec3', 'vEdge'),
     veil = varyingProperty('vec4', 'vVeil'),
     glow = varyingProperty('vec3', 'vGlow')
   material.setupPosition = () => {
@@ -126,10 +128,7 @@ export function skin(
     const facing = raw.dot(cameraPosition.sub(place).normalize()).toVar()
     // Cloth is a single sheet. Seen from behind, its relief points away.
     const n = raw.mul(facing.lessThan(-0.12).select(float(-1), float(1))).toVar()
-    const lit = smoothstep(-0.34, 0.1, n.dot(light.key)).toVar()
-    const tone = mix(light.shade, light.day, mix(lit, lit.mul(0.45).add(0.55), skull)).mul(
-      mix(light.shade.mul(0.78), vec3(1), mix(fold, fold.mul(0.55).add(0.45), skull)),
-    )
+    const tone = mix(light.shade.mul(0.74), vec3(1), mix(fold, fold.mul(0.55).add(0.45), skull)).toVar()
     const gap = light.flash.sub(place).toVar()
     const struck = light.flashColor
       .mul(n.dot(gap.normalize()).mul(0.5).add(0.5).pow(1.6))
@@ -144,21 +143,41 @@ export function skin(
         .mul(fold)
         .mul(mix(float(0.95), float(0.55), skull)),
     )
-    edge.assign(facing)
+    edge.assign(vec3(facing, n.dot(light.key), skull))
     if (veiled) {
       // How light a panel was only matters here, so a pixel gets its height.
       const wear = attribute('veil', 'vec4')
       veil.assign(vec4(wear.xyz, positionGeometry.y))
-      glow.assign(tone.mul(struck.add(1)).mul(smoothstep(0.1, 0.72, wear.w).mul(0.34).add(0.88)))
+      const lit = smoothstep(-0.34, 0.1, n.dot(light.key))
+      glow.assign(
+        tone
+          .mul(mix(light.shade, light.day, lit))
+          .mul(struck.add(1))
+          .mul(smoothstep(0.1, 0.72, wear.w).mul(0.34).add(0.88)),
+      )
     }
     return positionLocal
   }
   material.colorNode = Fn(() => {
     const paint = materialColor.rgb.toVar()
     face?.paint(paint)
-    const rim = trim.mul(smoothstep(0.38, 0.72, float(1).sub(edge.abs())))
+    const rim = trim.mul(smoothstep(0.38, 0.72, float(1).sub(edge.x.abs())))
+    // Two tones with a quick step between them, as it is painted. A face keeps a
+    // wide and gentle one.
+    const soft = edge.z
+    const lit = smoothstep(
+      mix(float(0.02), float(-0.34), soft),
+      mix(float(0.27), float(0.1), soft),
+      edge.y,
+    ).toVar()
+    // Light runs a little way into the dark and comes out warmer.
+    const turn = lit.mul(lit.oneMinus()).mul(4).mul(soft.oneMinus())
+    const side = mix(light.shade, light.day, mix(lit, lit.mul(0.45).add(0.55), soft))
+      .mul(turn.mul(vec3(0.13, 0.01, -0.03)).add(1))
+      .mul(cast)
+      .toVar()
     return vec4(
-      (veiled ? weave(paint, veil, cast, glow) : paint.mul(cast))
+      (veiled ? weave(paint, veil, side, glow) : paint.mul(side))
         .add(rim.mul(paint.mul(0.55).add(0.45)))
         .add(blow),
       1,
@@ -276,7 +295,8 @@ export function reflection(
     const floor = cameraPosition.add(sight.mul(cameraPosition.y.div(cameraPosition.y.sub(under.y))))
     Discard(floor.xz.length().greaterThan(radius).or(under.y.greaterThan(0)))
     const paint = veiled ? mix(materialColor.rgb, sky(veil.y), veil.x) : materialColor.rgb
-    return vec4((paint as any).mul(under.y.mul(1.7).exp()).mul(light.shade.mul(0.5).add(0.5)), 1)
+    // The higher a limb is, the more the sky behind it shows through instead.
+    return vec4(mix(below(), (paint as any).mul(light.shade.mul(0.5).add(0.5)), under.y.mul(1.5).exp()), 1)
   })()
   const mesh = new T.Mesh(new T.BufferGeometry(), material)
   mesh.frustumCulled = false

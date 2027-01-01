@@ -78,6 +78,9 @@ export const light = {
   // The sky and the boards go dark for the blows that decide a round, and the
   // fighters do not.
   dim: uniform(1),
+  // How far above white the things that burn may go. Only a picture that is
+  // developed afterwards has anywhere to put it.
+  heat: uniform(0),
   // How far the sky has gone over to the evening star. At 1 the painting keeps
   // its shapes, loses its day, and star trails turn above it.
   night: uniform(0),
