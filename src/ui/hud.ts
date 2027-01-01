@@ -263,6 +263,7 @@ export class HUD {
     switch (cue.event) {
       case 'hit': {
         this.lessonHit(g, cue)
+        this.flinch(1 - i, Math.min(1, 0.15 + (cue.amount ?? 0) / 160))
         if (cue.move && !g.players[1 - i].health) this.finisher = moves[cue.move].name
         const n = p.hits
         const airborne = g.players[1 - i].juggle > 1
@@ -376,6 +377,24 @@ export class HUD {
         if (p.blocked) this.note(g, g.players[1 - i].guardAtRisk ? 'Guard at risk' : 'Guard', 18, 1 - i)
         break
     }
+  }
+  /** Her picture takes the blow too, so the eye can read who is hurt without leaving the bars. */
+  private flinch(side: number, force: number) {
+    if (this.film.reduced) return
+    const away = side ? 1 : -1
+    el('p' + side)
+      .querySelector<HTMLElement>('.mug img')!
+      .animate(
+        [
+          {
+            translate: `${away * (4 + 12 * force)}% ${3 * force}%`,
+            filter: 'brightness(1.9) saturate(0.5)',
+          },
+          { translate: `${away * -5 * force}% 0`, filter: 'brightness(0.75)', offset: 0.38 },
+          { translate: '0 0', filter: 'none' },
+        ],
+        { duration: 150 + 190 * force, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' },
+      )
   }
   /** Somebody has gone to another moment of a replay. Forget what was being said. */
   rewind(g: Fight) {
