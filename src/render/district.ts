@@ -1,18 +1,25 @@
 import * as T from 'three/webgpu'
 import {
   Fn,
+  If,
   materialColor,
+  mix,
   positionGeometry,
   positionWorld,
+  smoothstep,
   step,
+  uniform,
+  uv,
   varying,
+  vec2,
   vec4,
   vertexColor,
 } from 'three/tsl'
 import { follow, illuminate, light } from './light'
+import { beacon, evening, nightfall, trails } from './evening'
 import { weather } from './weather'
 import { art } from '../assets'
-import { arenas } from '../arenas'
+import { arenas, crown } from '../arenas'
 import type { Arena } from '../arenas'
 import type { Actor } from './model'
 
@@ -75,6 +82,16 @@ function marks() {
   return { group, update }
 }
 
+// Where the star stands over each place on the way, across from where a fight
+// opens and up from the foot of the painting. At Moon Gate it is in the water.
+const omens: Partial<Record<Arena, readonly [number, number]>> = {
+  tide: [0.026, 0.84],
+  summit: [-0.03, 0.83],
+  neon: [0.024, 0.85],
+  shrine: [-0.05, 0.27],
+  panorama: [-0.018, 0.77],
+}
+
 // The mat and its outer skirt share a texture and a draw. The printed trusses
 // around the rim stop the platform looking paper-thin from tall camera angles.
 function roof(map: T.Texture) {
@@ -115,7 +132,10 @@ function roof(map: T.Texture) {
   const material = new T.MeshBasicNodeMaterial({ map })
   const top = varying(step(-0.001, positionGeometry.y))
   material.colorNode = Fn(() => {
-    const paint = materialColor.rgb.mul(vertexColor().rgb)
+    const paint = materialColor.rgb.mul(vertexColor().rgb).toVar()
+    If(light.night.greaterThan(0), () => {
+      paint.assign(mix(paint, nightfall(paint), light.night.mul(0.8)))
+    })
     // A heavy blow throws its light across the boards as well.
     const gap = light.flash.sub(positionWorld)
     const glow = light.flashColor.div(gap.dot(gap).mul(2.6).add(1))
@@ -144,7 +164,27 @@ export async function district(scene: T.Scene) {
     new T.PlaneGeometry(1, 1),
     new T.MeshBasicNodeMaterial({ map: skyline, depthWrite: false }),
   )
-  sky.material.colorNode = vec4(materialColor.rgb.mul(light.dim), 1)
+  // The part of the panorama in view, measured from the pole of the night sky.
+  const pane = {
+    span: uniform(new T.Vector2(1, 1)),
+    from: uniform(new T.Vector2()),
+    low: uniform(-0.5),
+    // Where the one star is, measured the same way.
+    star: uniform(new T.Vector2()),
+  }
+  sky.material.colorNode = Fn(() => {
+    const paint = materialColor.rgb.toVar()
+    If(light.night.greaterThan(0), () => {
+      const at = uv().mul(pane.span).add(pane.from).toVar()
+      const open = smoothstep(pane.low, pane.low.add(0.34), at.y)
+      paint.assign(mix(paint, nightfall(paint).add(trails(vec2(at)).mul(open)), light.night))
+    })
+    If(evening.omen.greaterThan(0), () => {
+      const away = uv().mul(pane.span).sub(pane.star).toVar() as any
+      paint.addAssign(beacon(away).mul(evening.omen))
+    })
+    return vec4(paint.mul(light.dim), 1)
+  })()
   sky.renderOrder = 5
   sky.frustumCulled = false
   const deck = roof(floor)
@@ -206,6 +246,26 @@ export async function district(scene: T.Scene) {
             height * 0.5
         : Math.max(0, Math.min(1 - height, origin.v + 0.21 * (forward.y + 0.045))),
     )
+    if (evening.omen.value > 0) {
+      const wide = skyline.image.width / skyline.image.height
+      const [x, y] = omens[current] ?? [0, 0]
+      const near = skyline.offset.x - origin.u - x
+      pane.span.value.set(w * wide, height)
+      pane.star.value.set(-(near - Math.round(near + w * 0.5)) * wide, y - skyline.offset.y)
+    }
+    if (light.night.value > 0) {
+      // The pole hangs high over the place that the fight opens on. At Evenfall
+      // it is the star itself.
+      const own = current === crown
+      const wide = skyline.image.width / skyline.image.height
+      const near = skyline.offset.x - origin.u - (own ? 0 : 0.045)
+      pane.span.value.set(w * wide, height)
+      pane.from.value.set(
+        (near - Math.round(near + w * 0.5)) * wide,
+        skyline.offset.y - (own ? 0.67 : 0.86),
+      )
+      pane.low.value = own ? -0.25 : -0.5
+    }
     gl.render(scene, camera)
   }
   return {

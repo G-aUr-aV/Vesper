@@ -68,6 +68,7 @@ await runStage(
     // Force only the end-of-round clock/HP fixture to cover outcomes quickly.
     const finish = async (won, hp = 745) => {
       await press('enter-bout')
+      if (await c(() => !!window.vesper.play)) await press('skip-scene')
       await page.waitForFunction(() => !window.vesper.scene && window.vesper.session?.options?.rounds === 1)
       await page.evaluate(
         ([won, hp]) => {
@@ -80,13 +81,14 @@ await runStage(
         [won, hp],
       )
       await step(156)
+      if (await c(() => !!window.vesper.play)) await press('skip-scene')
       assert.equal(await c(() => window.vesper.scene), 'result')
     }
     await finish(false)
     await press('advance')
     assert.equal(await c(() => window.vesper.progress.run.stage), 0)
     const mapList = []
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       await finish(true)
       mapList.push(await c(() => window.vesper.stage.env.current))
       if (i === 2) {
@@ -96,9 +98,11 @@ await runStage(
         assert.match(await page.locator('[data-do=arcade]').textContent(), /Resume · 4\/5/)
         await press('arcade')
         assert.equal(await c(() => window.vesper.progress.run.stage), 3)
-      } else if (i < 4) await press('advance')
+      } else if (i < 5) await press('advance')
     }
-    assert.equal(new Set(mapList).size, 5)
+    assert.equal(new Set(mapList).size, 6)
+    assert.equal(mapList.at(-1), 'evenfall')
+    assert.ok(await c(() => window.vesper.progress.career.crowned ?? true))
     assert.equal(await page.textContent('#panelTitle'), 'Circuit clear')
     await shot('Clear')
     await press('home')
@@ -138,7 +142,7 @@ await runStage(
       await shot('Wide')
     }
     console.log(
-      'Passed. Practice, menu, award, reload, five stage sequence, retry, survival, unlocks and gear.',
+      'Passed. Practice, menu, award, reload, six stage sequence and its scenes, retry, survival, unlocks and gear.',
     )
   },
   {

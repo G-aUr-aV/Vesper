@@ -2,8 +2,8 @@ import * as T from 'three/webgpu'
 import { light } from './light.ts'
 import type { Actor } from './model.ts'
 import type { Cue, Combatant } from '../sim/fight.ts'
-import { isAttack, moves, launches, inFlight } from '../sim/moves.ts'
-import type { Strike } from '../sim/moves.ts'
+import { isAttack, moves, launches, inFlight, star } from '../sim/moves.ts'
+import type { Identity, Strike } from '../sim/moves.ts'
 const { PI, sin, cos, pow, min, max } = Math
 const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 type V = T.Vector3
@@ -22,6 +22,7 @@ const palette = {
   zuri: { edge: color(0x00deab), glow: color(0xcaff2e), hot: color(0xfff064) },
   veyra: { edge: color(0x8e46ff), glow: color(0xff88fa), hot: color(0xe5caff) },
   tara: { edge: color(0xff5725), glow: color(0xffcb29), hot: color(0xffed9c) },
+  vesper: { edge: color(0x5a5cff), glow: color(0xffd48a), hot: color(0xfff2cf) },
 }
 const clip = (n: number) => max(0, min(n, 1))
 const pick = (a: number, b: number) => a + (b - a) * Math.random()
@@ -88,6 +89,10 @@ const hand: Record<Strike, string> = {
   ram: 'RUpperArm',
   glide: 'RFoot',
   compass: 'RFoot',
+  nightfall: 'RHand',
+  comet: 'RFoot',
+  eventide: 'RHand',
+  moonrise: 'RHand',
 }
 const emblemJoint = {
   kaia: 'RHand',
@@ -96,6 +101,7 @@ const emblemJoint = {
   zuri: 'Hips',
   veyra: 'Chest',
   tara: 'UpperChest',
+  vesper: 'Head',
 }
 const tip = (a: Actor, move: Strike) => {
   const name = hand[move]
@@ -198,13 +204,42 @@ type HitFx = {
 type Trace = { age: number; p: V; q: V; large: boolean }
 // The six moments a bout turns on. Each is a shape of its own, so a player
 // can tell a break from a surge in the corner of an eye.
-const waves = { surge: 0.36, burst: 0.44, crumple: 0.58, rim: 0.72, armor: 0.4, trait: 0.3, slam: 0.62 }
+const waves = {
+  surge: 0.36,
+  burst: 0.44,
+  crumple: 0.58,
+  rim: 0.72,
+  armor: 0.4,
+  trait: 0.3,
+  slam: 0.62,
+  dusk: 1.15,
+  echo: 0.42,
+}
 export type Turn = keyof typeof waves
 type Wave = { kind: Turn; p: V; dir: V; age: number; tint: T.Color; accent: T.Color }
 export const isTurn = (event: string): event is Turn => event in waves
 type Living = Pick<Combatant, 'action' | 'tick' | 'count' | 'flow' | 'surging'>
+// Radius, width, where each arc starts, how far it runs and how fast it turns.
+const trails = [
+  [0.292, 0.011, 0.9, 4.9, 0.05],
+  [0.262, 0.007, 2.6, 2.1, 0.09],
+  [0.24, 0.006, 5.4, 2.7, 0.07],
+  [0.214, 0.005, 1.1, 1.7, 0.12],
+  [0.335, 0.006, 3.4, 1.5, 0.06],
+  [0.352, 0.005, 0.2, 2.2, 0.04],
+] as const
 // Just outside the painted edge of every deck.
 const rope = 4.71
+// Whose light a signature throws. The evening star borrows them all.
+const owner: Partial<Record<Strike, Identity>> = {
+  smash: 'kaia',
+  wheel: 'elara',
+  heartbeat: 'rumi',
+  sunwheel: 'zuri',
+  mirror: 'veyra',
+  sunder: 'tara',
+  nightfall: star,
+}
 export class Flares {
   sparks = new Sparks()
   tracers: Trace[][] = [[], []]
@@ -264,11 +299,13 @@ export class Flares {
     this.intensity = max(this.intensity, 1.75)
   }
   turn(kind: Turn, actor: Actor, yaw: number, reduced: boolean) {
-    const { edge, hot, glow } = palette[actor.id]
+    const { edge, hot, glow } = palette[kind === 'echo' ? star : actor.id]
     const spot =
       kind === 'crumple' ? 'UpperChest' : kind === 'trait' ? emblemJoint[actor.id] : ('Chest' as const)
     const p = actor.bones[spot].getWorldPosition(v())
     if (kind === 'rim') p.set(actor.figure.position.x, 0, actor.figure.position.z)
+    // The same spot is struck twice, and never in quite the same place.
+    if (kind === 'echo') p.add(v(pick(-0.07, 0.07), pick(-0.09, 0.09), pick(-0.07, 0.07)))
     this.waves.unshift({
       kind,
       p,
@@ -279,7 +316,7 @@ export class Flares {
     })
     if (this.waves.length > 5) this.waves.pop()
     if (!reduced && kind !== 'trait' && kind !== 'surge')
-      this.intensity = max(this.intensity, kind === 'armor' ? 0.7 : 1.34)
+      this.intensity = max(this.intensity, kind === 'armor' || kind === 'echo' ? 0.7 : 1.34)
   }
   hit(cue: Cue, actors: Actor[], reduced: boolean, weight = 0.6) {
     const id = cue.side,
@@ -373,6 +410,17 @@ export class Flares {
         leaf(q, t + 1.2, 0.108, glow, 0.8)
         leaf(q, t + 1.2, 0.06, hot, 0.95)
       }
+    } else if (actor.id === 'vesper') {
+      // With the sky out, its stars come to her. They circle low and wide.
+      const p = actor.bones.Hips.getWorldPosition(v())
+      for (let i = 0; i < 9; i++) {
+        const t = time * (0.9 + 0.1 * (i % 3)) + i * 2.39996,
+          r = 0.42 + 0.12 * (i % 3)
+        const q = v(p.x + r * cos(t), p.y - 0.62 + 0.19 * i + 0.05 * sin(time * 2 + i), p.z + r * sin(t))
+        const k = 0.55 + 0.45 * sin(time * 4.3 + i * 1.9)
+        for (let j = 0; j < 4; j++)
+          leaf(q, (j * PI) / 2, j % 2 ? 0.062 : 0.036, j % 2 ? white : glow, k, 0.11)
+      }
     } else {
       // A ready edge catches the light on the parts that will carry it.
       const places = {
@@ -398,6 +446,66 @@ export class Flares {
             0.1,
           )
       }
+    }
+  }
+  // Long exposures turn stars into arcs about the one that holds still. Hers
+  // hang behind her head, and the evening star itself sits on the widest.
+  halo(actor: Actor, right: V, up: V, eye: V, power: number, detail: boolean) {
+    const { glow, hot, edge } = palette[actor.id]
+    const batch = this.sparks,
+      time = this.clock
+    const head = actor.bones.Head
+    const turn = head.getWorldQuaternion(new T.Quaternion())
+    const back = v(0, 0, -1).applyQuaternion(turn)
+    const o = head.localToWorld(v(0, 0.15, -0.13))
+    // It stands upright behind her and turns a little way toward the camera, so
+    // that it never closes to a line.
+    const face = back
+      .negate()
+      .setY(0)
+      .normalize()
+      .multiplyScalar(0.55)
+      .addScaledVector(eye, 0.75)
+      .normalize()
+    const x = v(0, 1, 0).cross(face).normalize(),
+      y = v().crossVectors(face, x)
+    const a = v(),
+      b = v(),
+      c = v(),
+      d = v()
+    const at = (out: V, angle: number, r: number) =>
+      out
+        .copy(o)
+        .addScaledVector(x, cos(angle) * r)
+        .addScaledVector(y, sin(angle) * r)
+    const step = detail ? 0.16 : 0.27
+    for (const [i, [r, width, from, span, speed]] of trails.entries()) {
+      const start = from + time * speed
+      const n = Math.ceil(span / step)
+      for (let j = 0; j < n; j++) {
+        const t = j / n,
+          e = (j + 1) / n
+        at(a, start + t * span, r)
+        at(b, start + t * span, r - width * t)
+        at(c, start + e * span, r - width * e)
+        at(d, start + e * span, r)
+        const col = i % 3 === 2 ? edge : i % 2 ? hot : glow
+        // Each arc is brightest at its leading end.
+        batch.ribbon(a, b, c, d, col, power * (0.1 + 0.9 * t) * 0.9, power * (0.1 + 0.9 * e) * 0.9)
+      }
+    }
+    // The star of her name.
+    const spot = at(v(), 1.02 + 0.06 * sin(time * 0.5), 0.292)
+    const shine = 0.86 + 0.14 * sin(time * 2.3)
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * PI) / 4,
+        long = (i % 2 ? 0.045 : i % 4 ? 0.105 : 0.165) * shine
+      const arm = (out: V, bend: number, r: number) =>
+        out
+          .copy(spot)
+          .addScaledVector(right, cos(angle + bend + PI / 2) * r)
+          .addScaledVector(up, sin(angle + bend + PI / 2) * r)
+      batch.ribbon(spot, arm(b, 0.6, 0.017), arm(c, 0, long), arm(d, -0.6, 0.017), hot, power, power * 0.9)
     }
   }
   shape(
@@ -646,6 +754,83 @@ export class Flares {
       }
       hoop(o, x, high, 0.49 + 0.25 * open, 0.035, white, fade * 0.8, 32)
       lamp(o, tint, 1.3, flash * 0.77)
+    } else if (kind === 'dusk') {
+      // The sky goes out. The last of the sunset runs over the whole deck and
+      // off its edge, and above her the stars begin to wheel.
+      const ground = v(p.x, 0.012, p.z)
+      const x = v(1, 0, 0),
+        z = v(0, 0, 1)
+      const far = 0.3 + 5.4 * (1 - pow(1 - t, 2.2))
+      const hush = clip(1.5 * fade)
+      hoop(ground, x, z, far, min(far - 0.05, 1.5), tint, hush * 0.5, 64)
+      hoop(ground, x, z, far, 0.1, accent, hush, 64)
+      hoop(ground, x, z, far * 0.62, 0.045, white, hush * 0.5, 64)
+      const pole = p.clone().addScaledVector(high, 0.5).addScaledVector(eye, -0.5)
+      const rings = many ? 11 : 6
+      for (let i = 0; i < rings; i++) {
+        const r = (0.5 + 0.23 * i + 0.05 * sin(i * 7.1)) * (0.55 + 0.45 * open)
+        const from = i * 2.39996 + age * (2.6 - 0.12 * i),
+          run = (0.9 + 0.7 * ((i * 0.617) % 1)) * (0.3 + 0.7 * open)
+        const n = many ? 14 : 8
+        for (let j = 0; j < n; j++) {
+          const l = j / n,
+            k = pow(sin(PI * t), 0.7) * (0.1 + 0.9 * l)
+          const at = (out: V, w: number, s: number) =>
+            out
+              .copy(pole)
+              .addScaledVector(right, cos(from + w * run) * s)
+              .addScaledVector(up, sin(from + w * run) * s)
+          const thick = 0.011 + 0.007 * (i % 3)
+          at(a, l, r)
+          at(b, l, r - thick)
+          at(c, l + 1 / n, r - thick)
+          at(d, l + 1 / n, r)
+          batch.ribbon(a, b, c, d, i % 3 ? accent : i % 2 ? tint : white, k, k)
+        }
+      }
+      if (!reduced)
+        for (let i = 0; i < (many ? 30 : 14); i++) {
+          // Motes of the day lift off the boards as the light leaves them.
+          const angle = i * 2.39996,
+            r = far * (0.35 + 0.6 * ((i * 0.617) % 1))
+          const q = v(p.x + r * cos(angle), 0.04 + 1.3 * t * ((i * 0.37) % 1), p.z + r * sin(angle))
+          streak(q, q.clone().addScaledVector(high, 0.05 + 0.2 * fade), 0.009, i % 3 ? accent : white, fade)
+        }
+      lamp(p, tint, 3.2, flash * 0.85)
+      lamp(p, white, 1.1, flash * 0.8)
+    } else if (kind === 'echo') {
+      // A blow remembered. A star opens where it landed, with its own trail.
+      const o = p.clone().addScaledVector(eye, 0.2)
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * PI) / 4 + 0.2,
+          long = (i % 2 ? 0.17 : i % 4 ? 0.34 : 0.54) * (0.5 + 0.5 * open)
+        const q = o
+          .clone()
+          .addScaledVector(right, cos(angle) * long)
+          .addScaledVector(up, sin(angle) * long)
+        streak(o, q, 0.026 * fade, i % 2 ? tint : accent, fade)
+        streak(o, o.clone().lerp(q, 0.66), 0.012 * fade, white, fade)
+      }
+      hoop(o, right, up, 0.13 + 0.4 * open, 0.028, accent, fade * 0.85, 30)
+      for (let i = 0; i < 3; i++) {
+        const from = i * 2.1 + age * 7,
+          r = 0.24 + 0.1 * i + 0.16 * open
+        for (let j = 0; j < 7; j++) {
+          const l = from + j * 0.16
+          const at = (out: V, w: number, s: number) =>
+            out
+              .copy(o)
+              .addScaledVector(right, cos(w) * s)
+              .addScaledVector(up, sin(w) * s)
+          at(a, l, r)
+          at(b, l, r - 0.013)
+          at(c, l + 0.16, r - 0.013)
+          at(d, l + 0.16, r)
+          batch.ribbon(a, b, c, d, i % 2 ? accent : tint, (fade * (j + 1)) / 7)
+        }
+      }
+      lamp(o, tint, 0.9, fade * 0.6)
+      lamp(o, white, 0.36, flash * 0.7)
     } else {
       for (let i = 0; i < 4; i++) {
         const angle = (i * PI) / 2,
@@ -662,9 +847,18 @@ export class Flares {
   }
   // Redline coils around the striking arm. Moonfall draws two arcs in the
   // vertical plane of the jump, leaving the fighter's silhouette clear.
-  art(actor: Actor, clock: number, start: number, eye: V, tip: V, strength: number, detail: boolean) {
+  art(
+    actor: Actor,
+    clock: number,
+    start: number,
+    eye: V,
+    tip: V,
+    strength: number,
+    detail: boolean,
+    role: Identity = actor.id,
+  ) {
     const batch = this.sparks
-    const { glow, edge } = palette[actor.id]
+    const { glow, edge } = palette[role]
     const up = v(0, 1, 0),
       forward = v(0, 0, 1).applyQuaternion(actor.figure.quaternion)
     const side = v().crossVectors(forward, up)
@@ -678,7 +872,7 @@ export class Flares {
       d = v(),
       core = v(),
       p = v()
-    if (actor.id === 'kaia') {
+    if (role === 'kaia') {
       const coils = detail ? 3 : 2,
         n = detail ? 22 : 14
       const strike = clip((u - 0.36) * 1.67)
@@ -707,7 +901,7 @@ export class Flares {
           batch.ribbon(a, b, c, d, glow, energy * 0.95)
         }
       }
-    } else if (actor.id === 'elara') {
+    } else if (role === 'elara') {
       // Use the combat root while the rig turns inside it.
       const radius = 0.86 + clip(u) * 0.225
       const n = detail ? 46 : 26
@@ -757,7 +951,7 @@ export class Flares {
         spoke(d, angle + bend, r * 0.75)
         batch.ribbon(a, b, c, d, glow, power * 0.71, power * 0.96)
       }
-      if (actor.id === 'rumi') {
+      if (role === 'rumi') {
         // A pair of heart-shaped shockwaves expand from the punching glove.
         const n = detail ? 50 : 30
         const heart = (point: V, t: number, k: number) => {
@@ -789,7 +983,7 @@ export class Flares {
             0.044,
             0,
           )
-      } else if (actor.id === 'zuri') {
+      } else if (role === 'zuri') {
         // Sunwheel follows the moving foot as the fighter turns upside down.
         // A pinwheel of hooked blades opens behind the handstand.
         core.copy(origin).addScaledVector(up, 0.89).addScaledVector(eye, -0.29)
@@ -809,7 +1003,7 @@ export class Flares {
             batch.ribbon(a, b, c, d, glow, power * 0.69)
           }
         }
-      } else if (actor.id === 'veyra') {
+      } else if (role === 'veyra') {
         // A folded pair of mirrored wings splits into floating glass shards.
         const r = 0.119 + 0.34 * charge
         const spread = 0.28 + 0.72 * Math.abs(cos(0.207 * clock))
@@ -830,6 +1024,91 @@ export class Flares {
           }
           for (let j = 0; j < 3; j++)
             jewel((side * PI) / 2 + j * 0.56 - 0.52, r * 0.92, r * 1.39, 0.035, 0.09)
+        }
+      } else if (role === star) {
+        // The sky turns about the star she is calling down. Its trails wind in
+        // until they are one light, and that light falls around her.
+        const { hot } = palette[star]
+        const gather = clip(u * 1.04)
+        const fall = clip((u - 0.94) * 9)
+        core
+          .copy(origin)
+          .addScaledVector(up, 2.24 - 1.5 * fall)
+          .addScaledVector(eye, 0.1)
+        const turns = detail ? 9 : 5
+        for (let i = 0; i < turns; i++) {
+          const near = clip(gather * 1.5 - i * 0.06)
+          const r = (0.13 + 0.075 * i) * (1.9 - 1.1 * gather * gather)
+          const from = i * 2.39996 - clock * (0.09 + 0.011 * (turns - i))
+          const run = 0.8 + 1.5 * ((i * 0.617) % 1)
+          const n = detail ? 16 : 9
+          for (let j = 0; j < n; j++) {
+            const l = j / n,
+              m = (j + 1) / n
+            const k = power * near * (0.08 + 0.92 * l) * (1 - fall)
+            const thick = 0.008 + 0.005 * (i % 3)
+            spoke(a, from + run * l, r)
+            spoke(b, from + run * l, r - thick)
+            spoke(c, from + run * m, r - thick)
+            spoke(d, from + run * m, r)
+            batch.ribbon(a, b, c, d, i % 3 === 2 ? edge : i % 2 ? hot : glow, k, k)
+          }
+        }
+        const shine = (0.14 + 0.5 * gather * gather) * (0.92 + 0.08 * sin(clock * 1.7)) * (1 - 0.7 * fall)
+        for (let i = 0; i < 8; i++) {
+          const angle = (i * PI) / 4 + PI / 2
+          const long = shine * (i % 2 ? 0.34 : i % 4 ? 0.66 : 1)
+          mark(a, 0, 0)
+          spoke(b, angle + 0.5, shine * 0.13)
+          spoke(c, angle, long)
+          spoke(d, angle - 0.5, shine * 0.13)
+          batch.ribbon(a, b, c, d, i % 2 ? glow : hot, power, power * 0.9)
+        }
+        if (fall > 0) {
+          // All around her, as far as the blow carries and no farther.
+          const open = 1 - (1 - clip((u - 0.94) * 2.4)) ** 2.4
+          const reach = 0.25 + 1.4 * open,
+            left = clip((1.56 - u) * 3) * strength
+          const turn = clock * 0.05
+          const floor = (out: V, angle: number, r: number) =>
+            out.set(origin.x + cos(angle) * r, 0.014, origin.z + sin(angle) * r)
+          const n = detail ? 54 : 32
+          for (let i = 0; i < n; i++) {
+            const l = (i * 2 * PI) / n,
+              m = ((i + 1) * 2 * PI) / n
+            floor(a, l, reach)
+            floor(b, l, reach * 0.45)
+            floor(c, m, reach * 0.45)
+            floor(d, m, reach)
+            batch.ribbon(a, b, c, d, edge, left * 0.62, 0)
+            floor(b, l, reach - 0.055)
+            floor(c, m, reach - 0.055)
+            batch.ribbon(a, b, c, d, hot, left, left * 0.5)
+          }
+          for (let i = 0; i < (detail ? 10 : 6); i++) {
+            const r = reach * (0.25 + 0.066 * i)
+            for (let j = 0; j < 8; j++) {
+              const l = turn * (2 + i * 0.3) + i * 2.39996 + j * 0.13
+              floor(a, l, r)
+              floor(b, l, r - 0.016)
+              floor(c, l + 0.13, r - 0.016)
+              floor(d, l + 0.13, r)
+              batch.ribbon(a, b, c, d, i % 2 ? hot : glow, (left * (j + 1)) / 8)
+            }
+          }
+          // The rest of the sky comes down with it.
+          for (let i = 0; i < (detail ? 34 : 16); i++) {
+            const angle = i * 2.39996,
+              r = reach * (0.3 + 0.72 * ((i * 0.617) % 1))
+            const drop = ((i * 0.37) % 1) * 1.1 + 2.2 * (1 - clip((u - 0.94) * 4))
+            p.set(origin.x + r * cos(angle), 0.02 + drop * left, origin.z + r * sin(angle))
+            const long = 0.16 + 0.5 * ((i * 0.77) % 1)
+            a.copy(p).addScaledVector(right, 0.009)
+            d.copy(p).addScaledVector(right, -0.009)
+            b.copy(p).addScaledVector(up, long).addScaledVector(right, 0.002)
+            c.copy(p).addScaledVector(up, long).addScaledVector(right, -0.002)
+            batch.ribbon(a, b, c, d, i % 3 ? hot : glow, left, 0)
+          }
         }
       } else {
         // Two interlocking rows of pointed lotus petals close on the elbow.
@@ -879,7 +1158,8 @@ export class Flares {
       !this.waves.length &&
       !this.tracers[0].length &&
       !this.tracers[1].length &&
-      !players?.some((p) => isAttack(p.action) || p.flow || p.surging)
+      !players?.some((p) => isAttack(p.action) || p.flow || p.surging) &&
+      !actors.some((actor) => actor.id === star && actor.figure.visible)
     ) {
       if (batch.mesh.visible) batch.finish()
       return
@@ -986,6 +1266,8 @@ export class Flares {
         trail[i].age += dt
         if (trail[i].age > (trail[i].large ? 0.213 : 0.129)) trail.splice(i, 1)
       }
+      if (actor.id === star && actor.figure.visible)
+        this.halo(actor, right, up, eye, hero?.flow ? 1 : 0.78, detail)
       if (hero?.surging) actor.material.color.setScalar(1.17)
       if (hero?.flow && !reduced) this.aura(actor, hero.flow, right, up, eye)
       if (hero && move && isAttack(move)) {
@@ -998,7 +1280,7 @@ export class Flares {
           const landed = this.impacts.some((hit) => hit.src === id && !hit.block && hit.age < 0.4)
           const open = landed ? 0.24 : 1
           actor.material.color.setScalar(1 + energy * 0.105)
-          if (!reduced) this.art(actor, hero.tick, m.start, eye, fp, energy * open, detail)
+          if (!reduced) this.art(actor, hero.tick, m.start, eye, fp, energy * open, detail, owner[move])
           lamp(fp, base, 0.82, energy * 0.82 * open)
           lamp(fp, hot, 0.33, energy * 0.88 * open)
         }

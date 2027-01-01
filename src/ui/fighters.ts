@@ -57,6 +57,16 @@ export const fighterFiles: Record<
     color: '#ffae36',
     role: 'Guard break',
   },
+  vesper: {
+    story:
+      'She is the light that stays after the sun has gone. Every last round ever fought was fought under her, and she has kept all of them.',
+    ending: 'The stars come back one by one. She counts them, and adds tonight.',
+    gear: 'Star trail',
+    color: '#ffd48a',
+    role: 'Every school',
+  },
 }
 export const cycleFighter = (hero: Identity, direction = 1) =>
-  identities[(identities.indexOf(hero) + direction + identities.length) % identities.length]
+  identities[
+    ((identities as readonly Identity[]).indexOf(hero) + direction + identities.length) % identities.length
+  ]

@@ -23,7 +23,7 @@ const tap =
     t === at ? press(key, guard) : idle()
 const guard = (t) => press('', t >= 0)
 test('all six schools have a distinct six-hit string, launcher, air finisher, focus technique and finale', () => {
-  const files = Object.values(roster)
+  const files = identities.map((id) => roster[id])
   assert.equal(identities.length, 6)
   for (const key of ['school', 'special', 'ultimate', 'throwName', 'launcher', 'airKick'])
     assert.equal(new Set(files.map((file) => file[key])).size, files.length, key)

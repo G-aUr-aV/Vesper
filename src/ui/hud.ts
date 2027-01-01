@@ -5,7 +5,7 @@ import { HP, HALF } from '../sim/fight'
 import type { Fight, Cue, Combatant } from '../sim/fight'
 import { drills, lessons } from '../training'
 import type { Practice } from '../training'
-import type { Identity } from '../sim/moves'
+import type { Identity, Playable } from '../sim/moves'
 import type { Course } from '../lesson'
 import { lessonCard, plain, spell } from './school'
 import { Tally } from '../tally'
@@ -118,7 +118,7 @@ export class HUD {
     partner.disabled = challenge
     partner.title = challenge ? 'Time your signature on the gold cue' : 'Change training partner'
     if (!challenge) delete partner.dataset.result
-    set('partnerLabel', challenge ? lessons[g.players[0].id] : 'Opponent')
+    set('partnerLabel', challenge ? lessons[g.players[0].id as Playable] : 'Opponent')
     set('bot', challenge ? 'Ready' : botNames[g.bot])
     set('route', l.count === route.length ? 'Connected' : name)
     el('trainer').classList.toggle('long', route.length > 4)
@@ -330,6 +330,11 @@ export class HUD {
         // Name it when it pays out. The pips already show a stored charge.
         if (cue.move)
           this.note(g, roster[p.id].trait.name + ((cue.amount ?? 1) > 1 ? ' ×' + cue.amount : ''), 30, i)
+        break
+      // The night comes down, or an old blow lands a second time.
+      case 'dusk':
+      case 'echo':
+        this.note(g, cue.event === 'dusk' ? 'Nightfall' : roster[p.id].trait.name, 30, i)
         break
       case 'empty':
         if (!i) this.note(g, 'Charge your meter', 36)

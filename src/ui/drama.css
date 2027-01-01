@@ -1,0 +1,167 @@
+/* A scene. The picture belongs to the two of them, so there is one plate for
+   the words, in the colour of whoever is talking, and one way out. */
+#drama {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  color: var(--paper);
+  cursor: pointer;
+}
+#drama[hidden] {
+  display: none;
+}
+#drama::before,
+#drama::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 5.6%;
+  background: #07060e;
+}
+#drama::before {
+  top: 0;
+}
+#drama::after {
+  bottom: 0;
+}
+[data-motion='on'] #drama::before {
+  animation: barDown 0.5s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+[data-motion='on'] #drama::after {
+  animation: barUp 0.5s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes barDown {
+  from {
+    transform: translateY(-100%);
+  }
+}
+@keyframes barUp {
+  from {
+    transform: translateY(100%);
+  }
+}
+.speech {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: calc(var(--bottom) + 5.6% + 1.1em);
+  width: min(41em, 84vw);
+  transform: translateX(-50%);
+  font: 500 clamp(17px, calc(2.75 * var(--unit)), 34px) / 1.38 var(--face);
+}
+#speaker {
+  position: absolute;
+  z-index: 1;
+  left: 1.05em;
+  bottom: calc(100% - 0.62em);
+  padding: 0.2em 0.72em 0.22em;
+  font: 800 1.16em/1 var(--type);
+  letter-spacing: 0.02em;
+  color: #0d0a17;
+  background: var(--team);
+  transform: skewX(-10deg);
+}
+[data-side='1'] #speaker {
+  left: auto;
+  right: 1.05em;
+}
+.told #speaker {
+  display: none;
+}
+#line {
+  --cut: 0.75em;
+  margin: 0;
+  min-height: 4.5em;
+  padding: 0.94em 2.7em 0.8em 1.5em;
+  background: linear-gradient(96deg, #0c0a18f2, #151126e8);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+#unsaid {
+  visibility: hidden;
+}
+.told #line {
+  min-height: 0;
+  padding: 0.82em 2.6em 0.86em;
+  text-align: center;
+  color: #ffeecd;
+}
+.onward {
+  position: absolute;
+  right: 0.82em;
+  bottom: 0.62em;
+  color: var(--pale);
+  opacity: 0;
+}
+.onward .i {
+  display: block;
+  width: 1em;
+  height: 1em;
+}
+.done .onward {
+  opacity: 1;
+}
+[data-motion='on'] .done .onward {
+  animation: onward 1s ease-in-out infinite;
+}
+@keyframes onward {
+  50% {
+    transform: translateX(0.24em);
+  }
+}
+#drama button {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--top) + 5.6% + 0.5em);
+  right: calc(var(--right) + 1.1em);
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 44px;
+  padding: 0 1em;
+  font: 700 max(15px, calc(2 * var(--unit))) / 1 var(--type);
+  letter-spacing: 0.05em;
+  color: var(--paper);
+  background: #0c0a18c7;
+  transform: skewX(-10deg);
+}
+#drama button .i {
+  width: 0.9em;
+  height: 0.9em;
+}
+#drama button:focus-visible {
+  outline: 2px solid var(--pale);
+}
+@media (hover: hover) {
+  #drama button:hover {
+    background: var(--red);
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .speech {
+    width: min(37em, 80vw);
+    bottom: calc(max(var(--bottom), 5.6%) + 0.5em);
+  }
+  #line {
+    min-height: 3.9em;
+    padding-top: 0.86em;
+    padding-bottom: 0.62em;
+  }
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  .speech {
+    width: calc(100vw - 1.5em);
+    bottom: calc(var(--bottom) + 5.6% + 0.8em);
+  }
+  #line {
+    min-height: 6.9em;
+    padding: 1.06em 2.1em 0.9em 1.15em;
+  }
+}

@@ -5,10 +5,10 @@
 import { Fight, idle } from './fight.ts'
 import type { Input } from './fight.ts'
 import { Corner } from './opponent.ts'
-import { counterpart } from './moves.ts'
-import type { Identity } from './moves.ts'
+import { counterpart, star } from './moves.ts'
+import type { Identity, Playable } from './moves.ts'
 
-export function billing(favorite: Identity): Identity {
+export function billing(favorite: Identity): Playable {
   return favorite === 'rumi' || favorite === 'zuri'
     ? 'rumi'
     : favorite === 'veyra' || favorite === 'tara'
@@ -16,7 +16,7 @@ export function billing(favorite: Identity): Identity {
       : 'kaia'
 }
 // Each fighter wins her own feature. The benchmark keeps one fixed bout.
-export const reels: Record<Identity | 'benchmark', number> = {
+export const reels: Record<Playable | 'benchmark', number> = {
   kaia: 30666,
   elara: 31379,
   rumi: 36765,
@@ -49,7 +49,10 @@ export function stageBout(hero: Identity, seed: number) {
 }
 
 export function tape(showcase = false, favorite: Identity = 'kaia'): Input[][] {
-  const bout = stageBout(billing(showcase ? favorite : 'kaia'), reels[showcase ? favorite : 'benchmark'])
+  const bout = stageBout(
+    billing(showcase ? favorite : 'kaia'),
+    reels[showcase && favorite !== star ? favorite : 'benchmark'],
+  )
   const frames: Input[][] = []
   while (bout.game.phase === 'fight' && frames.length < reelLimit) {
     frames.push(bout.step())

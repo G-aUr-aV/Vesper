@@ -1,8 +1,13 @@
+// The six who can be chosen. The evening star only comes to those who climb to
+// her, so nothing that picks a fighter, online or off, can pick her.
 export const identities = ['kaia', 'elara', 'rumi', 'zuri', 'veyra', 'tara'] as const
-export type Identity = (typeof identities)[number]
-export const isIdentity = (value: unknown): value is Identity =>
+export type Playable = (typeof identities)[number]
+export const star = 'vesper'
+export type Identity = Playable | typeof star
+export const isIdentity = (value: unknown): value is Playable =>
   typeof value === 'string' && (identities as readonly string[]).includes(value)
-export const counterpart = (hero: Identity): Identity => identities[identities.indexOf(hero) ^ 1]
+export const counterpart = (hero: Identity): Playable =>
+  hero === star ? 'kaia' : identities[identities.indexOf(hero) ^ 1]
 export const opponents = (hero: Identity) => identities.filter((id) => id !== hero)
 export const hands = [
   'jab',
@@ -38,6 +43,9 @@ export const hands = [
   'dempsey',
   'spiral',
   'ram',
+  'nightfall',
+  'eventide',
+  'moonrise',
 ] as const
 export const legs = [
   'low',
@@ -69,6 +77,7 @@ export const legs = [
   'pounce',
   'glide',
   'compass',
+  'comet',
 ] as const
 export type Strike = (typeof hands)[number] | (typeof legs)[number]
 export type State =
@@ -192,6 +201,13 @@ export const moves: Record<Strike, Move> = {
   compass: attack('Meia lua', 15, 6, 37, 1.32, 113, 0.42, 'high', 0.58, 24),
   spiral: attack('Ink spiral', 13, 4, 33, 1.17, 102, 0.5, 'mid', 0.47, 23),
   ram: attack('Gate ram', 15, 6, 39, 1.02, 132, 0.82, 'mid', 0.24, 26),
+  // Vesper · what the evening star adds to six borrowed schools. A falling sky
+  // no side step gets round, a kick from across the ring, a long shadow along
+  // the boards, and the palm that lifts.
+  nightfall: attack('Nightfall', 25, 6, 58, 1.6, 196, 0.34, 'mid', 1.3, 33, true),
+  comet: attack('Comet', 17, 6, 42, 1.4, 124, 0.94, 'mid', 0.3, 25),
+  eventide: attack('Eventide', 15, 5, 37, 1.42, 82, 0.2, 'low', 0.66, 19),
+  moonrise: attack('Moonrise', 14, 5, 37, 1.17, 104, 0.25, 'mid', 0.4, 24),
 }
 // Where a clean strike lands decides how the body takes it. The renderer
 // reads this, and combat never does, so a look can change without a rule.
@@ -213,6 +229,7 @@ const gut = new Set<Strike>([
   'ram',
   'smash',
   'sunder',
+  'comet',
 ])
 const turning = new Set<Strike>([
   'hook',
@@ -277,7 +294,13 @@ export const armored = (s: State) =>
 // Heavy contact carries a body into the ring's light fence.
 export const heavy = (s: Strike) => moves[s].special || moves[s].power >= 96 || s === 'sickle'
 export const launches = (s: State) =>
-  s === 'upper' || s === 'lift' || s === 'corkscrew' || s === 'parafuso' || s === 'fan' || s === 'tusk'
+  s === 'upper' ||
+  s === 'lift' ||
+  s === 'corkscrew' ||
+  s === 'parafuso' ||
+  s === 'fan' ||
+  s === 'tusk' ||
+  s === 'moonrise'
 export const inFlight = (s: State) =>
   s === 'meteor' ||
   s === 'scissor' ||
@@ -587,6 +610,59 @@ export const roster = {
       ['Monsoon', 'BCBADX'],
     ],
   },
+  // The last opponent. One strike from every school, and four of her own.
+  vesper: {
+    name: 'Vesper',
+    school: 'Every school',
+    title: 'The Evening Star',
+    special: 'Nightfall',
+    ultimate: 'Every Last Round',
+    throwName: 'Event horizon',
+    airKick: 'scissor',
+    launcher: 'moonrise',
+    forward: 'ponteira',
+    back: { A: 'silk', C: 'reel', D: 'willow' },
+    tactic: 'trickster',
+    tip: 'Nightfall lands all around her. Guard it or back away, because a side step stays inside it.',
+    rush: 'comet',
+    trait: {
+      name: 'Afterlight',
+      line: 'At half health she puts the sky out. From then on her clean hits land twice.',
+    },
+    build: { forward: 2.6, back: 2.25, side: 2.6, dash: 1.12, retreat: 1.1, slip: 1.1, jump: 0.088 },
+    grab: 126,
+    moves: { A: 'chop', B: 'cross', C: 'eventide', D: 'crescent', X: 'nightfall' },
+    chain: {
+      AA: 'hook',
+      AB: 'cross',
+      AC: 'eventide',
+      AD: 'side',
+      BA: 'gazelle',
+      BC: 'eventide',
+      BD: 'axe',
+      CA: 'chop',
+      CD: 'crescent',
+      DA: 'silk',
+      DB: 'elbow',
+      DD: 'armada',
+      AAB: 'elbow',
+      ABD: 'axe',
+      BAD: 'iris',
+      DDB: 'overhand',
+      BADX: 'nightfall',
+      DDBX: 'nightfall',
+      AABD: 'sickle',
+      AABDX: 'nightfall',
+    },
+    routes: [
+      ['First light', 'AAB'],
+      ['Golden hour', 'ABD'],
+      ['Long shadow', 'BAD'],
+      ['Blue hour', 'DDB'],
+      ['Dead of night', 'DDBX'],
+      ['Small hours', 'AABDX'],
+    ],
+  },
 } as const
 // These windows are shared by collision detection and the CPU's delayed
 // response to an observed windup. A throw can be slipped but never parried.
@@ -651,6 +727,16 @@ export const finales: Record<Identity, readonly [Strike, number][]> = {
     ['elbow', 68],
     ['tusk', 75],
     ['sunder', 126],
+  ],
+  // The signature of each of the six, in the order they signed the book.
+  vesper: [
+    ['smash', 27],
+    ['wheel', 31],
+    ['heartbeat', 29],
+    ['sunwheel', 31],
+    ['mirror', 29],
+    ['sunder', 35],
+    ['nightfall', 104],
   ],
 }
 export function nextStrike(id: Identity, string: string, input: Button): Strike {

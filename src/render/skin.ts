@@ -28,6 +28,7 @@ import {
 import { light } from './light'
 import { brow, mouthOf, onAtlas, slide, eyes, lips } from './face'
 import type { Look } from './face'
+import { sky, weave } from './evening'
 import type { Identity } from '../sim/moves.ts'
 
 // The part of a fighter that changes her mind. Two windows in the painting, one
@@ -63,7 +64,13 @@ export type Mask = ReturnType<typeof mask>
 // This fixed rig fits into a 2.1 KiB block on both graphics backends.
 // Fold the bind transforms into each joint once per draw. Keep the
 // artwork, all four weights and the existing skinned mesh for animation.
-export function skin(body: T.SkinnedMesh, material: T.MeshBasicNodeMaterial, face: Mask | null) {
+// `veiled` is a body whose cloth is the evening sky.
+export function skin(
+  body: T.SkinnedMesh,
+  material: T.MeshBasicNodeMaterial,
+  face: Mask | null,
+  veiled = false,
+) {
   const { bones, boneInverses } = body.skeleton
   const matrices = bones.map(() => new T.Matrix4())
   const palette = uniformArray(matrices, 'mat4' as const)
@@ -101,7 +108,9 @@ export function skin(body: T.SkinnedMesh, material: T.MeshBasicNodeMaterial, fac
   const cast = varyingProperty('vec3', 'vCast'),
     trim = varyingProperty('vec3', 'vTrim'),
     blow = varyingProperty('vec3', 'vBlow'),
-    edge = varyingProperty('float', 'vEdge')
+    edge = varyingProperty('float', 'vEdge'),
+    veil = varyingProperty('vec4', 'vVeil'),
+    glow = varyingProperty('vec3', 'vGlow')
   material.setupPosition = () => {
     const bump = attribute('relief', 'vec4')
     const ink = attribute('color', 'vec4')
@@ -136,6 +145,12 @@ export function skin(body: T.SkinnedMesh, material: T.MeshBasicNodeMaterial, fac
         .mul(mix(float(0.95), float(0.55), skull)),
     )
     edge.assign(facing)
+    if (veiled) {
+      // How light a panel was only matters here, so a pixel gets its height.
+      const wear = attribute('veil', 'vec4')
+      veil.assign(vec4(wear.xyz, positionGeometry.y))
+      glow.assign(tone.mul(struck.add(1)).mul(smoothstep(0.1, 0.72, wear.w).mul(0.34).add(0.88)))
+    }
     return positionLocal
   }
   material.colorNode = Fn(() => {
@@ -143,8 +158,7 @@ export function skin(body: T.SkinnedMesh, material: T.MeshBasicNodeMaterial, fac
     face?.paint(paint)
     const rim = trim.mul(smoothstep(0.38, 0.72, float(1).sub(edge.abs())))
     return vec4(
-      paint
-        .mul(cast)
+      (veiled ? weave(paint, veil, cast, glow) : paint.mul(cast))
         .add(rim.mul(paint.mul(0.55).add(0.45)))
         .add(blow),
       1,
@@ -235,17 +249,25 @@ export function shadow(body: T.SkinnedMesh, { world }: Skin, floor: T.Texture, r
   return { mesh, centre, map }
 }
 // The same body under the floor, which the deck then lets through by its gloss.
-export function reflection(body: T.SkinnedMesh, { world }: Skin, paint: T.Texture, radius: number) {
+export function reflection(
+  body: T.SkinnedMesh,
+  { world }: Skin,
+  paint: T.Texture,
+  radius: number,
+  veiled = false,
+) {
   const material = new T.MeshBasicNodeMaterial({
     map: paint,
     vertexColors: true,
     side: T.DoubleSide,
     toneMapped: false,
   })
-  const under = varyingProperty('vec3', 'vUnder')
+  const under = varyingProperty('vec3', 'vUnder'),
+    veil = varyingProperty('vec2', 'vDim')
   material.customProgramCacheKey = () => 'VesperGloss:' + body.uuid
   material.vertexNode = Fn(() => {
     under.assign(world().mul(vec3(1, -1, 1)))
+    if (veiled) veil.assign(vec2(attribute('veil', 'vec4').x, positionGeometry.y))
     return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(under, 1))
   })()
   material.colorNode = Fn(() => {
@@ -253,7 +275,8 @@ export function reflection(body: T.SkinnedMesh, { world }: Skin, paint: T.Textur
     const sight = under.sub(cameraPosition)
     const floor = cameraPosition.add(sight.mul(cameraPosition.y.div(cameraPosition.y.sub(under.y))))
     Discard(floor.xz.length().greaterThan(radius).or(under.y.greaterThan(0)))
-    return vec4(materialColor.rgb.mul(under.y.mul(1.7).exp()).mul(light.shade.mul(0.5).add(0.5)), 1)
+    const paint = veiled ? mix(materialColor.rgb, sky(veil.y), veil.x) : materialColor.rgb
+    return vec4((paint as any).mul(under.y.mul(1.7).exp()).mul(light.shade.mul(0.5).add(0.5)), 1)
   })()
   const mesh = new T.Mesh(new T.BufferGeometry(), material)
   mesh.frustumCulled = false

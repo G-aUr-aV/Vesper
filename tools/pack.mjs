@@ -4,7 +4,7 @@ import { MeshoptEncoder as encoder, MeshoptDecoder as decoder } from 'meshoptimi
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import sharp from 'sharp'
-import { identities } from '../src/sim/moves.ts'
+import { identities, star } from '../src/sim/moves.ts'
 
 const ext = 'EXT_meshopt_compression'
 const webp = 'EXT_texture_webp'
@@ -117,11 +117,16 @@ async function pack(id) {
     ...pieces,
   ])
   fs.writeFileSync('dist/art/' + id + '.glb', packed)
+  await portrait(id)
+  console.log(id, raw.length, '→', packed.length)
+}
+async function portrait(id) {
   const file = 'dist/art/' + id
   await sharp('public/art/' + id + '.png')
     .webp({ quality: 92, effort: 5, smartSubsample: true })
     .toFile(file + '.webp')
   fs.unlinkSync(file + '.png')
-  console.log(id, raw.length, '→', packed.length)
 }
 for (const id of identities) await pack(id)
+// The evening star is dressed from the others' models and only needs a picture.
+await portrait(star)

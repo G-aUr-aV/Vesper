@@ -1,5 +1,5 @@
 import { art } from './assets.ts'
-import { moves, legs, type Identity } from './sim/moves.ts'
+import { moves, legs, star, type Identity, type Playable } from './sim/moves.ts'
 import type { Cue, Fight } from './sim/fight.ts'
 import type { Arena } from './arenas.ts'
 
@@ -26,7 +26,7 @@ const bank = [
   'victory',
   'defeat',
 ] as const
-// Every arena has its own theme. The four newer files repeat their opening
+// Every arena has its own theme. The five newer files repeat their opening
 // second at the end, so the loop can sit inside the music and never land on
 // the silence an MP3 decoder may leave at either edge.
 export const themes: Record<Arena, { clip: string; from: number; loop: number }> = {
@@ -35,9 +35,23 @@ export const themes: Record<Arena, { clip: string; from: number; loop: number }>
   neon: { clip: 'neon', from: 0.2, loop: 112 * (60 / 140) },
   summit: { clip: 'summit', from: 0.2, loop: 96 * (60 / 112) },
   tide: { clip: 'tide', from: 0.2, loop: 96 * (60 / 116) },
+  evenfall: { clip: 'evenfall', from: 0.2, loop: 128 * (60 / 132) },
 }
+// The evening star does not speak aloud. Her breath is Veyra's, a page that was
+// always hers, brought low and carried on a chord. Her words come as captions.
+// Where each of them speaks, in hertz. Elara and Tara sit low, Zuri high.
+const pitches: Record<Identity, number> = {
+  kaia: 294,
+  elara: 233,
+  rumi: 349,
+  zuri: 392,
+  veyra: 262,
+  tara: 208,
+  vesper: 440,
+}
+const throat = (id: Identity) => (id === star ? 'veyra' : id)
 const lines = ['art', 'intro', 'attack', 'hurt', 'ult', 'win'] as const
-type Clip = (typeof bank)[number] | `${Identity}-${(typeof lines)[number]}`
+type Clip = (typeof bank)[number] | `${Playable}-${(typeof lines)[number]}`
 export class AudioDesk {
   ctx?: AudioContext
   bus?: GainNode
@@ -72,7 +86,8 @@ export class AudioDesk {
     for (const line of lines)
       for (const role of this.pair) {
         if (line !== 'art' && !this.voices) continue
-        const name = `${role}-${line}` as const
+        if (role === star && (line === 'intro' || line === 'ult' || line === 'win')) continue
+        const name = `${throat(role)}-${line}` as const
         if (this.assets[name] || this.pending.has(name)) continue
         this.pending.add(name)
         void this.decode(this.ctx, name).finally(() => this.pending.delete(name))
@@ -265,6 +280,57 @@ export class AudioDesk {
     o.start(t)
     o.stop(t + 0.18)
   }
+  // A letter of somebody's line, as a soft note near her own pitch.
+  murmur(id: Identity, letter: string) {
+    const ctx = this.ctx
+    if (!this.enabled || !this.voices || !ctx) return
+    const t = ctx.currentTime,
+      o = ctx.createOscillator(),
+      g = ctx.createGain()
+    const f = pitches[id] * 2 ** (((letter.charCodeAt(0) * 7) % 6) / 12)
+    o.type = 'triangle'
+    o.frequency.setValueAtTime(f, t)
+    o.frequency.exponentialRampToValueAtTime(f * 0.94, t + 0.05)
+    g.gain.setValueAtTime(0.00001, t)
+    g.gain.linearRampToValueAtTime(0.034, t + 0.006)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.065)
+    o.connect(g)
+    g.connect(this.bus!)
+    o.start(t)
+    o.stop(t + 0.07)
+  }
+  // Glass bells in open fifths, one after another, each ringing into the next.
+  starlight(vol = 0.1, spread = 0.11, root = 293.66, length = 2.4) {
+    const ctx = this.ctx
+    if (!this.enabled || !ctx) return
+    for (const [i, ratio] of [1, 1.5, 2, 3, 4.5, 6].entries()) {
+      const t = ctx.currentTime + i * spread
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.00001, t)
+      g.gain.linearRampToValueAtTime(vol / (1 + 0.42 * i), t + 0.02 + 0.05 * (5 - i) * spread)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + length * (1 - 0.07 * i))
+      g.connect(this.bus!)
+      // Two voices a hair apart, so that the light shimmers.
+      for (const drift of [0.9985, 1.0021]) {
+        const o = ctx.createOscillator()
+        o.type = i < 2 ? 'triangle' : 'sine'
+        o.frequency.value = root * ratio * drift
+        o.connect(g)
+        o.start(t)
+        o.stop(t + length)
+      }
+    }
+  }
+  // A line from a fighter with a voice, and a chord from the one without.
+  private speak(id: Identity, line: 'intro' | 'ult' | 'win', volume: number, side: number) {
+    if (id !== star) this.voice(`${id}-${line}`, volume, side)
+    else if (line === 'ult') this.starlight(0.13, 0.05, 220, 2.9)
+    else this.starlight(0.1, 0.14, line === 'win' ? 261.63 : 293.66)
+  }
+  private cry(id: Identity, line: 'attack' | 'hurt' | 'art', volume: number, pitch: number, pan: number) {
+    this.sample(`${throat(id)}-${line}`, volume, id === star ? pitch * 0.83 : pitch, pan)
+    if (id === star && line === 'attack') this.sample('chime', 0.15, 0.5 * pitch, pan)
+  }
   // A chest hit under the sample. Short, low and falling, so a heavy blow has
   // a body and a jab stays a jab.
   thump(force: number, pan = 0, delay = 0) {
@@ -323,13 +389,13 @@ export class AudioDesk {
     const pitch = (c.side === 0 ? 1 : 0.963) * (0.956 + Math.random() * 0.094)
     switch (c.event) {
       case 'entrance':
-        this.voice(`${fighter.id}-intro`, 0.93, c.side)
+        this.speak(fighter.id, 'intro', 0.93, c.side)
         break
       case 'announce':
         this.voice(g.round === 1 ? 'round1' : g.round === 2 ? 'round2' : 'finalround')
         break
       case 'salute':
-        if (g.matchOver) this.voice(`${fighter.id}-win`, 0.91, c.side)
+        if (g.matchOver) this.speak(fighter.id, 'win', 0.91, c.side)
         break
       case 'tech':
       case 'perfect':
@@ -344,7 +410,7 @@ export class AudioDesk {
         break
       case 'ultimate':
         this.sample('surge', 0.74)
-        this.voice(`${fighter.id}-ult`, 1.04, c.side)
+        this.speak(fighter.id, 'ult', 1.04, c.side)
         break
       case 'bell':
         this.lastCry = -1000
@@ -381,12 +447,12 @@ export class AudioDesk {
           !fighter.armed &&
           g.beat - this.lastCry > 42
         ) {
-          this.sample(`${fighter.id}-attack`, 0.47, pitch, pan)
+          this.cry(fighter.id, 'attack', 0.47, pitch, pan)
           this.lastCry = g.beat
         }
         if (m?.special) {
           this.sample('swerve', 0.42, 0.66, pan)
-          this.sample(`${fighter.id}-art`, g.sequence?.kind === 'ultimate' ? 0.44 : 0.67, 1, pan)
+          this.cry(fighter.id, 'art', g.sequence?.kind === 'ultimate' ? 0.44 : 0.67, 1, pan)
         }
         break
       case 'miss':
@@ -398,7 +464,7 @@ export class AudioDesk {
       case 'hit':
         if (c.move === 'clinch') this.sample('slam', 1, 1, -pan)
         if (this.voices && !g.sequence && c.amount && c.amount > 71 && g.beat - this.lastCry > 23) {
-          this.sample(`${other.id}-hurt`, 0.48, pitch, -pan)
+          this.cry(other.id, 'hurt', 0.48, pitch, -pan)
           this.lastCry = g.beat
         }
         this.sample(
@@ -446,6 +512,22 @@ export class AudioDesk {
         // Earned quietly, spent out loud.
         if (c.move) this.sample('chime', 0.43, 1.52, pan)
         else this.beep(840, 1260, 0.042)
+        break
+      case 'dusk':
+        // The music closes to its bass while the light runs off the deck.
+        this.silence()
+        this.starlight(0.17, 0.07, 146.83, 3.6)
+        this.sample('surge', 0.72, 0.6, pan)
+        this.sample('bell', 0.5, 0.5, 0, 0.05)
+        this.thump(1)
+        this.duck(0.94, 0.6)
+        this.muffle(1.1)
+        break
+      case 'echo':
+        this.sample('chime', 0.38, 0.75, -pan)
+        this.sample('knuckle', 0.4, 0.66 * pitch, -pan)
+        this.beep(1174.66, 880, 0.05)
+        this.thump(0.34, -pan)
         break
       case 'clash':
         this.sample('parry', 0.71, pitch, pan)

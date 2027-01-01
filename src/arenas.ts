@@ -4,6 +4,10 @@ export const arenas = {
   neon: { name: 'Koi Express', place: 'Osaka · Skyrail', u: 0.45, v: 0.03 },
   summit: { name: 'Cloudbreak', place: 'Hakuba · Summit', u: 0.563, v: 0.06 },
   tide: { name: 'Solstice Bay', place: 'Ishigaki · Shore', u: 0.51, v: 0 },
+  evenfall: { name: 'Evenfall', place: 'Above every city · Dusk', u: 0.5, v: 0.02 },
 }
 export type Arena = keyof typeof arenas
-export const venues = Object.keys(arenas) as Arena[]
+// Where the last fight is. It is never on offer online, where the other side may
+// not have climbed that far.
+export const crown = 'evenfall'
+export const venues: Arena[] = (Object.keys(arenas) as Arena[]).filter((id) => id !== crown)

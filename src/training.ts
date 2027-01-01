@@ -1,7 +1,7 @@
 import { idle } from './sim/fight.ts'
 import type { Fight, Input } from './sim/fight.ts'
 import { inFlight, intercept, moves, roster } from './sim/moves.ts'
-import type { Button, Identity, Strike } from './sim/moves.ts'
+import type { Button, Identity, Playable, Strike } from './sim/moves.ts'
 export type Drill = [string, string]
 export function drills(id: Identity): Drill[] {
   const f = roster[id]
@@ -115,7 +115,7 @@ export function stats(g: Fight) {
 }
 // Normal controls on both sides. Align the incoming contact to one beat
 // regardless of which opponent the player picked on the title screen.
-export const lessons: Record<Identity, string> = {
+export const lessons: Record<Playable, string> = {
   kaia: 'Beat low guard',
   elara: 'Catch step',
   rumi: 'Slip high',

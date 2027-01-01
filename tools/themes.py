@@ -1,11 +1,11 @@
-"""Compose the four arena themes from oscillators, plucked strings and noise.
+"""Compose five arena themes from oscillators, plucked strings and noise.
 
 Needs numpy and the ffmpeg command. Every track is written onto a ring: notes,
 echoes and reverb that run past the last bar land on the first one, so the loop
 has no seam. The file repeats its first second at the end. The game loops
 inside that overlap, whatever padding a browser's MP3 decoder leaves in.
 
-python tools/themes.py [shrine neon summit tide]
+python tools/themes.py [shrine neon summit tide evenfall]
 """
 
 import subprocess
@@ -557,7 +557,115 @@ def tide():
     s.finish(1.5)
 
 
+def evenfall():
+    """The last fight, in F sharp minor. She keeps every place the ladder went
+    through, so each of their melodies comes back for a bar in the quiet part."""
+    s = Song("evenfall", 132, 32, 1913)
+    plan = [(42, (54, 57, 61, 66)), (38, (54, 57, 62, 66)), (33, (52, 57, 61, 64)), (40, (52, 56, 59, 64))]
+    answer = [(42, (54, 57, 61, 66)), (38, (54, 57, 62, 66)), (35, (54, 59, 62, 66)), (37, (53, 56, 61, 65))]
+    rise = [(35, (54, 59, 62, 66)), (37, (53, 56, 61, 65)), (38, (54, 57, 62, 66)), (40, (56, 59, 64, 68))]
+    still = [(42, (54, 57, 61, 66)), (42, (54, 57, 61, 64)), (38, (54, 57, 62, 66)), (35, (54, 59, 62, 66))]
+    parts = [plan, plan, answer, rise, still, rise, plan, answer]
+    deep, mid, high = taiko(s, 49, 0.46), taiko(s, 76, 0.26), taiko(s, 108, 0.17)
+    boom, crack, palm = kick(s, 46, 4, 0.16), snare(s, 176, 0.11, 0.17), clap(s)
+    tick, wash = hat(s, 0.02), hat(s, 0.1)
+    star = [
+        (0, 66, 1), (1, 73, 2), (3, 71, 0.5), (3.5, 69, 0.5), (4, 74, 1.5), (5.5, 73, 0.5), (6, 69, 2),
+        (8, 73, 1), (9, 76, 2), (11, 74, 0.5), (11.5, 73, 0.5), (12, 71, 1.5), (13.5, 73, 0.5), (14, 68, 2),
+    ]
+    dusk = star[:7] + [(8, 71, 1), (9, 74, 2), (11, 78, 1), (12, 77, 2), (14, 80, 1), (15, 77, 1)]
+    climb = [
+        (0, 74, 1.5), (1.5, 73, 0.5), (2, 71, 1), (3, 74, 1), (4, 73, 2), (6, 77, 1), (7, 80, 1),
+        (8, 78, 1.5), (9.5, 76, 0.5), (10, 74, 1), (11, 78, 1), (12, 80, 2), (14, 83, 2),
+    ]
+    for b in range(s.bars):
+        part, at = b // 4, b * 4
+        calm, first = part == 4, part == 0
+        root, chord = parts[part][b % 4]
+        for i, p in enumerate(chord):
+            s.put("bed", at, strings(p, s.beat * 4.15, 1100 if calm else 1700), 0.07, (i - 1.5) * 0.45)
+            s.put("bed", at, pad(p + 12, s.beat * 4.4, 800 if calm else 1200), 0.034, (1.5 - i) * 0.5)
+        # Star trails: one thin line of sixteenths that never stops turning.
+        for i in range(16):
+            p = chord[(0, 2, 3, 1, 2, 3, 0, 2)[i % 8]] + (24 if i % 8 in (2, 5) else 12)
+            soft = 0.45 if calm or first else 1
+            s.put("arp", at + i / 4, saw(p, s.beat * 0.22, 3000 if i % 4 else 4200, 700, (0, 0.08), 0.003, 0.03), 0.075 * soft, 0.45 * (-1) ** i)
+        if not calm:
+            for i in range(8):
+                up = 12 if i in (3, 6) else 0
+                s.put("bass", at + i / 2, bass(root + up, s.beat * 0.44, 1.5, 0.3), 0.17 if first else 0.24)
+            for i in range(0, 8):
+                p = chord[(0, 2, 1, 3, 2, 1, 3, 2)[i]]
+                if not first:
+                    s.put("spic", at + i / 2, strings(p + 12, s.beat * 0.32, 3400), 0.17 if i % 4 else 0.26, -0.35)
+                    s.put("spic", at + i / 2 + 0.25, strings(p, s.beat * 0.22, 2600), 0.11, 0.35)
+        else:
+            s.put("bass", at, bass(root, s.beat * 3.7, 1.1, 0.1), 0.2)
+        if first:
+            s.put("taiko", at, deep, 0.25)
+            s.put("taiko", at + 2.5, mid, 0.13, 0.3)
+            for i in range(8):
+                s.put("drums", at + i / 2, tick, 0.12 if i % 2 else 0.07, 0.3)
+        elif calm:
+            s.put("taiko", at, deep, 0.2)
+        else:
+            for beat in (0, 1.5, 2.5) if b % 2 else (0, 0.75, 2.5):
+                s.put("drums", at + beat, boom, 0.44 if beat == 0 else 0.32)
+            for beat in (1, 3):
+                s.put("drums", at + beat, crack, 0.32)
+                s.put("drums", at + beat, palm, 0.12, 0.1)
+            for i in range(8):
+                s.put("drums", at + i / 2, wash if i % 4 == 2 else tick, 0.17 if i % 2 else 0.12, 0.3)
+            for beat, d, v, p in ((0, deep, 1, 0), (0.75, mid, 0.5, 0.35), (1.75, mid, 0.6, 0.35), (2, deep, 0.6, 0), (3, mid, 0.6, -0.35), (3.5, high, 0.7, -0.45)):
+                s.put("taiko", at + beat, d, 0.22 * v, p)
+        if b % 4 == 3 and part != 4:
+            for i in range(8):
+                s.put("taiko", at + 2 + i / 4, high if i > 4 else mid, 0.06 + 0.02 * i, 0.5 * (-1) ** i)
+        if b % 8 == 7 or b == 19:
+            s.put("drums", at, riser(s, s.beat * 4), 0.05)
+
+    def voice(p, d):
+        # Bowed strings with a saw inside them, like a held breath of light.
+        return 0.72 * strings(p, d + 0.12, 3800) + 0.42 * saw(p, d + 0.12, 4200, 1900, (0, 0.09, -0.1), 0.02, 0.1, 6)
+
+    def chime(p, d):
+        return bell(p, d + 1.3)
+
+    line(s, "bells", 0, [(b * 1.0, p + 12, d) for b, p, d in star], chime, 0.1, 0.2)
+    for part, phrase, v in ((1, star, 1), (2, dusk, 1), (3, climb, 1), (5, climb, 1), (6, star, 1), (7, dusk, 1)):
+        line(s, "lead", part * 16, phrase, voice, 0.2 * v, 0.05)
+        if part > 4:
+            line(s, "lead", part * 16, [(b, p - 12, d) for b, p, d in phrase], voice, 0.1, -0.35)
+        if part in (2, 6, 7):
+            line(s, "bells", part * 16, [(b, p + 12, d) for b, p, d in phrase if d >= 1], chime, 0.05, 0.4)
+    # Moon Gate, Koi Express, Solstice Bay and Cloudbreak, each in its own voice.
+    koto = [(i / 2, p + 4, 0.9) for i, p in enumerate((74, 69, 65, 69, 76, 69, 65, 64))]
+    train = [(0, 78, 0.5), (0.75, 81, 0.5), (1.5, 80, 0.5), (2, 78, 0.75), (3, 76, 0.5), (3.5, 73, 0.5)]
+    shore = [(0, 78, 1), (1, 76, 0.5), (1.5, 74, 1), (2.5, 76, 0.5), (3, 78, 1)]
+    peak = [(0, 66, 1.5), (1.5, 71, 0.5), (2, 73, 1), (3, 74, 1)]
+    line(s, "quote", 64, koto, lambda p, d: string(s, p, d + 0.9, 0.7), 0.3, -0.3)
+    line(s, "quote", 68, train, lambda p, d: saw(p, d, 3600, 900, (0, 0.1, -0.1), 0.006, 0.08), 0.15, 0.3)
+    line(s, "quote", 72, shore, lambda p, d: bar(p, d + 0.7), 0.3, -0.2)
+    line(s, "quote", 72, shore, lambda p, d: flute(s, p, d, 0.3), 0.06, 0.2)
+    line(s, "quote", 76, peak, lambda p, d: strings(p + 12, d + 0.1, 3000), 0.2, 0.1)
+    s.echo("arp", 0.75, 0.3)
+    s.echo("bells", 0.75, 0.3)
+    s.echo("lead", 0.75, 0.2)
+    s.echo("quote", 0.75, 0.34)
+    s.room("lead", 2.2, 0.3)
+    s.room("bells", 3.2, 0.5)
+    s.room("quote", 3, 0.45)
+    s.room("taiko", 2, 0.28)
+    s.room("spic", 1.5, 0.22)
+    s.room("bed", 2.8, 0.34)
+    rest = tuple(range(0, 4)) + tuple(range(16, 20))
+    s.pump("bed", 0.5, 0.11, 1, rest)
+    s.pump("arp", 0.34, 0.08, 1, rest)
+    s.pump("bass", 0.35, 0.05, 1, rest)
+    s.finish(1.5)
+
+
 if __name__ == "__main__":
-    wanted = sys.argv[1:] or ["shrine", "neon", "summit", "tide"]
-    for theme in wanted:
-        {"shrine": shrine, "neon": neon, "summit": summit, "tide": tide}[theme]()
+    songs = {"shrine": shrine, "neon": neon, "summit": summit, "tide": tide, "evenfall": evenfall}
+    for theme in sys.argv[1:] or songs:
+        songs[theme]()

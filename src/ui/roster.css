@@ -199,7 +199,7 @@
   transform-origin: 50% 60%;
 }
 .rivalGrid b {
-  font: 400 clamp(20px, 4.1dvh, 35px)/1.1 var(--display);
+  font: 400 clamp(20px, min(4.1dvh, 7.4vw), 35px)/1.1 var(--display);
   transform: skewX(-7deg);
   padding: 0.29em 0.42em 0.12em;
 }
@@ -208,6 +208,31 @@
   letter-spacing: 0.077em;
   color: var(--team);
   margin: 0 0.9em 0.78em;
+}
+/* One more came down to join them. She gets a row of her own. */
+.rivalGrid.seventh {
+  display: block;
+  margin-top: -0.2em;
+}
+.seventh button {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+}
+.seventh button span {
+  width: calc(33.3% - 0.5em);
+  height: clamp(52px, 10dvh, 96px);
+}
+.seventh button img {
+  object-fit: cover;
+  object-position: 50% 18%;
+  transform: none;
+}
+.seventh button b {
+  padding: 0 0.6em;
+}
+.seventh button small {
+  margin: 0;
 }
 .rivalGrid button[aria-pressed='true'],
 .rivalGrid button:hover {
@@ -288,6 +313,10 @@
   }
   .rivalGrid button span {
     height: 22dvh;
+  }
+  .seventh button span {
+    width: 16%;
+    height: 11dvh;
   }
 }
 

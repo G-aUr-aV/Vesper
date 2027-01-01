@@ -1,5 +1,5 @@
 import { art } from '../assets'
-import { arenas, venues } from '../arenas'
+import { arenas, crown, venues } from '../arenas'
 import type { Arena } from '../arenas'
 import type { Identity } from '../sim/moves'
 import { identities, roster } from '../sim/moves'
@@ -11,10 +11,11 @@ import {
   charmReady,
   dyeReady,
   circuit,
+  crowned,
   bout,
   styles,
 } from '../progress'
-import type { Progress, Look } from '../progress'
+import type { Progress, Look, Run } from '../progress'
 import type { Fight } from '../sim/fight'
 import type { Tally } from '../tally'
 import { fighterFiles } from './fighters'
@@ -24,16 +25,22 @@ import { icon, square, item } from './art'
 export function banner(id: Arena, name: string, sub: string) {
   return `<span class="landscape"><img src="${art(id + '-thumb.webp')}" alt=""><span><small>${sub}</small><strong>${name}</strong></span></span>`
 }
-export function arenaScreen(selected: Arena) {
+// Five stops are on the poster. The sixth keeps its mouth shut until somebody
+// has got that far.
+const posted = venues.length
+const stops = (run: Run) => (run.stage < posted ? `${run.stage + 1}/${posted}` : 'Evening star')
+export const place = (run: Run) =>
+  run.track === 'survival' ? `Survival · ${run.stage + 1}` : `Arcade · ${stops(run)}`
+export function arenaScreen(selected: Arena, open = false) {
   return panel(
     'Arena',
-    `<div class="venuelist">${venues
+    `<div class="venuelist">${(open ? [...venues, crown as Arena] : venues)
       .map(
         (id) => `<button data-do="map-${id}" aria-pressed="${id === selected}">
   ${banner(id, arenas[id].name, arenas[id].place)}${id === selected ? icon('check') : ''}</button>`,
       )
       .join('')}</div>
-  <p class="detail">Your arena, and its music, for Fight, Practice, Local duel and private rooms. The circuit has its own stops.</p>`,
+  <p class="detail">Your arena, and its music, for Fight, Practice, Local duel${open ? '' : ' and private rooms'}. ${open ? 'Private rooms have their own pick. ' : ''}The circuit has its own stops.</p>`,
     'venuePanel',
   )
 }
@@ -47,7 +54,7 @@ export function circuitScreen(p: Progress, hero: Identity) {
   return panel(
     'The circuit',
     `<div class="routes">
-  <button data-do="arcade"> ${banner(arcade, 'Arcade', saved ? 'Resume · ' + (saved.stage + 1) + '/5' : 'Five stages')}<span>${saved ? `Continue with ${roster[hero].name} at ${arenas[arcade].name}.` : `Follow ${roster[hero].name} from the coast to the rooftop. One round per stop.`}</span></button>
+  <button data-do="arcade"> ${banner(arcade, 'Arcade', saved ? 'Resume · ' + stops(saved) : crowned(c) ? 'Six stages' : 'Five stages')}<span>${saved ? `Continue with ${roster[hero].name} at ${arenas[arcade].name}.` : `Follow ${roster[hero].name} from the coast to the rooftop${crowned(c) ? ', and past it' : ''}. One round per stop, and a story on the way.`}</span></button>
   <button data-do="survival">${banner(survival, 'Survival', streak ? 'Resume · Bout ' + (streak.stage + 1) : 'Best streak · ' + c.survival)}<span>${streak ? `Continue with ${roster[hero].name} at ${streak.hp} HP and ${streak.meter}% meter.` : 'Keep your meter. Recover 190 HP after each win. One loss ends the run.'}</span></button>
   </div><div class="menuList">
   ${item('records', 'Medals', `<b>${c.wins} ${victories} · ${c.xp} XP</b>${icon('right')}`)}
@@ -86,13 +93,21 @@ export function cardScreen(p: Progress) {
     stage = bout(r),
     endless = r.track === 'survival',
     n = r.stage + 1
-  const trail = `<div class="trail">${circuit.map((stop, index) => `<span class="${index < r.stage ? 'won' : index === r.stage ? 'live' : ''}" title="${arenas[stop.arena].name}">${index < r.stage ? icon('check') : index + 1}</span>`).join('')}</div>`
+  const last = stage.arena === crown && !endless
+  const trail = `<div class="trail">${circuit
+    .slice(0, last || crowned(p.career) ? undefined : posted)
+    .map((stop, index) => {
+      const state = index < r.stage ? 'won' : index === r.stage ? 'live' : ''
+      const mark = index < r.stage ? icon('check') : index < posted ? index + 1 : icon('star')
+      return `<span class="${state}${index < posted ? '' : ' beyond'}" title="${arenas[stop.arena].name}">${mark}</span>`
+    })
+    .join('')}</div>`
   return panel(
     endless ? 'Survival' : 'Arcade',
-    `${endless ? '' : trail}${banner(stage.arena, arenas[stage.arena].name, (endless ? 'Bout ' : 'Stage ') + n + ' · ' + (endless ? arenas[stage.arena].place : stage.title))}
+    `${endless ? '' : trail}${banner(stage.arena, arenas[stage.arena].name, last ? stage.title : (endless ? 'Bout ' : 'Stage ') + n + ' · ' + (endless ? arenas[stage.arena].place : stage.title))}
     <p class="caption">${endless ? 'Carry your remaining health and meter into the next fight.' : stage.hint}</p>
     <div class="guideRow"><span>${roster[r.hero].name}</span><b>${r.hp} HP · ${r.meter}%</b></div>
-    <div class="guideRow"><span>${roster[stage.options.rival].name}</span><b>${styles[stage.style]} · ${stage.options.difficulty}</b></div>
+    <div class="guideRow"><span>${roster[stage.options.rival].name}</span><b>${last ? 'Every school' : styles[stage.style]} · ${stage.options.difficulty}</b></div>
     <div class="menuList">${item('enter-bout', endless ? 'Start bout' : 'Start stage', icon('play'))}${r.stage ? item('begin-again', endless ? 'Go to bout 1' : 'Go to stage 1', icon('reload')) : ''}</div>`,
     'boutPanel',
   )
@@ -130,12 +145,13 @@ export function summaryScreen(p: Progress, g: Fight, tally: Tally, medal: string
   const r = p.run!
   const won = g.result === 0
   const endless = r.track === 'survival'
+  const played = Math.min(won ? r.stage - 1 : r.stage, circuit.length - 1)
   const lead = r.cleared ? 'Circuit clear' : r.out ? (endless ? 'Run over' : 'Defeat') : 'Victory'
   const sub = r.cleared
     ? fighterFiles[r.hero].ending
     : endless
       ? `${r.stage} ${r.stage === 1 ? 'win' : 'wins'} · Best ${p.career.survival}`
-      : `Stage ${won ? r.stage : r.stage + 1} of 5 · ${arenas[circuit[won ? r.stage - 1 : r.stage].arena].name}`
+      : `${played < posted ? `Stage ${played + 1} of ${posted}` : circuit[played].title} · ${arenas[circuit[played].arena].name}`
   const again =
     r.cleared || (r.out && endless)
       ? 'New run'
@@ -143,7 +159,9 @@ export function summaryScreen(p: Progress, g: Fight, tally: Tally, medal: string
         ? 'Retry stage'
         : endless
           ? 'Next bout'
-          : 'Next stage'
+          : r.stage === posted
+            ? 'Look up'
+            : 'Next stage'
   return panel(
     lead,
     `${medal}<p class="caption">${sub}</p>${r.cleared ? '' : tape(tally, g.players[0].id, g.players[1].id)}${rewards(p)}<div class="menuList">

@@ -1,5 +1,5 @@
 import type { Identity, State, Strike } from '../sim/moves.ts'
-import { moves } from '../sim/moves.ts'
+import { moves, star } from '../sim/moves.ts'
 import type { Shape, StagePose } from './pose.ts'
 import { add, move, ramp, bell, clamp } from './targets.ts'
 
@@ -95,7 +95,68 @@ export function readyPose(p: Shape, s: StagePose, id: Identity, close: number) {
     p.ankleR.set(0, -60, 0)
     p.kneeL.set(0.87, 0, 0.85)
     p.kneeR.set(-0.98, 0, 0.21)
+  } else if (id === star) {
+    // She rests on the air a hand above the boards, and only comes down to
+    // strike, to guard or to be hit.
+    const a = t * 1.94,
+      swell = sin(a),
+      sway = cos(a * 0.5),
+      aloft = s.action === 'ready' || s.action === 'step' || s.action === 'intro' || s.action === 'win'
+    p.hip.set(0.016 * sway, (aloft ? 0.945 : 0.836) + 0.021 * swell, -0.03 + 0.012 * sway)
+    p.pel.set(aloft ? 5 : 0, -27 + 3 * sway, 0)
+    p.chest.set(-4 + 2 * swell, -24 + 4 * sway, 2 * sway)
+    p.head.set(3, -12 + 2 * sway, 3 * sway)
+    p.armL.set(0.264 - 0.07 * close, 1.083 + 0.038 * sin(a - 0.9), 0.394 - 0.05 * close + 0.02 * sway)
+    p.armR.set(-0.346 + 0.09 * close, 0.936 + 0.034 * sin(a - 1.7), 0.147 + 0.04 * sway)
+    p.poleL.set(0.9, -0.84, -0.3)
+    p.poleR.set(-1, -0.52, -0.42)
+    p.roll.set(1.36, -1.52, 0)
+    if (aloft) {
+      p.legL.set(0.088, 0.244 + 0.034 * sin(a - 0.5), 0.187)
+      p.legR.set(-0.083, 0.171 + 0.025 * sin(a - 1.1), -0.108 - 0.02 * swell)
+      p.ankleL.set(38 + 5 * swell, -6, 0)
+      p.ankleR.set(58 + 4 * swell, -19, 0)
+      p.kneeL.set(0.22, 0.12, 1)
+      p.kneeR.set(-0.31, 0, 1)
+    } else {
+      p.legL.set(0.154, 0.098, 0.289)
+      p.legR.set(-0.178, 0.098, -0.281)
+      p.ankleL.set(0, 4, 0)
+      p.ankleR.set(0, -42, 0)
+      p.kneeR.set(-0.62, 0, 0.78)
+    }
   }
+}
+// The evening star does not walk. She leans, and the distance closes. `drift`
+// is where she is going: ahead, how much, and across.
+export function glide(p: Shape, drift: { x: number; y: number; z: number }) {
+  const { x: ahead, y: pace, z: across } = drift
+  add(p.hip, pace, 0, -0.022, 0)
+  add(p.pel, 1, 15 * ahead, 0, -7 * across)
+  add(p.chest, 1, 13 * ahead, 5 * across, -12 * across)
+  add(p.head, 1, -6 * ahead, 0, 5 * across)
+  for (const [leg, sole, d] of [
+    [p.legL, p.ankleL, 1],
+    [p.legR, p.ankleR, -1],
+  ] as const) {
+    // Both feet are left behind, one further than the other.
+    add(leg, 1, -0.15 * across, 0.03 * pace, (d > 0 ? -0.27 : -0.2) * ahead)
+    add(sole, 1, 17 * ahead, 0, 0)
+  }
+  add(p.armL, 1, -0.05 * across, -0.05 * pace, -0.13 * ahead)
+  add(p.armR, 1, -0.05 * across, 0.05 * pace, -0.17 * ahead)
+}
+// A dash is the same lean all at once, flat along the boards.
+export function sweep(p: Shape, s: StagePose) {
+  const t = clamp(s.tick / 13),
+    rush = bell(-0.1, 1.06, t)
+  const speed = Math.hypot(s.forward, s.lateral) || 1
+  const ahead = s.dashForward ?? s.forward / speed,
+    across = s.dashSide ?? s.lateral / speed
+  glide(p, { x: ahead * rush * 1.5, y: rush, z: across * rush * 1.5 })
+  add(p.hip, rush, 0, -0.072, 0.05 * ahead)
+  add(p.armL, rush, 0.17, 0.05, -0.2 * ahead)
+  add(p.armR, rush, -0.15, 0.06, -0.14 * ahead)
 }
 
 export function guardStyle(p: Shape, s: StagePose, id: Identity) {
@@ -119,11 +180,23 @@ export function guardStyle(p: Shape, s: StagePose, id: Identity) {
     add(p.armL, 1, 0.023, -0.123, 0.071)
     add(p.armR, 1, -0.016, -0.032, 0.071)
     p.poleR.set(-0.974, -0.27, -0.6)
+  } else if (id === star) {
+    // One open palm is enough. The other rests behind it.
+    add(p.armL, 1, -0.06, -0.08, 0.172)
+    p.armR.set(-0.061, p.armL.y - 0.266, 0.263)
+    p.poleL.set(0.82, -0.9, 0.1)
+    p.roll.x += 1.5
+    p.chest.y = -31
   }
   if (s.guardLow && id === 'tara') p.kneeL.x = 1
 }
 
 export function spins(action: State, tick: number) {
+  if (action === 'nightfall') {
+    // One slow turn on the way up, over before she looks down.
+    const u = clamp((tick - 1) / (moves.nightfall.start * 0.7))
+    return 2 * PI * u * u * (3 - 2 * u)
+  }
   if (action === 'compass') {
     // Meia lua. Her back is to the rival while the heel comes round, then
     // the same turn carries her up into guard.
@@ -636,6 +709,130 @@ function kalari(p: Shape, s: StagePose) {
 }
 
 type Discipline = { base: Strike; pose: (p: Shape, s: StagePose) => void }
+// Nobody taught her these. Each one is something the sky does.
+function firmament(p: Shape, s: StagePose) {
+  const { t, u, b, coil, load, hit, pass, space } = timing(s)
+  switch (s.action) {
+    case 'nightfall': {
+      // She rises with the last light in her hands, holds it overhead, and
+      // brings the whole night down with both palms.
+      const rise = ramp(0.02, 0.5, u) * (1 - ramp(0.74, 0.98, u)),
+        hold = ramp(0.16, 0.56, u) * (1 - ramp(0.8, 1, u)),
+        fall = ramp(0.76, 1, u) * (1 - ramp(15, 31, b))
+      const lift = 0.34 * rise
+      move(p.hip, rise, 0, 0.94 + lift, 0.02)
+      move(p.pel, rise, -6, -8, 0)
+      move(p.chest, hold, -19, -4, 0)
+      move(p.head, hold, -24, -2, 0)
+      move(p.legL, rise, 0.072, 0.302 + lift, 0.142)
+      move(p.legR, rise, -0.064, 0.188 + lift, -0.113)
+      move(p.ankleL, rise, 52, 0, 0)
+      move(p.ankleR, rise, 66, 0, 0)
+      move(p.kneeL, rise, 0.1, 0.1, 1)
+      move(p.kneeR, rise, -0.14, 0, 1)
+      // The wrists cross over her head, then turn out.
+      move(p.armL, ramp(0, 0.34, u) * (1 - hold), 0.31, 1.02 + lift, 0.27)
+      move(p.armR, ramp(0, 0.34, u) * (1 - hold), -0.31, 1.02 + lift, 0.27)
+      move(p.armL, hold, -0.043, 1.87 + lift, 0.13)
+      move(p.armR, hold, 0.043, 1.83 + lift, 0.17)
+      move(p.poleL, hold, 1, -0.1, 0.35)
+      move(p.poleR, hold, -1, -0.1, 0.35)
+      move(p.hip, fall, 0, 0.545, 0.147 - 0.2 * space)
+      move(p.pel, fall, 11, -6, 0)
+      move(p.chest, fall, 37, 0, 0)
+      move(p.head, fall, -11, 0, 0)
+      move(p.legL, fall, 0.289, 0.098, 0.318)
+      move(p.legR, fall, -0.301, 0.098, -0.262)
+      move(p.ankleL, fall, 0, 21, 0)
+      move(p.ankleR, fall, 4, -38, 0)
+      move(p.kneeL, fall, 0.74, 0, 0.8)
+      move(p.kneeR, fall, -0.86, 0, 0.55)
+      move(p.armL, fall, 0.118, 0.992, 0.944 - space)
+      move(p.armR, fall, -0.118, 0.968, 0.958 - space)
+      move(p.poleL, fall, 1, -0.34, -0.2)
+      move(p.poleR, fall, -1, -0.34, -0.2)
+      // The palms keep pressing, out to both sides, until the ring has gone.
+      const settle = ramp(3, 13, b) * (1 - ramp(17, 31, b))
+      move(p.armL, settle, 0.487, 0.69, 0.421)
+      move(p.armR, settle, -0.487, 0.69, 0.421)
+      move(p.head, settle, 6, 0, 0)
+      break
+    }
+    case 'comet': {
+      // Out of a dash, and already halfway there. Her whole length is behind
+      // the heel.
+      const fly = ramp(0.1, 0.72, u) * (1 - ramp(5, 19, b)),
+        kick = ramp(0.48, 0.98, u) * (1 - ramp(5, 17, b))
+      move(p.hip, fly, 0.022, 0.932, 0.07 - 0.45 * space)
+      move(p.pel, fly, -38, 52, -9)
+      move(p.chest, fly, -49, 42, -12)
+      move(p.head, fly, 11, 6, -3)
+      move(p.legL, fly, 0.126, 0.548, 0.144)
+      move(p.kneeL, fly, 0.5, 0.42, 1)
+      move(p.ankleL, fly, 61, 0, 0)
+      move(p.legR, coil, -0.158, 0.789, 0.318)
+      move(p.legR, kick, -0.014, 1.139, 1.262 - space)
+      move(p.kneeR, fly, -0.74, 0.7, 0.3)
+      move(p.ankleR, kick, -37, 8, 0)
+      move(p.armL, fly, 0.351, 1.161, 0.041)
+      move(p.armR, fly, -0.398, 0.982, -0.387)
+      move(p.poleR, fly, -0.7, -0.1, -0.9)
+      add(p.legR, pass, 0.05, -0.117, -0.051)
+      break
+    }
+    case 'eventide': {
+      // A long shadow. She folds to the boards and one arm goes round at the
+      // height of a shin.
+      const fold = ramp(0.05, 0.62, u) * (1 - ramp(7, 20, b)),
+        round = ramp(0.44, 1, u) * (1 - ramp(9, 21, b))
+      move(p.hip, fold, 0.02, 0.437, 0.044 - 0.25 * space)
+      move(p.pel, fold, 12, -19 + 33 * round, 0)
+      move(p.chest, fold, 51, -49 + 92 * round, -8 + 16 * round)
+      move(p.head, fold, -31, -16, 0)
+      move(p.legL, fold, 0.214, 0.098, 0.416)
+      move(p.kneeL, fold, 0.56, 0.3, 1)
+      move(p.legR, fold, -0.338, 0.148, -0.349)
+      move(p.kneeR, fold, -0.72, -0.5, 0.32)
+      move(p.ankleR, fold, 48, -34, 0)
+      move(p.armR, coil, -0.642, 0.521, -0.094)
+      move(p.armR, round, 0.03, 0.317, 0.959 - space)
+      move(p.poleR, fold, -0.9, 0.55, -0.3)
+      move(p.armL, fold, 0.474, 1.02 + 0.16 * round, -0.149)
+      move(p.poleL, fold, 1, -0.1, -0.5)
+      add(p.armR, pass, 0.432, 0.046, -0.22)
+      break
+    }
+    case 'moonrise': {
+      // Two palms, wrist to wrist, come up out of the floor like a moon out
+      // of the sea, and she leaves the ground after them.
+      const sink = ramp(0, 0.5, u) * (1 - ramp(0.56, 0.96, u)),
+        rise = ramp(0.55, 1.04, u) * (1 - ramp(6, 20, b))
+      move(p.hip, sink, 0, 0.541, 0.067)
+      move(p.chest, sink, 38, -11, 0)
+      move(p.head, sink, -17, -2, 0)
+      for (const d of [1, -1]) {
+        const palm = d > 0 ? p.armL : p.armR,
+          elbow = d > 0 ? p.poleL : p.poleR
+        move(palm, sink, 0.052 * d, 0.557, 0.398)
+        move(palm, rise, 0.061 * d, 1.494 + 0.2 * ramp(1, 8, b), 0.744 - 0.72 * space)
+        move(elbow, load, d, -0.34, -0.1)
+        add(palm, pass, 0.187 * d, 0.06, -0.1)
+      }
+      move(p.hip, rise, 0, 1.012, 0.209 - 0.3 * space)
+      move(p.pel, rise, -7, -4, 0)
+      move(p.chest, rise, -16, -4, 0)
+      move(p.head, rise, -27, -2, 0)
+      move(p.legL, rise, 0.083, 0.372, 0.263)
+      move(p.ankleL, rise, 55, 0, 0)
+      move(p.kneeL, rise, 0.18, 0.2, 1)
+      move(p.legR, rise, -0.095, 0.17 * hit + 0.06, -0.052)
+      move(p.ankleR, rise, 63, -8, 0)
+      break
+    }
+  }
+  p.roll.y += (t < 1 ? 0 : 0.4) * load
+}
+
 function actions(pose: Discipline['pose'], bases: Partial<Record<Strike, Strike>>) {
   return Object.fromEntries(Object.entries(bases).map(([key, base]) => [key, { base, pose }]))
 }
@@ -686,6 +883,12 @@ export const poseStrike: Partial<Record<Strike, Discipline>> = {
     tusk: 'lift',
     ram: 'cross',
   }),
+  ...actions(firmament, {
+    nightfall: 'smash',
+    comet: 'push',
+    eventide: 'cross',
+    moonrise: 'cross',
+  }),
 }
 
 export function airStyle(p: Shape, s: StagePose, id: Identity) {
@@ -696,6 +899,11 @@ export function airStyle(p: Shape, s: StagePose, id: Identity) {
     if (id === 'zuri') move(p.legR, a, -0.361, 0.611, -0.199)
     if (id === 'veyra') move(p.armL, a, 0.317, 1.626, 0.13)
     if (id === 'tara') move(p.kneeL, a, 0.876, 0.32, 1)
+    if (id === star) {
+      move(p.armL, a, 0.462, 1.412, -0.02)
+      move(p.armR, a, -0.462, 1.402, -0.03)
+      move(p.chest, a, -9, -18, 0)
+    }
     return
   }
   const { load, hit, space, coil } = timing(s)
@@ -760,6 +968,12 @@ export function flair(p: Shape, s: StagePose, id: Identity) {
     } else if (id === 'veyra') {
       add(p.armL, drive, -0.149, 0.07, 0.072)
       add(p.chest, drive, -16, -18, -14)
+    } else if (id === star) {
+      add(p.hip, drive, 0, 0.061, 0)
+      add(p.chest, drive, -21, 0, 0)
+      add(p.head, drive, -12, 0, 0)
+      move(p.armL, drive, 0.118, 1.46, 0.512)
+      move(p.armR, drive, -0.118, 1.43, 0.512)
     } else {
       add(p.chest, drive, 14, 23, 3)
       move(p.legR, drive, -0.174, 0.593, 0.275)
@@ -810,6 +1024,22 @@ export function flair(p: Shape, s: StagePose, id: Identity) {
     move(p.poleR, a, -0.36, -1, 0.12)
     move(p.roll, a, 1.17, -1, 0)
     if (win) add(p.armL, bell(19, 92, t), 0.332, 0.206, 0.074)
+  } else if (id === star) {
+    // She comes down out of the sky, and once it's over she goes back up.
+    const high = win ? 0.17 * ramp(12, 74, t) : intro ? 1.35 * (1 - ramp(-6, 54, t)) : 0
+    move(p.hip, a, 0.01, 0.957 + 0.012 * breathe, -0.01)
+    move(p.pel, a, 3, -14, 0)
+    move(p.chest, a, -6, -12 + 2 * breathe, 0)
+    move(p.head, a, win ? -19 : 7, turn * 0.6, 3)
+    move(p.armL, a, intro ? 0.452 : 0.371, intro ? 1.147 : 0.951, 0.147)
+    move(p.armR, a, win ? -0.117 : -0.452, win ? 1.866 + 0.012 * breathe : 1.139, win ? 0.118 : 0.139)
+    move(p.poleL, a, 0.9, -0.7, -0.3)
+    move(p.poleR, a, -1, win ? 0.1 : -0.7, -0.3)
+    move(p.legL, a, 0.074, 0.283 + 0.02 * breathe, 0.124)
+    move(p.legR, a, -0.071, 0.177, -0.061)
+    move(p.ankleL, a, 51, 0, 0)
+    move(p.ankleR, a, 64, 0, 0)
+    for (const q of [p.hip, p.armL, p.armR, p.legL, p.legR]) q.y += high
   } else {
     move(p.hip, a, 0.013, 0.879 + 0.007 * breathe, 0)
     move(p.pel, a, 0, 14, 0)

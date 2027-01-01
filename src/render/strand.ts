@@ -171,7 +171,7 @@ export class Strand {
 // What hangs on whom. The long loose hair sits closer to the back than its
 // bones do, and the big puff of curls moves as one.
 export function dress(actor: Actor) {
-  const loose = actor.id === 'veyra',
+  const loose = actor.id === 'veyra' || actor.id === 'vesper',
     puff = actor.id === 'zuri'
   const back = loose ? 0.25 : 0.17,
     skull = loose ? 0.21 : 0.15
