@@ -21,6 +21,7 @@ Open `release/Vesper.html` in a recent desktop browser. Everything is inside tha
 - **Fight** is first to two rounds. Choose Rookie, Rival or Ace. Each round lasts 60 seconds on the combat clock. Ties replay. The result shows both fighters’ damage, accuracy, best combo and defense, and grades your win from D to S. Your best grade with each fighter stays under **Medals**.
 - **Practice** starts in range with a full meter. Select **Lab** to watch any of 14 challenges per fighter at half speed. **Try this combo** puts you in control. Inspect the last hit, total damage, frame data and input history. Tap the opponent to cycle through standing, high guard, low guard and sparring.
 - **Arcade** opens the Circuit and tells a story. Fight all five opponents from Solstice Bay through Cloudbreak, Koi Express and Moon Gate to Midnight District. Short scenes play before and after each fight, and every pairing has its own lines. Tap to read on, or press **Skip**. Something follows you from stop to stop, and it waits after the roof. Beat it to see your ending, and to open a new opponent and a new arena for Fight, Practice and Local duel. **Survival** carries your health and meter between fights, restoring 190 HP per win. A loss ends your streak. Return with the same fighter to resume between bouts.
+- **Replays** keeps your last twelve fights. Open one from the result screen or from **Arcade → Replays**, then stop it, slow it down and walk around it. [See below](#watch-it-again).
 - **Outfits & colors** lets you try on either cut, headgear and four colors. Clear Arcade or earn 240 XP for the Ceremony coat. A first win or three completed drills unlocks the accessories. View your nine medals under **Arcade → Medals**. Progress stays in this browser.
 - **Online** lets each player bring their own fighter. It offers a six-character private room code, ranked matchmaking and standings. In a private playtest both devices need access to the same Site and separate browser storage. Private rooms try Direct first and automatically fall back to Relay. Tap **Fight again** on both devices to continue. The host can change arenas. **Recent fights** shows connection changes and performance for this browser. Ranked matches default to Relay. Direct may reveal your IP address to your opponent.
 - **Local duel** supports two players on one device. One connected gamepad controls P2. With two, the first controls P1 and the second controls P2. For shared keys, see the table below.
@@ -98,6 +99,25 @@ The hit counter shows only hits that your rival could not have escaped. Longer c
 On a phone, you can slide a single thumb from Guard and release on Jab or Cross. Try a backdash to draw out a slow kick, then close the gap before your opponent recovers. Ace remembers repeated attacks between rounds.
 
 ![Elara lands Lunar Eclipse on the Koi Express platform](docs/Eclipse.jpg)
+
+## Watch it again
+
+Every fight you finish is saved as the buttons both sides pressed, so a whole match takes about 2 KB and plays back with the real fighters. Star one to keep it after newer fights push the rest off the shelf. Replays stay in this browser.
+
+| In a replay           | Keyboard and mouse | Touch                    |
+| --------------------- | ------------------ | ------------------------ |
+| Play or pause         | Space or click     | Tap to pause, then again |
+| One second / frame    | ← → / , .          | Drag the strip / buttons |
+| Previous, next moment | ↓ / ↑              | Buttons                  |
+| Walk around           | Drag or W A S D    | Drag                     |
+| Move closer           | Wheel or Q / E     | Pinch                    |
+| Speed, 1× to ⅛        | 1 to 4             | Buttons                  |
+| Highlights            | H                  | Button                   |
+| Take a picture        | C                  | Button                   |
+| Film it               | V                  | Button                   |
+| Reset the camera      | R                  | Button                   |
+
+The strip shows both health lines, with a mark at every counter, long combo, signature and knockout. **Highlights** cuts the best of them together from new angles and slows down for the blow. **Picture** draws the moment again at up to 3840 pixels across. **Film** records what you see and hear, in browsers that can record a canvas, and you choose where to save or share it. On a controller the right stick moves the camera and the triggers zoom.
 
 ## Try an air combo
 

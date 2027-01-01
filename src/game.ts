@@ -24,7 +24,7 @@ import {
 import { Controls } from './controls'
 import { AudioDesk } from './sound'
 import { Fight, STEP } from './sim/fight'
-import type { Cue, Mode } from './sim/fight'
+import type { Cue, Mode, Options } from './sim/fight'
 import type { Stage } from './render/stage'
 import { dojo, presses } from './ui/dojo'
 import { graduation } from './ui/school'
@@ -36,6 +36,11 @@ import type { RunStats } from './render/frames'
 import { qualities } from './render/quality'
 import { tape, billing } from './sim/exhibition'
 import { HUD } from './ui/hud'
+import { Recorder, Shelf, onlineTape } from './replay'
+import type { Billing, Tape } from './replay'
+import { Cinema } from './ui/cinema'
+import type { Print } from './ui/cinema'
+import { printScreen, replaysScreen } from './ui/replays'
 import { Captions } from './ui/captions'
 import { Drama } from './drama'
 import { before, after, nearness } from './story'
@@ -78,6 +83,9 @@ type Dialog =
   | 'prepare'
   | 'rivals'
   | 'report'
+  | 'replays'
+  | 'picture'
+  | 'film'
 type MenuDevice = keyof typeof controlLabels
 const cycle = <T>(list: readonly T[], current: T, d = 1) =>
   list[(list.indexOf(current) + list.length + d) % list.length]
@@ -116,6 +124,15 @@ export class Game {
   private onward: (() => void) | null = null
   /** The stop whose scene has been played. Trying again goes straight in. */
   private told: { run: Run; stage: number } | null = null
+  /** Matches that can be watched again, and the one being watched. */
+  shelf = new Shelf()
+  cinema: Cinema | null = null
+  private recorder: Recorder | null = null
+  /** The match that just ended, and the page that went up after it. */
+  private latest: { game: Fight; tape: Tape | null; page: string } | null = null
+  private filed: Rollback | null = null
+  private print: Print | null = null
+  private worn!: [Look, Look]
   scene: Dialog | null = null
   device: MenuDevice = 'keyboard'
   touch = false
@@ -138,7 +155,7 @@ export class Game {
     this.config = config
     this.stage = stage
     this.controls = new Controls((action) => this.navigate(action))
-    stage.voice = (side) => (this.session && !this.scene ? this.sound.loudness(side) : 0)
+    stage.voice = (side) => ((this.session || this.cinema) && !this.scene ? this.sound.loudness(side) : 0)
     this.listen()
     this.configure()
     this.home()
@@ -177,8 +194,11 @@ export class Game {
     const worn = this.progress.career.look
     const first = looks?.[0] ?? worn[a.id]
     const second = looks?.[1] ?? worn[b.id]
-    a.outfit(first)
-    b.outfit(opposingLook(a.id, b.id, first, second))
+    this.wear(first, opposingLook(a.id, b.id, first, second))
+  }
+  private wear(...looks: [Look, Look]) {
+    this.worn = looks
+    this.stage.pair.forEach((actor, i) => actor.outfit(looks[i]))
   }
   private async select(hero: Identity, rival: Identity) {
     const choice = { hero, rival }
@@ -276,6 +296,18 @@ export class Game {
   // A match of the circuit has been decided. A winner gets the last word.
   private settle(g: Fight) {
     const { run } = this.progress
+    const billing: Billing = run
+      ? { kind: run.track, stage: run.stage }
+      : { kind: g.options.mode === 'duel' ? 'duel' : 'versus' }
+    const tape =
+      this.recorder?.finish(g, {
+        arena: this.stage.env.current,
+        looks: this.worn,
+        billing,
+        near: this.stage.watched,
+      }) ?? null
+    if (tape) this.shelf.add(tape)
+    this.latest = { game: g, tape, page: '' }
     const ends = () => {
       el('match').hidden = false
       this.dialog('result')
@@ -290,10 +322,78 @@ export class Game {
   // Rivals on the circuit dress for the occasion.
   private dress(run: Run) {
     this.outfit()
-    this.stage.pair[1].outfit({ coat: run.stage % 2 === 1, charm: run.stage % 3 === 2, dye: 0 })
+    this.wear(this.worn[0], { coat: run.stage % 2 === 1, charm: run.stage % 3 === 2, dye: 0 })
+  }
+  /** Put a match back on. From the end of it, or off the shelf. */
+  private async watch(tape: Tape) {
+    const from = this.scene
+    const cinema = new Cinema(
+      {
+        stage: this.stage,
+        sound: this.sound,
+        hud: this.hud,
+        touch: this.touch,
+        wipe: () => this.wipe(),
+        alert: (message) => this.alert(message),
+        develop: (print) => {
+          if (this.print) URL.revokeObjectURL(this.print.url)
+          this.print = print
+          this.dialog(print.kind)
+        },
+      },
+      tape,
+    )
+    if (!cinema.playback.true) {
+      this.shelf.remove(tape)
+      this.alert('This fight was saved by an older Vesper and no longer plays back')
+      if (from === 'replays') this.dialog(from, true)
+      return
+    }
+    const { hero, rival } = tape.options
+    if (!(await this.loadPair(hero, rival)) || this.scene !== from) return
+    if (!(await this.map(tape.arena)) || this.scene !== from) {
+      if (!this.session && !this.scene) void this.map(this.config.arena)
+      return
+    }
+    this.cinema = cinema
+    front().hidden = true
+    el('match').hidden = false
+    el('match').classList.remove('watching', 'online')
+    for (const id of ['sessionInfo', 'stopWatch', 'testGauge', 'snack']) el(id).hidden = true
+    el('stage').dataset.state = 'replay'
+    this.applyInput()
+    this.stage.arrange(hero, rival)
+    this.stage.watched = tape.near
+    this.sound.cast(hero, rival)
+    this.wear(...tape.looks)
+    this.hud.seat = this.sound.localSide = tape.seat
+    cinema.open()
+    if (tape.billing.kind === 'online')
+      for (const side of [0, 1]) el('side' + side).textContent = tape.seat === side ? 'You' : 'Rival'
+    this.wipe()
+    this.dismiss()
+  }
+  // Back to wherever it was put on from.
+  private unwatch() {
+    const { cinema, session } = this
+    this.cinema = null
+    cinema!.shut()
+    this.hud.seat = this.sound.localSide = 0
+    this.wipe()
+    if (!session) {
+      this.home()
+      this.dialog('replays')
+      return
+    }
+    this.applyInput()
+    this.sound.set('match')
+    this.hud.start(session, this.touch, this.controls.padActivity)
+    this.dialog('result')
   }
   home() {
     this.scene = null
+    this.cinema?.shut()
+    this.cinema = null
     this.onward = null
     if (this.play) this.curtain()
     this.connection?.stop()
@@ -373,10 +473,11 @@ export class Game {
       (this.config.input === 'auto' && (this.sawTouch || matchMedia('(pointer: coarse)').matches))
     this.touch = touch
     el('stage').dataset.touch = touch ? 'on' : 'off'
-    this.stage.touch = touch
-    this.hud.touch = touch
+    // Nobody is holding anything while they watch.
+    this.stage.touch = this.hud.touch = touch && !this.cinema
     this.hud.usingPad = this.controls.padActivity
-    if (this.session) this.hud.redraw(this.session)
+    const shown = this.cinema?.game ?? this.session
+    if (shown) this.hud.redraw(shown)
     this.needsPaint = true
   }
   start(mode: Mode, demo = false, test = false, guide: '' | 'lesson' | 'debut' = '', met = false) {
@@ -418,21 +519,21 @@ export class Game {
     this.coach.start()
     el('stopWatch').hidden = true
     el('snack').hidden = true
-    this.session = new Fight(
-      slot
-        ? // They have met already if they've just been talking.
-          { ...slot.options, entrance: slot.options.entrance && this.config.motion && !met }
-        : {
-            hero,
-            rival,
-            mode,
-            // The round after the lesson is a friendly one, whatever the title says.
-            difficulty: guide === 'debut' ? 'rookie' : this.config.difficulty,
-            bot: guide ? 'idle' : this.config.bot,
-            rounds: showcase || guide === 'debut' ? 1 : 2,
-            entrance: !test && this.config.motion,
-          },
-    )
+    const options: Options & { rival: Identity } = slot
+      ? // They have met already if they've just been talking.
+        { ...slot.options, entrance: slot.options.entrance && this.config.motion && !met }
+      : {
+          hero,
+          rival,
+          mode,
+          // The round after the lesson is a friendly one, whatever the title says.
+          difficulty: guide === 'debut' ? 'rookie' : this.config.difficulty,
+          bot: guide ? 'idle' : this.config.bot,
+          rounds: showcase || guide === 'debut' ? 1 : 2,
+          entrance: !test && this.config.motion,
+        }
+    this.recorder = demo || mode === 'lab' ? null : new Recorder(options)
+    this.session = new Fight(this.recorder?.options ?? options)
     this.hud.arenaName = arenas[this.stage.env.current].name
     this.stage.arrange(hero, rival)
     this.stage.watched = run?.track === 'arcade' ? nearness[slot!.arena] : 0
@@ -511,6 +612,7 @@ export class Game {
     this.controls.clear()
     this.controls.live = false
     el('match').inert = true
+    el('cinema').inert = true
     front().inert = true
     if (game && which !== 'result' && which !== 'leave') this.sound.set('pause')
     if (which === 'online' && this.connection)
@@ -536,7 +638,10 @@ export class Game {
     if (which === 'arenas') box.innerHTML = arenaScreen(this.config.arena, crowned(this.progress.career))
     if (which === 'records') box.innerHTML = recordsScreen(this.progress)
     if (which === 'bout') box.innerHTML = cardScreen(this.progress)
-    if (which === 'circuit') box.innerHTML = circuitScreen(this.progress, this.config.hero)
+    if (which === 'circuit')
+      box.innerHTML = circuitScreen(this.progress, this.config.hero, this.shelf.tapes.length)
+    if (which === 'replays') box.innerHTML = replaysScreen(this.shelf)
+    if ((which === 'picture' || which === 'film') && this.print) box.innerHTML = printScreen(this.print)
     if (which === 'wardrobe') {
       const id = this.config.hero
       front().hidden = true
@@ -554,16 +659,10 @@ export class Game {
       btn('debut', box)?.classList.add('primary-link')
     }
     if (which === 'result' && game) {
-      const tally = this.hud.tally
-      const solo = game.options.mode === 'versus'
-      const grade = tally.grade(game.result === 0, game.players[1].wins, game.options.difficulty)
-      this.progress.finish(game, solo ? grade : undefined)
-      const medal = solo ? stamp(grade, this.progress.record) : ''
-      box.innerHTML = this.progress.run
-        ? summaryScreen(this.progress, game, tally, medal)
-        : resultScreen(game, tally, medal, this.hud.arenaName)
-      if (!this.progress.run && game.options.mode === 'versus')
-        box.querySelector('.menuList')?.insertAdjacentHTML('beforebegin', rewards(this.progress))
+      const end = this.latest?.game === game ? this.latest : (this.latest = { game, tape: null, page: '' })
+      // Coming back to it after the replay mustn't win the match again.
+      end.page ||= this.resultPage(game, !!end.tape)
+      box.innerHTML = end.page
     }
     if (which === 'profile') {
       front().hidden = true
@@ -618,6 +717,9 @@ export class Game {
       graduate: 'debut',
       result: this.progress.run ? 'advance' : 'again',
       guide: 'key-' + this.device,
+      replays: this.shelf.tapes.length ? 'tape-0' : 'versus',
+      picture: 'save-print',
+      film: 'save-print',
     }
     const previous = old && btn(old, box)
     const focus =
@@ -625,6 +727,15 @@ export class Game {
       box.querySelector<HTMLButtonElement>('button:not(:disabled)')
     focus?.focus({ preventScroll: true })
     if (scroll && box.querySelector('.panel')) box.querySelector('.panel')!.scrollTop = scroll
+  }
+  private resultPage(game: Fight, taped: boolean) {
+    const { tally } = this.hud
+    const solo = game.options.mode === 'versus'
+    const grade = tally.grade(game.result === 0, game.players[1].wins, game.options.difficulty)
+    this.progress.finish(game, solo ? grade : undefined)
+    const medal = solo ? stamp(grade, this.progress.record) : ''
+    if (this.progress.run) return summaryScreen(this.progress, game, tally, medal, taped)
+    return resultScreen(game, tally, medal, this.hud.arenaName, taped, solo ? rewards(this.progress) : '')
   }
   orbit() {
     const surface = el('turntable'),
@@ -649,10 +760,12 @@ export class Game {
     overlay().hidden = true
     front().inert = false
     el('match').inert = false
+    el('cinema').inert = false
     this.scene = null
     this.controls.clear()
-    this.controls.live = !!this.session && !this.exhibition && !this.training.demo
-    this.sound.set(this.session ? 'match' : 'menu')
+    this.controls.live = !!this.session && !this.cinema && !this.exhibition && !this.training.demo
+    if (this.cinema) this.cinema.label()
+    else this.sound.set(this.session ? 'match' : 'menu')
     this.last = 0
     this.needsPaint = true
     el('stage').focus({ preventScroll: true })
@@ -666,6 +779,11 @@ export class Game {
   back() {
     if (this.play) {
       this.reply(true)
+      return
+    }
+    if (this.cinema) {
+      if (this.scene) this.dismiss()
+      else this.unwatch()
       return
     }
     if (this.picking) {
@@ -712,7 +830,7 @@ export class Game {
       this.dialog(this.wardrobeFrom)
       return
     }
-    if (this.scene === 'records') {
+    if (this.scene === 'records' || this.scene === 'replays') {
       this.dialog('circuit')
       return
     }
@@ -797,6 +915,12 @@ export class Game {
       if (id === 'say' || id === 'skip-scene') this.reply(id !== 'say')
       return
     }
+    if (this.cinema) {
+      if (id === 'back') this.back()
+      else if (!this.scene) this.cinema.press(id)
+      else if (this.print) void this.hand(id, this.print)
+      return
+    }
     if (this.loading && !this.connection?.match) {
       // A tap on the way back to the title waits for the arena instead of being lost.
       if (this.early !== null) this.early = id
@@ -851,6 +975,14 @@ export class Game {
         this.resetLab()
         this.dialog('dojo', true)
       }
+      return
+    }
+    if (/^(tape|keep)-/.test(id) && this.scene === 'replays') {
+      const tape = this.shelf.tapes[Number(id.slice(5))]
+      if (!tape) return
+      if (id.startsWith('tape')) void this.watch(tape)
+      else if (this.shelf.keep(tape)) this.dialog('replays', true)
+      else this.alert(`${Shelf.keeps} replays are kept already. Let one go first`)
       return
     }
     if (id.startsWith('map-') && this.scene === 'arenas') {
@@ -935,7 +1067,11 @@ export class Game {
       case 'circuit':
       case 'arenas':
       case 'records':
+      case 'replays':
         this.dialog(id)
+        break
+      case 'watch-last':
+        if (this.latest?.tape) void this.watch(this.latest.tape)
         break
       case 'wardrobe':
         this.wardrobeFrom = this.scene ?? 'circuit'
@@ -1090,6 +1226,23 @@ export class Game {
         } else this.change(id)
     }
   }
+  // A picture or a film leaves the way the player wants it to.
+  private async hand(id: string, { url, file }: Print) {
+    if (id === 'save-print') {
+      const link = document.createElement('a')
+      link.href = url
+      link.download = file.name
+      link.click()
+    }
+    if (id === 'share-print')
+      try {
+        await navigator.share({ files: [file] })
+      } catch (e) {
+        // Changing your mind isn't an error.
+        if ((e as Error).name !== 'AbortError')
+          this.alert('This browser could not share it. Save it instead')
+      }
+  }
   async fullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen()
@@ -1102,6 +1255,11 @@ export class Game {
     if (!action) return
     if (this.play) {
       if (['ok', 'pause', 'back'].includes(action)) this.reply(action !== 'ok')
+      return
+    }
+    if (this.cinema && !this.scene) {
+      if (action === 'back' || action === 'pause') this.back()
+      else this.cinema.nav(action)
       return
     }
     if (this.exhibition && !this.testRun && action === 'ok') {
@@ -1187,6 +1345,10 @@ export class Game {
         }
         return
       }
+      if (this.cinema && !this.scene && code !== 'Escape') {
+        if (this.cinema.key(code, event.repeat)) event.preventDefault()
+        return
+      }
       if (event.repeat) {
         if (!this.scene && this.session) event.preventDefault()
         return
@@ -1230,6 +1392,7 @@ export class Game {
           return
         }
         if (!this.connection && code === 'Enter' && this.session.phase === 'intro') {
+          this.recorder?.skip()
           this.session.skipIntro()
           event.preventDefault()
           return
@@ -1269,6 +1432,7 @@ export class Game {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         blur()
+        this.cinema?.hide()
         this.finishTest(true)
         void this.sound.suspend()
       } else {
@@ -1286,7 +1450,7 @@ export class Game {
     document.addEventListener(
       'touchmove',
       (e) => {
-        if (!this.scene && this.session) e.preventDefault()
+        if (!this.scene && (this.session || this.cinema)) e.preventDefault()
       },
       { passive: false },
     )
@@ -1311,6 +1475,17 @@ export class Game {
       course.moved = false
       this.wipe()
     }
+  }
+  // An online match leaves a tape too, once both sides agree on how it went.
+  private file(match: Rollback) {
+    this.filed = match
+    const mine = match.local.slice(0, match.head),
+      theirs = match.remote.slice(0, match.head)
+    const tape = onlineTape(match.game, match.side ? [theirs, mine] : [mine, theirs], match.side, {
+      arena: this.stage.env.current,
+      looks: this.worn,
+    })
+    if (tape) this.shelf.add(tape)
   }
   // The renderer samples two adjacent simulation states. 60 Hz combat
   // doesn't impose a 60 fps presentation cap on a high-refresh display.
@@ -1338,7 +1513,8 @@ export class Game {
         this.sound.murmur(play.cast[play.speaker].id, letter)
       this.captions.update(play)
     }
-    const g = play ? null : this.session
+    const { cinema } = this
+    const g = play || cinema ? null : this.session
     const online = this.connection?.status === 'playing' ? this.connection : undefined
     const start = online ? performance.now() : 0
     let alpha = 1
@@ -1357,6 +1533,7 @@ export class Game {
           const live = this.connection
           const moved = live.tick(() => (this.scene === 'leave' ? idle() : this.controls.take(0)))
           cues.push(...live.match!.takeCues())
+          if (live.match!.done && this.filed !== live.match) this.file(live.match!)
           const row = el('sessionInfo')
           const line =
             live.status === 'settling'
@@ -1430,9 +1607,12 @@ export class Game {
               p1.dash ||
               p1.buttons.length ||
               (g.options.mode === 'duel' && (p2.jump || p2.dash || p2.buttons.length)))
-          )
+          ) {
+            this.recorder?.skip()
             g.skipIntro()
-          g.step(p1, p2)
+          }
+          if (this.recorder) g.step(...this.recorder.take(p1, p2))
+          else g.step(p1, p2)
         }
       }
       this.dtAccum = Math.max(0, Math.min(this.dtAccum, STEP))
@@ -1459,9 +1639,12 @@ export class Game {
       }
       if (g.phase === 'result' && !this.connection) this.settle(g)
     }
+    const stale = this.needsPaint
     this.needsPaint = false
     const submitted = online ? performance.now() : 0
-    st.draw(g, alpha, dt, cues)
+    // A replay knows better than anyone when there's nothing new to see.
+    const steady = cinema ? cinema.run(dt, stale) : !this.scene && !online?.match?.waiting
+    if (!cinema) st.draw(g, alpha, dt, cues)
     if (online?.match) {
       const stats = online.diagnostics
       const platform = stats.platform
@@ -1475,8 +1658,8 @@ export class Game {
     // The menu only draws one fighter. Never infer
     // headroom for a full fight from its lower frame cost.
     // Avoid promoting mid-exchange or treating a network stall as GPU load.
-    const upgrade = online ? g?.phase === 'intro' : g?.phase === 'fight'
-    if (!this.scene && !online?.match?.waiting && st.scaler.sample(raw, upgrade, !!online)) st.resize()
+    const upgrade = online ? g?.phase === 'intro' : (cinema?.game ?? g)?.phase === 'fight'
+    if (steady && st.scaler.sample(raw, upgrade, !!online)) st.resize()
     if (raw > 0) {
       this.frames++
       this.samples += raw
