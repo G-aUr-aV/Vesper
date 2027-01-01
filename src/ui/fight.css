@@ -464,55 +464,8 @@
     transform: scale(1);
   }
 }
-/* What he'd shout from the front row. */
-#slam {
-  --focus: #ff5032;
-  position: absolute;
-  z-index: 1;
-  top: 33%;
-  left: calc(var(--left) + 5.4vw);
-  transform: skewX(-9deg);
-  transform-origin: 0 50%;
-  font: 400 clamp(38px, min(8.6vw, 15.5vh), 138px) / 1 var(--display);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: #fff;
-  text-shadow:
-    0.035em 0.04em var(--focus),
-    0.075em 0.085em #0b0716;
-  pointer-events: none;
-}
-#slam[data-side='1'] {
-  left: auto;
-  right: calc(var(--right) + 5.4vw);
-  transform-origin: 100% 50%;
-}
-[data-motion='on'] #slam {
-  animation: slam 0.83s linear both;
-}
-@keyframes slam {
-  0% {
-    opacity: 0;
-    transform: scale(2.1) skewX(-9deg);
-  }
-  11% {
-    opacity: 1;
-    transform: scale(0.94) skewX(-9deg);
-  }
-  18% {
-    transform: scale(1.03) skewX(-9deg);
-  }
-  78% {
-    opacity: 1;
-    transform: scale(1) skewX(-9deg);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1, 0.3) skewX(-34deg);
-  }
-}
 .callout[data-kind='finisher'] {
-  top: 70%;
+  top: 80%;
   font-size: clamp(30px, min(9vw, 15vh), 130px);
 }
 .callout[data-kind='finisher'] #shout {
@@ -1187,6 +1140,7 @@ kbd.done {
 #director b {
   display: block;
   width: max-content;
+  white-space: nowrap;
   margin-top: 0.06em;
   font: 400 min(10vw, calc(12 * var(--unit)))/1 var(--display);
   text-shadow:
@@ -1204,11 +1158,8 @@ kbd.done {
   transition: opacity 0.3s;
 }
 /* Nothing under a thumb does anything yet, and the corner is hers. */
-#match.opening #touch {
+#match:is(.opening, .climax, .over) #touch {
   opacity: 0;
-}
-#match.climax #touch {
-  opacity: 0.16;
 }
 /* The name of it, on a slab cut across the corner. The rest of the screen is hers. */
 #match.climax #director {
@@ -1256,9 +1207,12 @@ kbd.done {
     bottom: calc(19% + var(--bottom));
   }
   #match.climax #director {
-    bottom: 27%;
+    bottom: 13%;
   }
-  #match:is(.opening, .climax) #director b {
+  #match.opening #director b {
     font-size: min(20vw, 11vh);
+  }
+  #match.climax #director b {
+    font-size: min(14.4vw, 9vh);
   }
 }

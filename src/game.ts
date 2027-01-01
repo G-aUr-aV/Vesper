@@ -1770,6 +1770,7 @@ export class Game {
     // A replay knows better than anyone when there's nothing new to see.
     const steady = cinema ? cinema.run(dt, stale) : !this.scene && !online?.match?.waiting
     if (!cinema) st.draw(g, alpha, dt, cues)
+    this.hud.settle()
     this.rumble.now += raw * 1000
     if (cues.length && !cinema && !this.exhibition && !this.training.demo)
       this.rumble.play(cues, this.controls.hands(this.seats(), this.touch))

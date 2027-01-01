@@ -65,6 +65,22 @@ async function createGPU(canvas: HTMLCanvasElement, webgl: boolean) {
 }
 
 const white = new T.Color(1, 1, 1)
+/** The blows that turn a round get a word of their own, behind the two of them. */
+export function shouted(c: Cue, g: Fight) {
+  switch (c.event) {
+    case 'hit':
+      return c.counter && (c.amount ?? 0) >= 60 && g.players[1 - c.side].health > 0 && !g.sequence
+        ? 'Counter'
+        : ''
+    case 'punish':
+      return 'Punish'
+    case 'shatter':
+      return 'Guard break'
+    case 'rim':
+      return 'Ring shock'
+  }
+  return ''
+}
 // How each of them stands for a fight card.
 const stances: Record<Who, Gesture> = {
   kaia: 'hips',
@@ -130,6 +146,7 @@ export class Stage {
   private take = ''
   /** Seconds since the blow that ended it, and who landed it. */
   private blow = -1
+  private lowered = [false, false]
   /** Whether this knockout has already been spelled out behind the two of them. */
   spelled = false
   /** Before anything else: how long ago somebody knocked. Below zero, nobody has. */
@@ -218,6 +235,9 @@ export class Stage {
     this.env.render(gl, this.cam)
     lensing.ink.value = 0
     this.env.drawing.show(null)
+    this.env.drawing.cry('K.O.')
+    this.env.drawing.aim(this.cam, 0.1)
+    this.env.render(gl, this.cam)
     await (gl.backend as any).device?.queue.onSubmittedWorkDone()
     this.lastGame = null
     this.reset()
@@ -275,6 +295,7 @@ export class Stage {
     this.blow = -1
     this.take = ''
     this.spelled = false
+    this.env.drawing.cry('')
     light.dim.value = 1
     evening.hour.value = light.night.value = 0
     this.snapFrame = true
@@ -684,11 +705,22 @@ export class Stage {
     figure.scale.set(p.facing, 1, 1)
     const win = g.result === p.side && g.phase !== 'fight' && !this.reduced
     breeze(this.env.current, anim.wind)
+    // Rumi fights from behind her gloves. When the camera comes to her eyes, she lowers them.
+    const seq = g.sequence
+    const shown =
+      p.id === 'rumi' && !this.reduced && seq?.kind === 'ultimate' && seq.side === p.side && seq.stage < 0
+    const turned = shown !== this.lowered[p.side]
+    this.lowered[p.side] = shown
     anim.apply(
       {
         clock,
-        action: p.action,
-        tick: p.action === 'intro' && g.limit > 120 ? max(0, tick - (p.side ? 56 : 0)) : tick,
+        action: shown ? 'show' : p.action,
+        gesture: shown ? 'point' : undefined,
+        tick: shown
+          ? 60 + seq!.tick + s
+          : p.action === 'intro' && g.limit > 120
+            ? max(0, tick - (p.side ? 56 : 0))
+            : tick,
         height: airborne,
         airTime: p.airTime >= prev.airTime ? lerp(prev.airTime, p.airTime, s) : p.airTime,
         jumpDrive: p.airForward,
@@ -711,6 +743,7 @@ export class Stage {
         sight: this.sight(p.side),
       },
       dt,
+      turned,
     )
     const over = g.phase === 'finish' || g.phase === 'result'
     actor.wear(
@@ -920,13 +953,15 @@ export class Stage {
       )
       const low = portrait ? 3.2 : thumbRoom ? 2.28 : 2.14
       const tall = clamp(
-        portrait ? (reach + 0.86) / ratio : (2 * near * span + 1.36) / ratio,
+        portrait ? (reach + 1.06) / ratio : (2 * near * span + 1.78) / ratio,
         low,
-        portrait ? 6.4 : 3,
+        portrait ? 6.4 : 3.2,
       )
-      const shift = portrait ? side * ((reach - 0.16) * 0.5 - near * span) * k : 0
-      target.x = lerp(target.x, lerp(winner.x, body[12], near), k) + shift * cos(turn)
-      target.z = lerp(target.z, lerp(winner.z, body[14], near), k) + shift * sin(turn)
+      // Where the middle of the picture falls, out from the winner. If there
+      // isn't room for both of them, it's the loser's boots that go.
+      const out = min(portrait ? (reach - 0.16) * 0.5 : near * span, (tall * ratio) / 2 - 0.62)
+      target.x = lerp(target.x, winner.x + side * out * cos(turn), k)
+      target.z = lerp(target.z, winner.z + side * out * sin(turn), k)
       target.height = lerp(target.height, tall, k)
       // A blow can find her in the air. Keep her head in the picture.
       const aloft = max(0, body[13] - 0.95) * (1 - ease(12, 26, game.elapsed))
@@ -1122,9 +1157,12 @@ export class Stage {
       if (take) Object.assign(target, this.focus)
       target.height *= 1 - dt * 0.2
       // She's flying out of it, so drift after the two of them.
-      const after = 1 - exp(-dt * 6)
+      const after = 1 - exp(-dt * (portrait ? 13 : 6))
       target.x = lerp(target.x, x, after)
       target.z = lerp(target.z, z, after)
+      const [one, two] = this.pair.map((who) => who.figure.position)
+      const room = (Math.hypot(one.x - two.x, one.z - two.z) + 1.3) / this.aspect
+      target.height = lerp(target.height, clamp(room, target.height, portrait ? 6 : 3.2), after)
       drawing.show('rush')
       const spot = this.target.set(x, 1.12, z).project(this.cam)
       drawing.rush(
@@ -1133,12 +1171,12 @@ export class Stage {
         color,
         spot.x * 0.5 * this.aspect,
         spot.y * 0.5,
-        ko ? 0 : 0.9 - t * 0.9,
+        ko ? (portrait ? 0.036 : 0) : 0.9 - t * 0.9,
         1.4 - t,
       )
       if (ko) {
         const swell = 1 + 0.06 * (t / long) + 0.5 * exp(-t * 26)
-        const size = min(portrait ? 0.34 : 0.84, (this.aspect * 0.97) / drawing.length)
+        const size = min(portrait ? 0.34 : 0.84, (this.aspect * (portrait ? 0.9 : 0.97)) / drawing.length)
         drawing.still(portrait ? 0.27 : 0.02, size * swell)
         this.spelled = true
       }
@@ -1216,6 +1254,12 @@ export class Stage {
       for (const c of cues) {
         const p = game.players[c.side],
           q = game.players[1 - c.side]
+        const said = this.reduced ? '' : shouted(c, game)
+        // The one who was thrown into the ropes didn't land anything.
+        if (said) {
+          const her = c.event === 'rim' ? 1 - c.side : c.side
+          this.env.drawing.cry(said.toUpperCase(), fighterFiles[game.players[her].id].color)
+        }
         if (c.event === 'hit' || c.event === 'clash') {
           this.fx.hit(c, this.pair, this.reduced, q.impact)
           if (c.event === 'hit') {
@@ -1268,7 +1312,12 @@ export class Stage {
     lensing.push.value = this.shock
     this.shock = this.shock < 0.01 ? 0 : this.shock * exp(-dt * 11)
     lensing.iris.value = min(1, this.gloom * 1.1)
-    if (this.card === null) this.env.drawing.aim(this.cam, dt)
+    if (this.card === null) {
+      const { x, z, height } = this.focus
+      // Behind the farther of them, and in front of everything else.
+      const near = Math.hypot(this.cam.position.x - x, this.cam.position.z - z)
+      this.env.drawing.aim(this.cam, dt, game ? near + 0.9 : height)
+    }
     if (lensing.ink.value) this.fx.hide(this.pair)
     if (show) this.env.render(this.gl, this.cam)
   }
