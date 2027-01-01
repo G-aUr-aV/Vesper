@@ -51,7 +51,7 @@ export const loadSettings = (): Settings => {
   const pref: Settings = {
     hero: 'kaia',
     rival: 'elara',
-    difficulty: 'rival',
+    difficulty: 'rookie',
     audio: true,
     music: true,
     voices: true,

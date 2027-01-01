@@ -2,11 +2,54 @@ import { directional, isAttack, intercept, launches, moves, roster } from './mov
 import type { Button, Identity, Strike } from './moves.ts'
 import type { Fight, Input, Difficulty, Side } from './fight.ts'
 
+// Delay is how long a pose has to show before it can be answered. It never
+// drops below what a good pair of human eyes manages, so the best corner wins
+// by guessing well and not by seeing first. Wary is how readily she guards when
+// it isn't her turn, and memory how surely a string she has met twice is met a
+// third time. After a lead of so many exchanges in a row she takes a breather.
 const style = {
-  rookie: { delay: 18, think: 23, aggression: 0.52, defend: 0.21, spacing: 0.85, combo: 0.28, nerve: 0 },
-  rival: { delay: 10, think: 13, aggression: 0.71, defend: 0.49, spacing: 0.96, combo: 0.58, nerve: 0.32 },
-  ace: { delay: 7, think: 8, aggression: 0.85, defend: 0.72, spacing: 1, combo: 0.87, nerve: 0.62 },
+  rookie: {
+    delay: 20,
+    think: 27,
+    aggression: 0.46,
+    defend: 0.3,
+    spacing: 0.82,
+    combo: 0.2,
+    nerve: 0,
+    wary: 0.28,
+    memory: 0.25,
+    lead: 2,
+    breather: 84,
+  },
+  rival: {
+    delay: 17,
+    think: 23,
+    aggression: 0.5,
+    defend: 0.41,
+    spacing: 0.9,
+    combo: 0.28,
+    nerve: 0.1,
+    wary: 0.44,
+    memory: 0.6,
+    lead: 2,
+    breather: 64,
+  },
+  ace: {
+    delay: 13,
+    think: 12,
+    aggression: 0.72,
+    defend: 0.63,
+    spacing: 1,
+    combo: 0.68,
+    nerve: 0.5,
+    wary: 0.7,
+    memory: 0.9,
+    lead: Infinity,
+    breather: 0,
+  },
 }
+// Nobody swings the moment the bell goes.
+const MEASURE = 46
 // How each school likes to spend a neutral moment. Gap is the distance it
 // wants to fight at. Rush is how readily it dashes in behind a strike.
 // Bait is how often it gives ground to draw a miss. Flow scales how freely
@@ -34,20 +77,54 @@ export class Corner {
   weighed = -1
   seen = -1
   answerAt = 0
+  // With a full bar she may have been waiting for exactly this.
+  ambushAt = 0
   reaction: Intention = 'wait'
   history: Strike[] = []
   expect: Strike | null = null
   highFollow?: Strike
   breakAt = 0
   counterUntil = 0
-  constructor(d: Difficulty, personality?: Style) {
-    this.policy = style[d]
+  // The string she is watching, the last few she has seen whole, and the one
+  // she has recognised and means to sit through.
+  line = ''
+  lines: string[] = []
+  script = ''
+  // Whether she is waiting for it this time.
+  wise = false
+  // How often the other one goes low, learned over the match.
+  lows = 0.2
+  // When a change of height inside a string will have been seen, and where to.
+  shift = 0
+  shiftLow = false
+  openAt = -1
+  // Exchanges won in a row. A rookie who is running away with it lets go.
+  won = 0
+  scored = -1
+  truce = 0
+  gift = false
+  level: Difficulty
+  // Edge leans this corner part of the way towards the next level up.
+  constructor(d: Difficulty, personality?: Style, edge = 0) {
+    this.level = d
+    const from = style[d],
+      to = style[d === 'rookie' ? 'rival' : 'ace']
+    this.policy = edge
+      ? (Object.fromEntries(
+          Object.entries(from).map(([k, v]) => {
+            const next = to[k as keyof typeof to]
+            return [k, Number.isFinite(next) ? v + (next - v) * edge : v]
+          }),
+        ) as typeof from)
+      : from
     this.personality = personality
   }
   reset() {
     this.intent = 'in'
-    this.until = this.pressure = this.answerAt = this.counterUntil = this.breakAt = 0
-    this.string = this.follow = ''
+    this.until = this.pressure = this.answerAt = this.ambushAt = this.counterUntil = this.breakAt = 0
+    this.string = this.follow = this.line = this.script = ''
+    this.shift = this.truce = this.won = 0
+    this.openAt = this.scored = -1
     this.seen = this.weighed = -1
     this.reaction = 'wait'
     // Keep observations between rounds of the same match.
@@ -57,8 +134,21 @@ export class Corner {
     if (this.history.length > 7) this.history.shift()
     const repeats = this.history.filter((s) => s === move).length
     const streak = this.history.length >= 3 && this.history.slice(-3).every((s) => s === move)
-    const familiar = this.policy !== style.rookie && repeats >= (this.policy === style.ace ? 3 : 4)
+    const familiar = this.level !== 'rookie' && repeats >= (this.level === 'ace' ? 3 : 4)
     this.expect = streak || familiar ? move : null
+  }
+  // Two of the last three strings alike, and the next one is expected.
+  get habit() {
+    const [a, b, c] = this.lines
+    return c && (c === b || c === a) ? c : b && b === a ? b : ''
+  }
+  private finishLine() {
+    if (this.line.length > 1) {
+      this.lines.push(this.line)
+      if (this.lines.length > 3) this.lines.shift()
+      this.wise = false
+    }
+    this.line = ''
   }
   // The plan is written for the right-hand seat. Mirror it for the left.
   think(game: Fight, side: Side = 1): Input {
@@ -73,18 +163,19 @@ export class Corner {
     const p = this.policy,
       t = game.beat,
       d = game.distance
-    const ace = p === style.ace
+    const ace = this.level === 'ace',
+      rookie = this.level === 'rookie'
     const school = roster[self.id]
     const habit = manner[self.id]
     const combo = p.combo * habit.flow
     const plan = this.personality ?? school.tactic
     const rush = plan === 'hunter',
       trap = plan === 'sentinel',
-      tricky = plan === 'trickster' && p !== style.rookie
+      tricky = plan === 'trickster' && !rookie
     const rim = Math.hypot(self.x, self.z)
     // Cornered means the ring light is behind, not merely nearby.
-    const cornered = rim > 3.5 && Math.hypot(opponent.x, opponent.z) < rim - 0.35
-    const pinned = Math.hypot(opponent.x, opponent.z) > 3.6 && !cornered
+    const cornered = rim > 2.8 && Math.hypot(opponent.x, opponent.z) < rim - 0.35
+    const pinned = Math.hypot(opponent.x, opponent.z) > 2.9 && !cornered
     const r = () => game.random()
     const pick = <T>(a: readonly T[]) => a[Math.floor(r() * a.length)]
     const set = (intent: Intention, ticks: number) => {
@@ -139,20 +230,48 @@ export class Corner {
       return io
     }
     this.breakAt = 0
+    // Guess a height from what this rival has liked so far.
+    const guess = (): Intention => (r() < this.lows ? 'low' : 'hold')
+    // Count exchanges by who starts them.
+    if (self.beaten) this.won = 0
+    else if (self.hits === 1 && self.lastAt !== this.scored) {
+      this.scored = self.lastAt
+      this.won++
+    }
     // Observe the public pose only. Never inspect the other player's inputs,
     // buffer, or chosen follow-up. A pattern can inform the *next* read.
+    const before = this.line
+    if (!opponent.chain) this.finishLine()
+    if (before && !this.line) this.wise = r() < p.memory
     if (isAttack(opponent.action) && this.seen !== opponent.count) {
       this.seen = opponent.count
       const move = moves[opponent.action]
-      const repeat = this.expect === opponent.action && p !== style.rookie
+      const low = move.level === 'low'
+      this.lows += ((low ? 0.85 : 0.08) - this.lows) * 0.12
+      if (opponent.chain.length < 2) this.finishLine()
+      this.line = opponent.chain
+      // The same string for the third time. Sit through it, then answer.
+      if (opponent.chain.length === 1)
+        this.script = this.habit.startsWith(opponent.chain) && r() < p.memory ? this.habit : ''
+      else if (!this.script.startsWith(opponent.chain)) this.script = ''
+      const known = this.script !== ''
+      // Inside a string, the last blow already says when the next one is due.
+      if (self.action === 'block' || self.action === 'guard') {
+        this.shift = t + (known ? 2 : Math.ceil(p.delay * 0.6) + Math.floor(r() * 4))
+        this.shiftLow = known || r() < p.defend + 0.12 ? low : self.guardLow
+        // Whoever lets go in the middle of a string walks into the rest of it.
+        if (known || r() < p.defend + 0.3) set(self.guardLow ? 'low' : 'hold', move.start + move.active + 2)
+      }
+      const repeat = this.expect === opponent.action && !rookie
       const likely =
         d < move.range + move.travel + 0.25 &&
-        r() < p.defend + (move.special ? 0.15 : 0) + (repeat ? 0.21 : 0)
-      this.answerAt = likely ? t + p.delay + Math.floor(r() * 4) : 0
+        (known || r() < p.defend + (move.special ? 0.15 : 0) + (repeat ? 0.21 : 0))
+      this.answerAt = likely ? t + (known || repeat ? 3 : p.delay) + Math.floor(r() * 4) : 0
+      this.ambushAt = self.power === 100 && !rookie && r() < (ace ? 0.45 : 0.16) ? t + 6 : 0
       this.reaction =
         move.level === 'low' || opponent.action === 'clinch'
           ? 'low'
-          : move.tracking < 0.37 && r() < (tricky ? 0.46 : 0.2)
+          : !known && move.tracking < 0.37 && r() < (tricky ? 0.46 : 0.2)
             ? pick(['left', 'right'] as const)
             : 'hold'
       // A single button can produce two different moves (e.g. Elara's DD).
@@ -164,7 +283,10 @@ export class Corner {
         if (this.history.at(-2) === opponent.opener) this.expect = opponent.opener
       }
     }
-    const read = this.expect
+    // Expect a single blow she has seen too often, or the start of a string.
+    const custom = this.habit
+    const read =
+      this.expect ?? (custom && this.wise ? roster[opponent.id].moves[custom[0] as Button] : null)
     const danger =
       isAttack(opponent.action) &&
       !opponent.connected &&
@@ -184,7 +306,7 @@ export class Corner {
       if (self.tick === 6 + wait && r() < p.defend) {
         io.block = io.dash = true
         io.z = r() < 0.5 ? -1 : 1
-      } else io.block = self.tick >= 7 + wait && p !== style.rookie
+      } else io.block = self.tick >= 7 + wait && !rookie
       set('hold', 5)
       return io
     }
@@ -205,7 +327,7 @@ export class Corner {
       // Weigh the escape once for each strike that lands.
       if (self.beaten && self.power >= 50 && this.weighed !== opponent.count) {
         this.weighed = opponent.count
-        const dire = self.health < 320 ? 0.34 : 0
+        const dire = self.health < 500 ? 0.34 : 0
         const costly = opponent.hits >= 2 && (opponent.total > 130 || self.action === 'crumple' || dire)
         if (costly && r() < p.nerve * (self.power === 100 ? 0.3 : 0.52) + (p.nerve && dire)) {
           io.block = io.dash = true
@@ -222,11 +344,14 @@ export class Corner {
     }
     if (isAttack(self.action)) {
       // Leave a beat for the defender to retaliate after a blocked string.
-      if (self.blocked && self.tick === moves[self.action].start + moves[self.action].active) {
+      if (!this.string && self.tick === moves[self.action].start + moves[self.action].active) {
         const recovery = moves[self.action].end - self.tick
-        const gap = recovery + p.think
-        this.pressure = t + gap
-        set('wait', gap)
+        if (self.blocked) {
+          const gap = recovery + p.think
+          this.pressure = t + gap
+          set(r() < p.wary ? guess() : 'wait', gap)
+          // A miss up close is the other one's turn.
+        } else if (!self.connected && d < 1.6 && r() < p.wary) set(guess(), recovery + 8 + r() * 8)
       }
       if (self.action === 'hammer' && self.airContact && self.tick === 8 && r() < combo)
         io.buttons.push('D')
@@ -252,7 +377,7 @@ export class Corner {
         this.weighed = self.count
         // Cash in half a bar when it closes out a round, keeps a good combo
         // alive or keeps a cracking guard shut. Otherwise save for the big one.
-        const finish = opponent.health < 230
+        const finish = opponent.health < 320
         const will = self.blocked
           ? opponent.strain > 44
             ? p.nerve * 0.3
@@ -293,35 +418,61 @@ export class Corner {
           set('low', self.damage + 14)
           this.counterUntil = 0
         } else {
-          const confidence = read || opponent.action === 'stagger' ? p.aggression : p.defend
-          if (r() < confidence + (trap ? 0.1 : 0)) this.counterUntil = t + self.damage + 7
+          const over = !this.script || opponent.chain === this.script
+          const confidence =
+            this.script || read || opponent.action === 'stagger'
+              ? Math.max(p.aggression, p.memory)
+              : p.defend
+          this.counterUntil =
+            over && r() < confidence + (trap ? 0.1 : 0) ? t + self.damage + (this.script ? 16 : 7) : 0
         }
       }
+      if (this.shift && t >= this.shift) {
+        this.shift = 0
+        set(this.shiftLow ? 'low' : 'hold', 12)
+      }
       io.block = true
-      io.z = self.guardLow ? -1 : 0
+      io.z = (this.intent === 'low' && this.until > t) || (self.guardLow && this.intent !== 'hold') ? -1 : 0
       return io
     }
     if (!self.ready) return io
+    if (this.shift && t >= this.shift) {
+      this.shift = 0
+      if (danger && self.action === 'guard') set(this.shiftLow ? 'low' : 'hold', 14)
+    }
+    // All but the best know when to let a beaten rival breathe.
+    if (this.won >= p.lead) {
+      this.won = 0
+      this.truce = t + p.breather
+      this.gift = rookie
+      this.until = t
+    }
+    const letting = t < this.truce && !game.lab
+    // Spend a full bar on the windup in front of her, when the signature has
+    // a window that beats it. The first input frame starts at tick 0.
+    const ambush = (chance: number) => {
+      if (self.power < 100 || rookie || !danger || !isAttack(opponent.action)) return false
+      const focus = school.moves.X
+      return (
+        intercept(focus, moves[opponent.action].start - opponent.tick - 1, opponent.action) &&
+        d < moves[focus].range + moves[focus].travel &&
+        r() < chance
+      )
+    }
+    if (this.ambushAt && t >= this.ambushAt) {
+      this.ambushAt = 0
+      if (ambush(1)) return send('X', 0, r() < 0.61)
+    }
     if (this.answerAt && t >= this.answerAt) {
       this.answerAt = 0
       if (danger && isAttack(opponent.action)) {
         const remaining = moves[opponent.action].start - opponent.tick
-        // The first input frame starts at tick 0. Spend meter to exploit
-        // the visible windup only if the defensive window will be open.
-        const focus = school.moves.X
-        if (
-          self.power === 100 &&
-          p !== style.rookie &&
-          intercept(focus, remaining - 1, opponent.action) &&
-          d < moves[focus].range + moves[focus].travel &&
-          r() < (ace ? 0.78 : 0.54)
-        )
-          return send('X', 0, r() < 0.61)
+        if (ambush(ace ? 0.78 : 0.54)) return send('X', 0, r() < 0.61)
         // Bastion: answer a single blow by walking through it.
         if (
           self.id === 'tara' &&
           self.flow &&
-          p !== style.rookie &&
+          !rookie &&
           remaining >= 4 &&
           moves[opponent.action].level !== 'low' &&
           !moves[opponent.action].special &&
@@ -359,6 +510,9 @@ export class Corner {
       }
     }
     const exposed = opponent.action === 'stagger' || opponent.action === 'crumple' || opponent.recovering
+    if (!exposed) this.openAt = -1
+    else if (this.openAt < 0) this.openAt = t
+    const noticed = exposed && t - this.openAt >= p.delay * 0.55
     // Meet a jump with the launcher while the kick is still on its way.
     if (
       opponent.action === 'jump' &&
@@ -373,7 +527,7 @@ export class Corner {
     if (self.id === 'zuri' && self.flow && !danger && d < 1.58 && r() < p.defend * 0.5)
       return send(r() < 0.6 ? 'DCD' : 'D', r() < 0.3 ? 1 : 0)
     // A folded rival is a free combo. Walk in and take the whole thing.
-    if (opponent.action === 'crumple' && p !== style.rookie) {
+    if (opponent.action === 'crumple' && !rookie) {
       if (d > 1.12 && opponent.damage - opponent.tick > 13) {
         io.x = -1
         return io
@@ -384,11 +538,12 @@ export class Corner {
         return r() < combo ? send(pick(best)) : send('B', 1)
       }
     }
-    const bait = read && d < 1.65 && t >= this.until && r() < (ace ? 0.85 : p === style.rookie ? 0.5 : 0.64)
+    const bait = read && d < 1.65 && t >= this.until && r() < (ace ? 0.85 : rookie ? 0.5 : 0.64)
     if (
       !danger &&
       d < 1.47 &&
-      (this.counterUntil > t || (exposed && (ace || (t >= this.until && r() < p.defend))))
+      !letting &&
+      (this.counterUntil > t || (noticed && (ace ? r() < 0.4 : t >= this.until && r() < p.defend)))
     ) {
       const close = d < 1.11
       if (self.power === 100 && opponent.action === 'stagger' && opponent.damage - opponent.tick > 19)
@@ -411,11 +566,21 @@ export class Corner {
         return send('B', 0, true)
       }
     }
-    if (t >= this.until) {
+    if (t >= this.until && letting && opponent.action !== 'down') {
+      set(d < 1.5 && rim < 3 ? 'out' : pick(['hold', 'wait', 'left', 'right'] as const), 12 + r() * 10)
+    } else if (t >= this.until && !game.lab && game.elapsed < MEASURE) {
+      // Size each other up first.
+      set(
+        d > 2.1
+          ? pick(['in', 'in', 'wait', 'left', 'right'] as const)
+          : pick(['hold', 'wait', 'left'] as const),
+        9 + r() * 9,
+      )
+    } else if (t >= this.until) {
       const delay = p.think * (0.72 + r() * 0.78)
       const reach = moves[school.moves.D]
       const inRange = d < reach.range + reach.travel * 0.68
-      const atEdge = rim > 3.79
+      const atEdge = rim > 3.1
       const ready = t >= this.pressure
       if (opponent.action === 'down') {
         set(d < 1.02 ? 'out' : 'in', 6)
@@ -434,7 +599,7 @@ export class Corner {
         this.pressure = t + 30
         set('in', 8)
         return io
-      } else if (ready && d < habit.gap && p !== style.rookie && !pinned && r() < habit.bait) {
+      } else if (ready && d < habit.gap && !rookie && !pinned && r() < habit.bait) {
         set('out', delay * 0.9)
         io.dash = !atEdge && r() < 0.6
       } else if (ready && d > 1.41 && d < 2.76 && r() < (tricky ? 0.29 : 0.14) && !opponent.airborne) {
@@ -449,6 +614,11 @@ export class Corner {
         io.dash = ready && d > 2.02 && r() < (rush ? 0.41 : 0.19)
       } else if (ready && r() < p.aggression + (rush ? 0.06 : 0)) {
         const charge = self.power === 100
+        // One slow, honest swing after a truce, for somebody to guard.
+        if (this.gift) {
+          this.gift = false
+          return send(d < 1.2 ? 'C' : 'D')
+        }
         // Only exploit a stance after seeing it held long enough to react.
         const guarding = opponent.action === 'guard' && opponent.tick >= p.delay
         if (
@@ -468,7 +638,7 @@ export class Corner {
           return send('A', 0, true)
         if (charge && r() < 0.46 - p.nerve * 0.3 && !guarding) return send('X', 0, r() < 0.6)
         // Lean away and answer with the school's own counter-strike.
-        if (p !== style.rookie && !guarding && r() < (cornered ? 0.34 : 0.17)) {
+        if (!rookie && !guarding && r() < (cornered ? 0.34 : 0.17)) {
           const turn = pick(['A', 'C', 'D'] as const)
           const strike = moves[school.back[turn]]
           if (d < strike.range + strike.travel * 0.6) return send(turn, -1)
@@ -491,6 +661,8 @@ export class Corner {
         const next =
           pick(strings) ?? Object.keys(school.chain).find((s) => s.length === 2 && s[0] === first) ?? first
         return send(r() < combo ? next : first)
+      } else if (d < 1.62 && r() < p.wary) {
+        set(guess(), delay * 1.25)
       } else {
         set(pick<Intention>(['left', 'right', 'hold', 'hold', 'out', 'wait', atEdge ? 'in' : 'out']), delay)
         if (this.intent === 'out' && !atEdge && r() < (tricky ? 0.62 : 0.21)) io.dash = true

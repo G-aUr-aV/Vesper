@@ -13,6 +13,7 @@ import {
   circuit,
   crowned,
   bout,
+  MEND,
   styles,
 } from '../progress'
 import type { Progress, Look, Run } from '../progress'
@@ -55,7 +56,7 @@ export function circuitScreen(p: Progress, hero: Identity, tapes = 0) {
     'The circuit',
     `<div class="routes">
   <button data-do="arcade"> ${banner(arcade, 'Arcade', saved ? 'Resume · ' + stops(saved) : crowned(c) ? 'Six stages' : 'Five stages')}<span>${saved ? `Continue with ${roster[hero].name} at ${arenas[arcade].name}.` : `Follow ${roster[hero].name} from the coast to the rooftop${crowned(c) ? ', and past it' : ''}. One round per stop, and a story on the way.`}</span></button>
-  <button data-do="survival">${banner(survival, 'Survival', streak ? 'Resume · Bout ' + (streak.stage + 1) : 'Best streak · ' + c.survival)}<span>${streak ? `Continue with ${roster[hero].name} at ${streak.hp} HP and ${streak.meter}% meter.` : 'Keep your meter. Recover 190 HP after each win. One loss ends the run.'}</span></button>
+  <button data-do="survival">${banner(survival, 'Survival', streak ? 'Resume · Bout ' + (streak.stage + 1) : 'Best streak · ' + c.survival)}<span>${streak ? `Continue with ${roster[hero].name} at ${streak.hp} HP and ${streak.meter}% meter.` : `Keep your meter. Win back ${MEND} HP after each bout. One loss ends the run.`}</span></button>
   </div><div class="menuList">
   ${item('records', 'Medals', `<b>${c.wins} ${victories} · ${c.xp} XP</b>${icon('right')}`)}
   ${item('replays', 'Replays', `<b>${tapes || ''}</b>${icon('film')}`)}

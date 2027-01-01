@@ -120,7 +120,10 @@ test('every fighter can finish their own ultimate from both seats, including a m
       const chord = tap('X', 0, true)
       const g = exchange(hero, hero, side ? idle : chord, side ? chord : idle, 164)
       assert.equal(g.players[side].power, 0)
-      assert.equal(g.players[1 - side].health, HP - 321)
+      assert.equal(
+        g.players[1 - side].health,
+        HP - 52 - finales[hero].reduce((sum, [, damage]) => sum + damage, 0),
+      )
       assert.equal(g.sequence, null)
       assert.deepEqual(
         g.log.map((x) => x.move),

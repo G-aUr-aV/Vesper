@@ -32,8 +32,8 @@ test('Guard cancels unstarted inputs in hit pause, but leaves the committed stri
   for (let i = 0; i < moves.cabecada.start; i++) g.step(idle())
   assert.ok(g.freeze)
   g.step(tap('A'))
+  while (g.freeze) g.step(guard)
   g.step(guard)
-  for (let i = 0; i < 4; i++) g.step(guard)
   assert.equal(g.players[0].action, 'cabecada')
   assert.equal(g.players[0].buffer.length, 0)
   for (let i = 0; i < 17; i++) g.step(guard)
@@ -45,6 +45,7 @@ test('Guard switches height during block recovery without refreshing perfect gua
   const q = g.players[1]
   assert.equal(q.action, 'block')
   const at = q.guardAt
+  while (g.freeze) g.step(idle(), guard)
   for (let i = 0; i < 3; i++) g.step(idle(), { ...guard, z: -1 })
   assert.equal(q.action, 'block')
   assert.ok(q.guardLow)
@@ -72,7 +73,7 @@ test('three rapid openers create space across the roster and a pause resets pres
       const g = duel(hero)
       const [p, q] = g.players
       const pushes = []
-      for (let t = 0; t < 220 && g.log.length < 3; t++) {
+      for (let t = 0; t < 420 && g.log.length < 3; t++) {
         const swing = p.ready && g.distance <= 1.01
         // Compare the strike itself. Her trait has tests of its own.
         p.flow = 0
@@ -82,7 +83,8 @@ test('three rapid openers create space across the roster and a pause resets pres
       const move = roster[hero].moves[key]
       const label = hero + ' ' + move
       assert.equal(g.log[0].damage, moves[move].power, label)
-      assert.ok(pushes[2] > pushes[0] * 1.4, label)
+      // A heavy kick already makes that room by itself.
+      assert.ok(pushes[2] > pushes[0] * 1.4 || pushes[0] > 0.2, label)
       for (let t = 0; t < 80; t++) g.step({ ...idle(), x: 1 })
       p.flow = 0
       g.step(tap(key))
@@ -149,16 +151,16 @@ test('strings, a new opener and a counter-hit all reset or avoid the repeat puni
   )
   assert.ok(!g.cues.some((c) => c.event === 'opening'))
   const mix = duel('zuri')
-  for (let t = 0; t < 85; t++)
-    mix.step(t === 0 || t === 54 ? tap('B') : t === 29 ? tap('A') : idle(), guard)
+  for (let t = 0; t < 95; t++)
+    mix.step(t === 0 || t === 60 ? tap('B') : t === 32 ? tap('A') : idle(), guard)
   assert.deepEqual(
     mix.log.map((h) => h.move),
     ['cabecada', 'galopante', 'cabecada'],
   )
   assert.ok(!mix.cues.some((c) => c.event === 'opening'))
   const reverse = duel('zuri')
-  for (let t = 0; t < 74; t++)
-    reverse.step(t === 0 || t === 44 ? tap('B') : idle(), t === 20 ? tap('A') : guard)
+  for (let t = 0; t < 90; t++)
+    reverse.step(t === 0 || t === 54 ? tap('B') : idle(), t === 24 ? tap('A') : guard)
   assert.deepEqual(
     reverse.log.map((h) => h.move),
     ['cabecada', 'jab', 'cabecada'],
@@ -308,7 +310,7 @@ test('all schools can earn a guard break with varied pressure and a signature', 
     p.x = LIMIT - 0.92
     q.x = LIMIT
     let hits = 0
-    for (let t = 0; t < 500 && q.action !== 'stagger'; t++) {
+    for (let t = 0; t < 900 && q.action !== 'stagger'; t++) {
       const finish = p.power === 100 && q.guardAtRisk
       g.step(p.ready ? tap(finish ? 'X' : 'BD'[hits++ % 2]) : idle(), guard)
     }

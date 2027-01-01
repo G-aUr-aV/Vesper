@@ -36,7 +36,7 @@ await runStage(
     assert.equal(await page.locator('#guard1.warning').count(), 0)
     await tap('5')
     await step(18)
-    assert.ok(await c(() => window.vesper.session.players[0].health < 1000))
+    assert.ok(await c(() => window.vesper.session.players[0].health < 1600))
     await snap('duel')
     await step(32)
     await tap('8')

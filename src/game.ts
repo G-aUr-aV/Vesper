@@ -24,7 +24,7 @@ import {
 import { Controls } from './controls'
 import { AudioDesk } from './sound'
 import { Rumble } from './rumble'
-import { Fight, STEP } from './sim/fight'
+import { Fight, HP, STEP } from './sim/fight'
 import type { Cue, Mode, Options, Side } from './sim/fight'
 import type { Stage } from './render/stage'
 import { dojo, presses } from './ui/dojo'
@@ -157,6 +157,8 @@ export class Game {
   disabled = false
   exhibition: ReturnType<typeof tape> | null = null
   testRun: FrameRun | null = null
+  /** Seconds until a paused match goes on. */
+  ready = 0
   report: RunStats | null = null
   reelFrame = 0
   constructor(stage: Stage, config = loadSettings()) {
@@ -866,6 +868,10 @@ export class Game {
     this.scene = null
     this.controls.clear()
     this.controls.live = !!this.session && !this.cinema && !this.exhibition && !this.training.demo
+    if (this.controls.live) this.controls.regrip()
+    // Hands need a moment to find the keys again, and the rival mustn't use it.
+    const g = this.session
+    this.ready = this.controls.live && g!.phase === 'fight' && !g!.lab && !this.connection ? 0.7 : 0
     if (this.cinema) this.cinema.label()
     else this.sound.set(this.session ? 'match' : 'menu')
     this.last = 0
@@ -1512,8 +1518,10 @@ export class Game {
           return
         }
         if (!this.connection && code === 'Enter' && this.session.phase === 'intro') {
-          this.recorder?.skip()
-          this.session.skipIntro()
+          if (this.session.elapsed >= 30) {
+            this.recorder?.skip()
+            this.session.skipIntro()
+          }
           event.preventDefault()
           return
         }
@@ -1530,6 +1538,7 @@ export class Game {
       }
     })
     const blur = () => {
+      this.controls.fingers.clear()
       this.controls.clear()
       if (
         !this.connection &&
@@ -1616,7 +1625,7 @@ export class Game {
     const s = this.session
     if (s && s.phase === 'fight' && !s.sequence && !s.lab && !this.cinema && this.scene === null)
       if (s.options.mode !== 'duel' || this.sound.network)
-        this.sound.heart(s.players[this.sound.localSide].health / 1000)
+        this.sound.heart(s.players[this.sound.localSide].health / HP)
     if (this.needsSize) this.resize()
     if (this.hud.usingPad !== this.controls.padActivity) this.applyInput()
     if (
@@ -1654,7 +1663,9 @@ export class Game {
         const fps = this.testRun.frame(raw, st.resolution)
         if (fps !== undefined) el('testGauge').textContent = 'Testing · ' + fps.toFixed(1) + ' FPS'
       }
-      this.dtAccum += dt * g.rate * (this.course?.pace ?? (g.lab ? this.training.speed : 1))
+      this.ready = Math.max(0, this.ready - dt)
+      if (!this.ready)
+        this.dtAccum += dt * g.rate * (this.course?.pace ?? (g.lab ? this.training.speed : 1))
       if (this.connection && this.dtAccum >= STEP) this.dtAccum += this.connection.catchUp * STEP
       let steps = 0
       while (this.dtAccum + 1e-9 >= STEP && steps++ < 12) {
@@ -1730,9 +1741,11 @@ export class Game {
         } else {
           const p1 = this.controls.take(0),
             p2 = this.controls.take(1)
-          // Use the opening command immediately, even during the camera fly-in.
+          // Use the opening command immediately, even during the camera fly-in,
+          // but not one left over from the last round.
           if (
             g.phase === 'intro' &&
+            g.elapsed >= 30 &&
             (p1.jump ||
               p1.dash ||
               p1.buttons.length ||
@@ -1751,6 +1764,7 @@ export class Game {
       for (const c of cues) this.sound.play(c, g)
       if (g.options.mode === 'versus') this.progress.tally(g, cues)
       this.hud.film = st
+      this.hud.holding = this.ready > 0
       this.hud.update(g, cues)
       if (this.course) {
         this.hud.school(g, this.course)

@@ -1,4 +1,4 @@
-import { Fight, idle, LIMIT } from '../src/sim/fight.ts'
+import { Fight, HP, idle, LIMIT } from '../src/sim/fight.ts'
 import { moves, launches, identities, star } from '../src/sim/moves.ts'
 import assert from 'node:assert/strict'
 // Seeded play across the full cast, every difficulty, and both sides of a local duel.
@@ -47,7 +47,7 @@ for (let i = 0; i < 252; i++) {
       assert.ok(Number.isFinite(p.yaw + p.velocity + p.x + p.z + p.height + p.power + p.health))
       assert.ok(p.height >= 0 && p.juggle >= 0 && p.juggle <= 3 && p.power >= 0 && p.power <= 100)
       assert.ok(Math.hypot(p.x, p.z) <= LIMIT + 1e-6)
-      assert.ok(p.health >= 0 && p.health <= 1000)
+      assert.ok(p.health >= 0 && p.health <= HP)
       peak = Math.max(peak, p.height)
     }
     for (const c of g.cues) {

@@ -79,6 +79,8 @@ type Nav = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'pause'
 export class Controls {
   held = new Map<string, Press>()
   taps = new Map<string, number>()
+  /** Every key a finger is on, whether or not the match is listening. */
+  fingers = new Set<string>()
   queue: [Input, Input] = [idle(), idle()]
   stick: {
     id: number
@@ -117,7 +119,21 @@ export class Controls {
     this.joystick = document.querySelector('#stick')!
     this.thumb = this.joystick.querySelector('span')!
     this.attachTouch()
-    document.addEventListener('keyup', (e) => this.release(e.code))
+    document.addEventListener('keydown', (e) => this.fingers.add(e.code), true)
+    document.addEventListener('keyup', (e) => {
+      this.fingers.delete(e.code)
+      this.release(e.code)
+    })
+  }
+  /** Carry on with the directions and the guard that stayed down through a pause. */
+  regrip() {
+    const lasting = (cmd?: Command) => !!cmd && !isStrike(cmd) && cmd !== 'jump' && cmd !== 'dash'
+    for (const code of this.fingers) {
+      const map = binding(code, this.mode)
+      if (map && lasting(map.cmd)) this.held.set(code, map)
+    }
+    for (const id of this.padLast)
+      if (lasting(padMapping[Number(id.split('/')[1])])) this.padLast.delete(id)
   }
   clear() {
     this.held.clear()

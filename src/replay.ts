@@ -330,6 +330,7 @@ export function readTape(x: any): Tape | null {
     !fighter(o.rival) ||
     !['versus', 'duel'].includes(o.mode) ||
     !['rookie', 'rival', 'ace'].includes(o.difficulty) ||
+    (o.edge !== undefined && !(o.edge >= 0 && o.edge < 1)) ||
     !whole(o.seed, 0, 2 ** 32 - 1) ||
     (o.rounds !== undefined && !whole(o.rounds, 1, 2)) ||
     (o.health !== undefined && !whole(o.health, 1, HP)) ||
@@ -348,13 +349,14 @@ export function readTape(x: any): Tape | null {
     !x.keys.every((k: unknown) => typeof k === 'string')
   )
     return null
-  const { hero, rival, mode, difficulty, seed, rounds, health, meter, style } = o
+  const { hero, rival, mode, difficulty, edge, seed, rounds, health, meter, style } = o
   return {
     options: {
       hero,
       rival,
       mode,
       difficulty,
+      ...(edge && { edge }),
       seed,
       entrance: o.entrance === true,
       ...(rounds && { rounds }),

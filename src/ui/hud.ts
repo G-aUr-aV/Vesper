@@ -48,7 +48,8 @@ type LessonRecord = { name: string; route: string; count: number; last: number }
 export class HUD {
   lesson: LessonRecord = { name: '', route: '', count: 0, last: 0 }
   which = 0
-  opening = true
+  /** The match is about to go on after a pause. */
+  holding = false
   feedback = ['', '']
   ends = [0, 0]
   call = ''
@@ -71,7 +72,6 @@ export class HUD {
   }
   start(g: Fight, touch: boolean, usingPad: boolean, lesson = false) {
     this.which = 0
-    this.opening = true
     this.call = ''
     el('callout').hidden = true
     this.noteUntil = 0
@@ -384,14 +384,6 @@ export class HUD {
   }
   update(g: Fight, cues: Cue[], snap = false) {
     const jump = snap || cues.some((c) => c.event === 'bell')
-    if (jump) this.opening = true
-    if (
-      this.opening &&
-      cues.some(
-        (c) => c.event === 'jump' || c.event === 'dash' || c.event === 'strike' || c.event === 'empty',
-      )
-    )
-      this.opening = false
     if (this.refill && !jump)
       for (const id of ['hp', 'delay', 'fuel']) for (let i = 0; i < 2; i++) el(id + i).style.transition = ''
     this.refill = jump
@@ -467,13 +459,14 @@ export class HUD {
       set('signatureName', entry ? meta.name : meta.ultimate)
       set('signatureType', entry ? meta.school + ' / ' + meta.title : meta.name + ' / Ultimate')
     }
-    if (phase === 'intro' && !entry) {
+    if (this.holding) this.shout('Ready')
+    else if (phase === 'intro' && !entry) {
       this.shout(
         elapsed <= g.limit - 11 ? 'Round ' + g.round : '',
         'round',
         g.round === 1 ? this.arenaName : g.round === 3 ? 'Final round' : '',
       )
-    } else if (phase === 'fight' && elapsed < 18 && this.opening && !g.lab) this.shout('Fight', 'fight')
+    } else if (phase === 'fight' && elapsed < 34 && !g.lab) this.shout('Fight', 'fight')
     else if (phase === 'finish' && this.film.spelled && elapsed < 62) {
       // It's been said, behind them and taller than they are. What's left is how.
       const clean = g.result !== null && g.players[g.result].health === HP

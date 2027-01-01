@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { identities, finales, roster, star } from '../src/sim/moves.ts'
-import { Fight, idle } from '../src/sim/fight.ts'
+import { Fight, HP, idle } from '../src/sim/fight.ts'
 import { drills, demonstrate, duration, Practice, stats, signalFrame, signalEnd } from '../src/training.ts'
 import {
   begin,
+  MEND,
   bout,
   Progress,
   readCareer,
@@ -74,11 +75,15 @@ test('arcade visits five arenas and the evening star, and awards a clear exactly
     maps.add(next.arena)
     assert.equal(next.options.rival === star, i === 5)
     const g = new Fight(next.options)
-    assert.equal(g.options.rounds, 1)
-    g.skipIntro()
-    g.players[1].health = 1
-    g.combatClock = 1
-    for (let j = 0; j < 180; j++) g.step(idle())
+    // The first two stops are one round each. After that she has to do it twice.
+    const rounds = i < 2 ? 1 : 2
+    assert.equal(g.options.rounds, rounds)
+    for (let r = 0; r < rounds; r++) {
+      g.skipIntro()
+      g.players[1].health = 1
+      g.combatClock = 1
+      for (let j = 0; j < 180 && g.phase !== 'intro'; j++) g.step(idle())
+    }
     assert.equal(g.phase, 'result')
     progress.finish(g)
     progress.finish(g)
@@ -106,10 +111,10 @@ test('Survival carries health and power only on wins, heals to cap and records t
   const p = new Progress()
   p.run = begin('survival', 'kaia', 'ace')
   for (const [win, hp, next] of [
-    [true, 340, 530],
-    [true, 952, 1000],
-    [true, 517, 707],
-    [false, 0, 707],
+    [true, 340, 340 + MEND],
+    [true, HP - 48, HP],
+    [true, 517, 517 + MEND],
+    [false, 0, 517 + MEND],
   ]) {
     p.start()
     const g = new Fight(bout(p.run).options)
@@ -161,9 +166,9 @@ test('between-bout saves keep fighters and modes separate, validate data and clo
   assert.equal(p.resume('survival', 'kaia'), null)
   assert.deepEqual(p.resume('arcade', 'kaia'), { ...begin('arcade', 'kaia', 'rookie'), stage: 2 })
   const streak = p.resume('survival', 'elara')
-  assert.deepEqual(streak, { ...begin('survival', 'elara', 'ace'), stage: 1, hp: 612, meter: 76 })
+  assert.deepEqual(streak, { ...begin('survival', 'elara', 'ace'), stage: 1, hp: 422 + MEND, meter: 76 })
   streak.hp = 1
-  assert.equal(p.resume('survival', 'elara').hp, 612)
+  assert.equal(p.resume('survival', 'elara').hp, 422 + MEND)
   p.run = streak
   stage(p, false)
   assert.equal(new Progress().resume('survival', 'elara'), null)
