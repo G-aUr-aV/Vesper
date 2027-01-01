@@ -113,7 +113,8 @@ export class Rumble {
               weakMagnitude: best.crisp,
             })
             ?.catch(() => {})
-        else if (buzzes()) navigator.vibrate(best.tap)
+        // Before the first touch the browser says no, and complains about it.
+        else if (buzzes() && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate(best.tap)
       } catch {
         /* A page inside another page may not be allowed to. */
       }

@@ -10,12 +10,12 @@ const motor = () => {
   const felt = []
   return { felt, vibrationActuator: { playEffect: async (kind, how) => felt.push({ kind, ...how }) } }
 }
-const withPhone = (run) => {
+const withPhone = (run, more = {}) => {
   const felt = []
   const own = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,
-    value: { vibrate: (p) => felt.push(p) > 0 },
+    value: { vibrate: (p) => felt.push(p) > 0, ...more },
   })
   try {
     run(felt)
@@ -109,6 +109,20 @@ test('each controller feels its own side, and nothing is felt once it is switche
     r.play([hit(150)], [{ side: 0, screen: false, pad: null }])
     assert.equal(one.felt.length + two.felt.length + felt.length, 2)
   })
+})
+test('a phone nobody has touched yet is not asked to buzz', () => {
+  const hands = [{ side: 0, screen: true, pad: null }]
+  for (const [hasBeenActive, times] of [
+    [false, 0],
+    [true, 1],
+  ])
+    withPhone(
+      (felt) => {
+        new Rumble().play([hit(150)], hands)
+        assert.equal(felt.length, times)
+      },
+      { userActivation: { hasBeenActive } },
+    )
 })
 test('a phone or controller that refuses is let be', async () => {
   const r = new Rumble(),
