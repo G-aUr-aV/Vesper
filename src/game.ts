@@ -23,8 +23,9 @@ import {
 } from './ui/circuit'
 import { Controls } from './controls'
 import { AudioDesk } from './sound'
+import { Rumble } from './rumble'
 import { Fight, STEP } from './sim/fight'
-import type { Cue, Mode, Options } from './sim/fight'
+import type { Cue, Mode, Options, Side } from './sim/fight'
 import type { Stage } from './render/stage'
 import { dojo, presses } from './ui/dojo'
 import { graduation } from './ui/school'
@@ -98,6 +99,7 @@ const btn = (id: string, parent: HTMLElement = el('stage')) =>
 export class Game {
   stage: Stage
   sound = new AudioDesk()
+  rumble = new Rumble()
   hud = new HUD()
   connection?: Link
   netResult?: { room: LobbyData | null; error: string }
@@ -456,6 +458,7 @@ export class Game {
     this.sound.enabled = s.audio
     this.sound.music = s.music
     this.sound.voices = s.voices
+    this.rumble.on = s.haptics
     this.sound.cast(this.stage.pair[0].id, this.stage.pair[1].id)
     if (!s.voices || !s.audio) this.sound.silence()
     this.sound.volume()
@@ -466,6 +469,11 @@ export class Game {
     el('metrics').hidden = !s.metrics
     this.applyInput()
     this.needsPaint = true
+  }
+  /** The sides that are played from this device. */
+  seats(): Side[] {
+    if (this.session?.options.mode === 'duel') return [0, 1]
+    return [this.connection?.match?.side ?? 0]
   }
   applyInput() {
     const touch =
@@ -670,7 +678,13 @@ export class Game {
       box.innerHTML = profileScreen(this.config.hero)
       this.orbit()
     }
-    if (which === 'settings') box.innerHTML = settingScreen(this.config, this.stage.info, !!game)
+    if (which === 'settings')
+      box.innerHTML = settingScreen(
+        this.config,
+        this.stage.info,
+        !!game,
+        Rumble.able(this.touch, this.controls.pads),
+      )
     if (which === 'report') box.innerHTML = reportScreen(this.report, this.stage.info, this.config.quality)
     if (which === 'rivals')
       box.innerHTML = rivalScreen(this.config.rival, this.rivalFromDuel, crowned(this.progress.career))
@@ -858,6 +872,12 @@ export class Game {
       case 'hints':
       case 'audio':
         s[id] = !s[id]
+        break
+      case 'haptics':
+        s.haptics = !s.haptics
+        // Say yes in its own language.
+        this.rumble.on = s.haptics
+        this.rumble.play([{ event: 'parry', side: 0, beat: 0 }], this.controls.hands([0], this.touch))
         break
       case 'input':
         s.input = cycle(['auto', 'on', 'off'] as const, s.input)
@@ -1646,6 +1666,9 @@ export class Game {
     // A replay knows better than anyone when there's nothing new to see.
     const steady = cinema ? cinema.run(dt, stale) : !this.scene && !online?.match?.waiting
     if (!cinema) st.draw(g, alpha, dt, cues)
+    this.rumble.now += raw * 1000
+    if (cues.length && !cinema && !this.exhibition && !this.training.demo)
+      this.rumble.play(cues, this.controls.hands(this.seats(), this.touch))
     if (online?.match) {
       const stats = online.diagnostics
       const platform = stats.platform

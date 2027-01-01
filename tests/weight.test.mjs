@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Vector3 } from 'three/webgpu'
-import { drawn, poseTick } from '../src/render/pose.ts'
+import { drawn, poseTick, standing } from '../src/render/pose.ts'
 import { dress } from '../src/render/strand.ts'
 import { Fight, delta, idle } from '../src/sim/fight.ts'
 import { Corner } from '../src/sim/opponent.ts'
@@ -265,5 +265,29 @@ test('every fighter ships with her baked folds and shade', () => {
       gltf.accessors[attributes.POSITION].count,
       id + ' has one value for each point',
     )
+  }
+})
+
+test('a hard fall leaves nothing behind in the way she stands', () => {
+  // Everything the limp pose touches has to be put back. A head left rolled
+  // over stayed that way for the rest of the match, win pose and all.
+  const pose = (action, tick, clock) => ({
+    ...standing(clock),
+    action,
+    tick,
+    felled: action === 'down',
+  })
+  for (const id of identities) {
+    const [hurt, fresh] = [rig(id), rig(id)]
+    for (const action of ['crumple', 'fall', 'down'])
+      for (let t = 0; t < 22; t++) hurt.apply(pose(action, t, t / 60), 1 / 60)
+    for (const action of ['ready', 'win', 'guard', 'jab']) {
+      for (let t = 0; t < 60; t++)
+        for (const anim of [hurt, fresh]) anim.apply(pose(action, t, 1 + t / 60), 1 / 60)
+      for (const part of ['Hips', 'UpperChest', 'Head']) {
+        const [a, b] = [hurt, fresh].map((anim) => anim.actor.bones[part].quaternion)
+        assert.ok(a.angleTo(b) < 0.02, `${id} ${action} ${part} is ${a.angleTo(b).toFixed(2)} off`)
+      }
+    }
   }
 })

@@ -9,6 +9,7 @@ import { fighterFiles, cycleFighter } from './fighters'
 import { identities, counterpart, roster, moves, star } from '../sim/moves'
 import type { Difficulty, Fight, Mode, Bot } from '../sim/fight'
 import { accuracy } from '../tally'
+import { lastWord } from '../lastword'
 import type { Grade, Tally } from '../tally'
 import type { RunStats } from '../render/frames'
 import type { Quality } from '../render/quality'
@@ -36,6 +37,7 @@ export type Settings = {
   audio: boolean
   music: boolean
   voices: boolean
+  haptics: boolean
   motion: boolean
   quality: Quality
   input: 'auto' | 'on' | 'off'
@@ -53,6 +55,7 @@ export const loadSettings = (): Settings => {
     audio: true,
     music: true,
     voices: true,
+    haptics: true,
     motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
     quality: 'auto',
     input: 'auto',
@@ -64,7 +67,7 @@ export const loadSettings = (): Settings => {
   try {
     const s = JSON.parse(localStorage.getItem(preference) ?? '{}')
     if (s && typeof s === 'object') {
-      for (const k of ['audio', 'music', 'voices', 'motion', 'metrics', 'hints'] as const)
+      for (const k of ['audio', 'music', 'voices', 'haptics', 'motion', 'metrics', 'hints'] as const)
         if (typeof s[k] === 'boolean') pref[k] = s[k]
       if (order.includes(s.hero)) pref.hero = s.hero
       pref.rival = order.includes(s.rival) || s.rival === star ? s.rival : counterpart(pref.hero)
@@ -300,6 +303,12 @@ export function faceoff(g: Fight) {
   }
   return `<div class="faceoff">${face(0)}<strong>${g.players[0].wins} – ${g.players[1].wins}</strong>${face(1)}</div>`
 }
+/** Stands beside the panel, over the winner herself. */
+export function parting(g: Fight) {
+  const line = lastWord(g)
+  if (!line) return ''
+  return `<p class="parting" style="--team: ${fighterFiles[g.players[g.result!].id].color}"><span>${line}</span></p>`
+}
 export const stamp = (grade: Grade, record: boolean) =>
   `<div class="grade" data-grade="${grade}" role="img" aria-label="Grade ${grade}${record ? ', your best with this fighter' : ''}"><b>${grade}</b><small>${record ? 'New best' : 'Grade'}</small></div>`
 export function resultScreen(
@@ -313,24 +322,27 @@ export function resultScreen(
   const winner = g.result!
   const duel = g.options.mode === 'duel'
   const [hero, rival] = g.players.map((p) => p.id)
-  return panel(
-    roster[g.players[winner].id].name + ' wins',
-    `${medal}${faceoff(g)}${tape(tally, hero, rival)}
+  return (
+    parting(g) +
+    panel(
+      roster[g.players[winner].id].name + ' wins',
+      `${medal}${faceoff(g)}${tape(tally, hero, rival)}
  ${gains}<div class="menuList">${item('again', 'Rematch', icon('next'))}${taped ? item('watch-last', 'Watch replay', icon('film')) : ''}${item('home', 'Main menu', emblem)}</div>`,
-    'result',
-    false,
-    (duel
-      ? 'Player ' + (winner + 1)
-      : winner
-        ? 'Defeat'
-        : tally.flawless === g.players[0].wins
-          ? 'Flawless victory'
-          : 'Victory') +
-      ' · ' +
-      arena,
+      'result',
+      false,
+      (duel
+        ? 'Player ' + (winner + 1)
+        : winner
+          ? 'Defeat'
+          : tally.flawless === g.players[0].wins
+            ? 'Flawless victory'
+            : 'Victory') +
+        ' · ' +
+        arena,
+    )
   )
 }
-export function settingScreen(s: Settings, status: string, inMatch: boolean) {
+export function settingScreen(s: Settings, status: string, inMatch: boolean, feels: boolean) {
   const row = (name: string, label: string, v: string | boolean) =>
     item(name, label, `<b>${typeof v === 'boolean' ? (v ? 'On' : 'Off') : v}</b>${icon('right')}`)
   return panel(
@@ -345,6 +357,7 @@ export function settingScreen(s: Settings, status: string, inMatch: boolean) {
  ${row('audio', 'Sound', s.audio)}
  ${row('music', 'Music', s.music)}
  ${row('voices', 'Voices', s.voices)}
+ ${feels ? row('haptics', 'Vibration', s.haptics) : ''}
  </div>
  <p class="stat" id="device">Aftershock ${version.replace(/\.0$/, '')} · ${status}</p>
  <p class="detail">${{ auto: 'Adjusts resolution and mesh detail for smooth play.', speed: 'Lightest load for older devices.', balanced: 'Detailed illustration at a steady resolution.', ultra: 'Sharpest image. Uses more GPU power.' }[s.quality]}</p>`,
