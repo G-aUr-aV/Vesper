@@ -91,70 +91,76 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
       const deep = horizon.sub(at.y).toVar()
       const under = step(0, deep).toVar()
       const across = at.x.mul(wide).toVar()
-      // Rows of ripples close up toward the horizon and run at the shore.
       const depth = deep.max(0).div(horizon.max(0.05)).toVar()
-      const row = depth.add(0.05).log().mul(13).toVar()
-      const wave = vec2(
-        sin(row.add(clock.mul(1.25)).add(sin(across.mul(9).add(clock.mul(0.4))))).add(
-          sin(row.mul(2.3).sub(clock.mul(1.9)).add(across.mul(17))).mul(0.5),
-        ),
-        sin(row.mul(0.6).sub(clock.mul(1.1)).add(across.mul(4))),
-      )
-      shift.assign(
-        wave
-          .mul(vec2(0.0019, 0.0042))
-          .mul(depth.mul(0.9).add(0.1))
-          .mul(swell)
-          .mul(alive.g)
-          .mul(under)
-          .mul(gust.mul(0.9).add(1)),
-      )
-      // Boughs, palms and cloth hang above the waterline.
-      const swing = sin(clock.mul(0.83).add(across.mul(3.1)))
-        .mul(0.62)
-        .add(sin(clock.mul(1.9).add(across.mul(8.7)).add(at.y.mul(7))).mul(0.38))
-      const ripple = sin(across.mul(84).sub(clock.mul(7.4))).add(sin(across.mul(37).sub(clock.mul(5.1))))
-      shift.addAssign(
-        sway
-          .mul(mix(swing, ripple.mul(0.6), flutter))
-          .mul(alive.g)
-          .mul(under.oneMinus())
-          .mul(gust.mul(1.7).add(1)),
-      )
+      // Each kind of movement is only worked out where the map has any of it.
+      If(alive.g.greaterThan(0.01), () => {
+        If(deep.greaterThanEqual(0), () => {
+          // Rows of ripples close up toward the horizon and run at the shore.
+          const row = depth.add(0.05).log().mul(13).toVar()
+          const wave = vec2(
+            sin(row.add(clock.mul(1.25)).add(sin(across.mul(9).add(clock.mul(0.4))))).add(
+              sin(row.mul(2.3).sub(clock.mul(1.9)).add(across.mul(17))).mul(0.5),
+            ),
+            sin(row.mul(0.6).sub(clock.mul(1.1)).add(across.mul(4))),
+          )
+          shift.assign(
+            wave
+              .mul(vec2(0.0019, 0.0042))
+              .mul(depth.mul(0.9).add(0.1))
+              .mul(swell)
+              .mul(alive.g)
+              .mul(gust.mul(0.9).add(1)),
+          )
+        }).Else(() => {
+          // Boughs, palms and cloth hang above the waterline.
+          const swing = sin(clock.mul(0.83).add(across.mul(3.1)))
+            .mul(0.62)
+            .add(sin(clock.mul(1.9).add(across.mul(8.7)).add(at.y.mul(7))).mul(0.38))
+          const ripple = sin(across.mul(84).sub(clock.mul(7.4))).add(
+            sin(across.mul(37).sub(clock.mul(5.1))),
+          )
+          shift.assign(
+            sway
+              .mul(mix(swing, ripple.mul(0.6), flutter))
+              .mul(alive.g)
+              .mul(gust.mul(1.7).add(1)),
+          )
+        })
+      })
       // The ring of a blow bends what it passes, water and cloud most of all,
       // and every lamp it crosses flares.
-      const gap = at.sub(ring.xy).mul(vec2(wide, 1)).toVar()
-      const far = gap.length().toVar()
-      const crest = smoothstep(0.13, 0, far.sub(ring.z).abs()).mul(ring.w).toVar()
-      shift.addAssign(
-        gap
-          .div(far.add(0.02))
-          .div(vec2(wide, 1))
-          .mul(crest)
-          .mul(alive.r.mul(0.03).add(alive.g.mul(0.026)).add(0.004)),
-      )
-      // Lanterns breathe. Windows go out one at a time. Signs keep their own time.
       const lamp = alive.b
-      const flame = sin(clock.mul(6.7).add(across.mul(61)))
-        .mul(sin(clock.mul(4.1).add(across.mul(23))))
-        .mul(0.13)
-        .mul(smoothstep(0.1, 0.25, lamp))
-        .mul(step(lamp, 0.42))
-      const cell = at.mul(vec2(wide, 1)).mul(74).floor()
-      const luck = fract(sin(cell.dot(vec2(12.9898, 78.233))).mul(43758.5453)).toVar()
-      out.assign(
-        smoothstep(0.1, -0.1, sin(clock.mul(luck.mul(0.5).add(0.22)).add(luck.mul(97))))
-          .mul(step(0.72, luck))
-          .mul(step(0.42, lamp))
-          .mul(step(lamp, 0.62)),
-      )
-      shine.assign(
-        flame
-          .add(1)
-          .mul(mix(float(1), buzz, step(0.62, lamp)))
-          .add(crest.mul(0.07)),
-      )
-      flare.assign(crest.mul(smoothstep(0.05, 0.25, lamp)))
+      If(ring.w.greaterThan(0.001), () => {
+        const gap = at.sub(ring.xy).mul(vec2(wide, 1)).toVar()
+        const far = gap.length().toVar()
+        const crest = smoothstep(0.13, 0, far.sub(ring.z).abs()).mul(ring.w).toVar()
+        shift.addAssign(
+          gap
+            .div(far.add(0.02))
+            .div(vec2(wide, 1))
+            .mul(crest)
+            .mul(alive.r.mul(0.03).add(alive.g.mul(0.026)).add(0.004)),
+        )
+        shine.addAssign(crest.mul(0.07))
+        flare.assign(crest.mul(smoothstep(0.05, 0.25, lamp)))
+      })
+      // Lanterns breathe. Windows go out one at a time. Signs keep their own time.
+      If(lamp.greaterThan(0.1), () => {
+        const flame = sin(clock.mul(6.7).add(across.mul(61)))
+          .mul(sin(clock.mul(4.1).add(across.mul(23))))
+          .mul(0.13)
+          .mul(smoothstep(0.1, 0.25, lamp))
+          .mul(step(lamp, 0.42))
+        const cell = at.mul(vec2(wide, 1)).mul(74).floor()
+        const luck = fract(sin(cell.dot(vec2(12.9898, 78.233))).mul(43758.5453)).toVar()
+        out.assign(
+          smoothstep(0.1, -0.1, sin(clock.mul(luck.mul(0.5).add(0.22)).add(luck.mul(97))))
+            .mul(step(0.72, luck))
+            .mul(step(0.42, lamp))
+            .mul(step(lamp, 0.62)),
+        )
+        shine.mulAssign(flame.add(1).mul(mix(float(1), buzz, step(0.62, lamp))))
+      })
       puff.assign(alive.r)
       pull.assign(
         vec2(mix(drift.x, drift.y.mul(depth.mul(0.8).add(0.2)), under), 0)
@@ -193,6 +199,10 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
   return {
     color: color as () => T.Node<'vec3'>,
     pane,
+    /** How hard the last blow still has the air moving. */
+    get wind() {
+      return wind
+    },
     /** The blow landed at this spot of the painting. */
     stir(x: number, y: number, power: number) {
       if (power < force * Math.exp(-2.6 * age)) return

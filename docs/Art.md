@@ -54,6 +54,8 @@ Each of these four original paintings came from one request to the built-in imag
 
 After installing the project dependencies, run `node tools/horizons.mjs` from the repository root. It builds each 724-pixel-tall WebP panorama in `public/art/` and all five 360 × 144 arena thumbnails, including the original sunset view. The script chooses a path of similar colors through the overlapping edges and feathers the join. The per-image overlap preserves the linework of nearby branches and architecture. The renderer can wrap the resulting texture in either direction.
 
+Later passes build on these paintings with code alone. `python tools/skyrail.py` lifts the train out of Koi Express, paints the bridge behind it and lays the cars on a sheet of their own. `python tools/living.py` marks the clouds, water, leaves and lamps of each panorama in a small map. `node tools/trimmings.mjs` draws the lanterns, flags, koi streamers, torches and star shards around the rings as vector shapes, one 512-pixel sheet per arena. `python tools/evenfall.py` paints the sixth sky and its floor from noise and geometry.
+
 ### Shared opening
 
 ```text
