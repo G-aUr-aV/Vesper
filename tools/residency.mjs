@@ -45,7 +45,10 @@ await runStage(
     }
     console.log('Textures per bout', counts.join(' '), 'including stage and effects')
     if (!process.argv.includes('measure'))
-      assert.ok(Math.max(...counts) <= counts[0] + 1, 'More than three resident fighter textures')
+      assert.ok(
+        Math.max(...counts) <= counts[0] + 2,
+        'More than three resident fighters, each with two pictures',
+      )
   },
   { api, width: 700, height: 394, quality: 'balanced', motion: false },
 )

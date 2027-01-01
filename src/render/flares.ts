@@ -943,7 +943,9 @@ export class Flares {
     while (this.contacts.length && this.contacts[this.contacts.length - 1].age > 0.43) this.contacts.pop()
     const halo = v()
     let brightest = 0.05
-    const lamp = (p: V, col: T.Color, size: number, opacity: number, ratio = 1) => {
+    // `near` is how far in front of its spot a glow hangs. Below zero it shines
+    // from behind the bodies, and they stand out against it.
+    const lamp = (p: V, col: T.Color, size: number, opacity: number, ratio = 1, near = 0.073) => {
       if (opacity < 0.012) return
       // The strongest glow on screen also falls on the bodies and the floor.
       const power = size * opacity
@@ -952,7 +954,7 @@ export class Flares {
         light.flash.value.copy(p)
         light.flashColor.value.copy(col).multiplyScalar(min(2.6, power * 1.9) * (reduced ? 0.3 : 1))
       }
-      halo.copy(p).addScaledVector(eye, 0.073)
+      halo.copy(p).addScaledVector(eye, near)
       const point = (out: V, axis: number[], radius: number) =>
         out
           .copy(halo)
@@ -992,10 +994,13 @@ export class Flares {
         const fp = tip(actor, move)
         if (m.special) {
           const energy = clip((hero.tick - 1) / 12) * clip((m.end - hero.tick - 4) / 18)
+          // Once it lands, the light has done its work. Clear the struck face.
+          const landed = this.impacts.some((hit) => hit.src === id && !hit.block && hit.age < 0.4)
+          const open = landed ? 0.24 : 1
           actor.material.color.setScalar(1 + energy * 0.105)
-          if (!reduced) this.art(actor, hero.tick, m.start, eye, fp, energy, detail)
-          lamp(fp, base, 0.82, energy * 0.82)
-          lamp(fp, hot, 0.33, energy * 0.88)
+          if (!reduced) this.art(actor, hero.tick, m.start, eye, fp, energy * open, detail)
+          lamp(fp, base, 0.82, energy * 0.82 * open)
+          lamp(fp, hot, 0.33, energy * 0.88 * open)
         }
         if ((inFlight(move) || launches(move)) && rel >= -7 && rel <= 5 && !reduced) {
           const energy = Math.sin((Math.PI * (rel + 7)) / 12)
@@ -1042,13 +1047,18 @@ export class Flares {
       const struck = actors[1 - src].material.color
       struck.setScalar(max(struck.r, 1 + live * (block || reduced ? 0.064 : 0.153)))
       if (shock > 0) {
-        const center = v0.copy(p).addScaledVector(eye, 0.085)
-        lamp(center, col, (0.96 + t * 3.62) * e, shock * 0.85)
-        lamp(center, accent, (0.31 + t * 1.9) * e, shock * 0.88)
-        lamp(center, white, 0.112 * e, live * 0.92, 5.1)
-        const point = (v: V, h: number, r: number) =>
+        // The blast opens behind the two bodies, so the blow and the face that
+        // takes it stay in clear view. Only a small glint marks the contact.
+        const big = !block && e > 1,
+          front = v0.copy(p).addScaledVector(eye, 0.085)
+        const center = big ? v1.copy(p).addScaledVector(eye, -0.46) : front
+        lamp(p, col, (0.96 + t * 3.62) * e, shock * 0.85, 1, big ? -0.46 : 0.158)
+        lamp(p, accent, (0.31 + t * 1.9) * e * (big ? 1.5 : 1), shock * 0.88, 1, big ? -0.44 : 0.158)
+        if (big) lamp(p, accent, 0.22, live * 0.62, 1, 0.158)
+        lamp(p, white, big ? 0.1 : 0.112 * e, live * 0.92, 5.1, 0.158)
+        const point = (v: V, h: number, r: number, from = center) =>
           v
-            .copy(center)
+            .copy(from)
             .addScaledVector(up, sin(h) * r)
             .addScaledVector(right, cos(h) * r)
         const radius = (0.055 + 0.42 * (1 - pow(shock, 3))) * e
@@ -1061,23 +1071,27 @@ export class Flares {
           point(c, end, radius + 0.024 * shock)
           point(d, z, radius + 0.024 * shock)
           batch.ribbon(a, b, c, d, block ? ice : accent, (0.23 + 0.66 * live) * shock)
-          if (!block && !reduced && e > 1 && i % 3 === 0 && live > 0) {
-            // Tapered, uneven leading sparks are visible on the impact frame
-            // even if several frames elapse before the next presentation.
-            const base = 0.068 * e,
-              tip = (0.25 + 0.21 * (0.5 + 0.5 * sin(i * 7.89)) + 0.09 * shock) * e
-            const az = z + 0.18 * sin(i * 2.09)
-            point(a, az - 0.064, base)
-            point(b, az + 0.043, tip * 0.57)
-            point(c, az + 0.045, tip)
-            point(d, az + 0.068, base)
-            batch.ribbon(a, b, c, d, accent, live * 0.76, live * 0.43)
+          if (big && !reduced && shock > 0) {
+            // Uneven blades of light stand out from behind her, with the wide
+            // end at the body. They are there on the very frame of the impact
+            // and draw back along their own length.
+            const hole = (0.15 + 0.46 * (1 - shock)) * (1 + 0.3 * sin(i * 12.9)) * e,
+              long = i % 3 === 0 ? 1 : i % 3 === 1 ? 0.52 : 0.68
+            const tip = hole + (0.16 + 0.34 * (0.5 + 0.5 * sin(i * 7.89))) * e * long * shock
+            const az = z + 0.19 * sin(i * 2.09),
+              half = (0.016 + 0.03 * (0.5 + 0.5 * sin(i * 3.31))) * shock
+            point(a, az - half, hole)
+            point(b, az - half * 0.3, (hole + tip) * 0.52)
+            point(c, az, tip)
+            point(d, az + half, hole)
+            batch.ribbon(a, b, c, d, i % 3 ? accent : white, pow(shock, 1.4), 0.5 * pow(shock, 1.4))
           }
           if (i % 4 === 1) {
-            point(a, z - 0.14, 0.046 * e)
-            point(b, z, 0.046 * e)
-            point(c, z + 0.12, 0.046 * e)
-            point(d, z, 0.31 * live * (1 + 0.47 * sin(i * 4)) * e)
+            const size = big ? 0.55 : e
+            point(a, z - 0.14, 0.046 * size, front)
+            point(b, z, 0.046 * size, front)
+            point(c, z + 0.12, 0.046 * size, front)
+            point(d, z, 0.31 * live * (1 + 0.47 * sin(i * 4)) * size, front)
             batch.ribbon(a, b, c, d, white, live * 0.91)
           }
         }
@@ -1086,7 +1100,8 @@ export class Flares {
         const life = clip(1 - t / speck.duration)
         if (life <= 0) continue
         const dir = speck.d
-        v0.copy(p).addScaledVector(dir, t + 0.009)
+        // They break out of a shell rather than a point.
+        v0.copy(p).addScaledVector(dir, t + (e > 1 ? 0.03 : 0.009))
         v0.y -= 2.81 * t * t
         v1.copy(v0).addScaledVector(dir, -(0.029 * life + 0.003))
         v1.y += t * 0.136

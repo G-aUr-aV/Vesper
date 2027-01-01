@@ -8,9 +8,10 @@ import { Scaler } from './quality'
 import type { Quality } from './quality'
 import { Flares, isTurn } from './flares'
 import { light } from './light'
+import { expression } from './face'
 import { breeze } from './weather'
 import type { Cue, Combatant } from '../sim/fight'
-import { Fight, delta } from '../sim/fight'
+import { Fight, HP, delta } from '../sim/fight'
 import { counterpart, isAttack, moves, roster } from '../sim/moves'
 
 const { sin, cos, PI, max, min, exp } = Math
@@ -74,7 +75,7 @@ export class Stage {
   // Cache once per visited fighter. Only two skeletons stay in the scene.
   private cast = new Map<Who, Portrait>()
   private doubles = new Map<Who, Portrait>()
-  private resident = new Set<T.Texture>()
+  private resident = new Set<T.Texture[]>()
   private pending = new Map<Who, Promise<void>>()
   private active!: [Portrait, Portrait]
   pair!: Actor[]
@@ -201,19 +202,22 @@ export class Stage {
     this.active = [lead, other]
     this.pair = [lead.actor, other.actor]
     for (const { figure, floor } of this.pair) this.scene.add(figure, ...floor)
-    // Each 2048px atlas with its mip levels takes ~21 MiB on the GPU.
+    // Each 2048px atlas with its mip levels takes ~21 MiB on the GPU, and her
+    // expressions another 5.
     // Keep this pair plus one recent pick. Reuse the decoded image on
     // return, so streaming textures never requires a second download.
-    for (const fighter of this.pair) {
-      const atlas = fighter.material.map!
-      this.resident.delete(atlas)
-      this.resident.add(atlas)
+    for (const member of this.active) {
+      const { paints } = this.cast.get(member.actor.id)!.actor
+      this.resident.delete(paints)
+      this.resident.add(paints)
     }
     while (this.resident.size > 3) {
-      const atlas = this.resident.values().next().value!
-      this.resident.delete(atlas)
-      atlas.dispose()
-      atlas.needsUpdate = true
+      const paints = this.resident.values().next().value!
+      this.resident.delete(paints)
+      for (const paint of paints) {
+        paint.dispose()
+        paint.needsUpdate = true
+      }
     }
     this.reset()
   }
@@ -247,6 +251,16 @@ export class Stage {
     this.setDetail(!this.lastGame && !this.view)
     if (this.canvas.width !== width || this.canvas.height !== height) this.gl.setSize(width, height, false)
     this.cam.updateProjectionMatrix()
+  }
+  // How loud a side is speaking right now. Set by the game.
+  voice: (side: number) => number = () => 0
+  // The angle from one pair of eyes to the other, in degrees. Positive looks
+  // down. Both heads are where the last picture left them.
+  private sight(i: 0 | 1) {
+    const from = this.pair[i].bones.Head.matrixWorld.elements,
+      to = this.pair[1 - i].bones.Head.matrixWorld.elements
+    const across = Math.hypot(to[12] - from[12], to[14] - from[14])
+    return (Math.atan2(from[13] - to[13], max(0.5, across)) * 180) / PI
   }
   point(x: number, y: number) {
     this.aimX = x
@@ -287,6 +301,7 @@ export class Stage {
       { ...standing(t), action: 'show', turn: (k || yaw < 0 ? 5 : -14) + this.aimX * 3 },
       dt,
     )
+    actor.wear(expression(actor.id, { action: 'show', tick: 0, clock: t }))
     this.lens(
       {
         x: 0,
@@ -339,6 +354,7 @@ export class Stage {
     actor.figure.rotation.set(0, (k ? 0.535 : 0.072) - base, 0)
     this.active[0].anim.wind.set(-cos(base), 0.12, -sin(base)).multiplyScalar(12)
     this.active[0].anim.apply({ ...standing(this.time), action, tick, gap: 1.17 }, dt * (active ? 0.5 : 1))
+    actor.wear(expression(actor.id, { action, tick, clock: this.time }))
     this.lens(
       { x: -offset * cos(bearing), z: -offset * sin(bearing), height, center, elevation: 0.24, bearing },
       0,
@@ -404,8 +420,25 @@ export class Stage {
         defended: g.players[1 - p.side].guarding,
         guardLow: p.guardLow,
         turn: win ? -20 * ease(40, 100, g.elapsed) : 0,
+        sight: this.sight(p.side),
       },
       dt,
+    )
+    const over = g.phase === 'finish' || g.phase === 'result'
+    actor.wear(
+      expression(actor.id, {
+        action: p.action,
+        tick,
+        clock,
+        reaction: p.reaction,
+        impact: p.impact,
+        damage: p.damage,
+        felled: p.felled,
+        health: p.health / HP,
+        since: g.elapsed,
+        outcome: !over ? undefined : g.result === null ? 'drawn' : g.result === p.side ? 'won' : 'lost',
+        voice: this.voice(p.side),
+      }),
     )
   }
   // A falling fighter can extend well past her root. Track only the

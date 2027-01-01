@@ -121,6 +121,7 @@ export class Game {
     this.config = config
     this.stage = stage
     this.controls = new Controls((action) => this.navigate(action))
+    stage.voice = (side) => (this.session && !this.scene ? this.sound.loudness(side) : 0)
     this.listen()
     this.configure()
     this.home()

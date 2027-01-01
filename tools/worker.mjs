@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
+import sharp from 'sharp'
 import { identities } from '../src/sim/moves.ts'
 import { themes } from '../src/sound.ts'
 const release = path.resolve('release')
@@ -26,6 +27,7 @@ const types = {
   mp3: 'audio/mpeg',
   png: 'image/png',
 }
+const etagOf = (data) => '"' + createHash('sha256').update(data).digest('hex').slice(0, 20) + '"'
 const files = {}
 for (const file of fs.readdirSync('dist', { recursive: true }).sort()) {
   const abs = path.join('dist', file)
@@ -40,7 +42,7 @@ for (const file of fs.readdirSync('dist', { recursive: true }).sort()) {
   const data = fs.readFileSync(abs)
   const gz = gzipSync(data, { level: 9 })
   const zip = gz.byteLength < data.byteLength * 0.9
-  const etag = '"' + createHash('sha256').update(data).digest('hex').slice(0, 20) + '"'
+  const etag = etagOf(data)
   files['/' + file.split(path.sep).join('/')] = [type, zip, etag, (zip ? gz : data).toString('base64')]
 }
 assert.ok(files['/index.html'] && files['/credits.txt'])
@@ -80,6 +82,14 @@ for (const [venue, { clip }] of Object.entries(themes)) {
   const url = '/art/' + clip + '.mp3'
   assert.ok(files[url], 'Missing ' + url)
   if (venue !== 'panorama') delete files[url]
+}
+// The second faces are pictures nobody reads up close on the hosted page, so
+// they travel there in a smaller encoding.
+for (const hero of identities) {
+  const url = '/art/' + hero + '-face.webp'
+  assert.ok(files[url], 'Missing ' + url)
+  const data = await sharp(Buffer.from(files[url][3], 'base64')).webp({ quality: 58, effort: 6 }).toBuffer()
+  files[url] = [types.webp, false, etagOf(data), data.toString('base64')]
 }
 const moduleText = 'const RESOURCE_FILES=' + JSON.stringify(files) + ';\n' + worker.text
 const size = gzipSync(moduleText, { level: 9 }).length
