@@ -399,7 +399,8 @@ function jolt(p: Shape, s: StagePose, k: number) {
       move(p.chest, k, -18, 88 * d, -28 * d)
       move(p.head, k, -16, 91 * d, -31 * d)
       move(near, k, 0.6 * d, 1.29, -0.3)
-      move(far, k, -0.52 * d, 1.4, 0.34)
+      // Low and wide. Any higher and it would lie across the face of whoever hit her.
+      move(far, k, -0.56 * d, 1.06, 0.2)
       add(p.legL, k, 0.02, 0.16, 0.02)
       add(p.ankleR, k, 19, 0, 0)
       return

@@ -508,9 +508,9 @@
   position: absolute;
   z-index: -1;
   inset: -0.16em -1.9em -0.2em;
-  background: linear-gradient(90deg, transparent, #0b0618d9 24% 76%, transparent);
+  background: linear-gradient(90deg, transparent, #0b0618d9 24%, #0b0618d9 76%, transparent);
   border-block: 2px solid;
-  border-image: linear-gradient(90deg, transparent, #fff6dc99 30% 70%, transparent) 1;
+  border-image: linear-gradient(90deg, transparent, #fff6dc99 30%, #fff6dc99 70%, transparent) 1;
 }
 .callout[data-kind='finisher'] {
   top: 89%;
@@ -1030,6 +1030,12 @@ kbd.done {
   .callout {
     top: 42%;
     font-size: 13vw;
+  }
+  /* The opening calls are stamped on the sky, over two fighters who stand
+     almost as wide as the screen. */
+  .callout[data-kind='round'],
+  .callout[data-kind='fight'] {
+    top: calc(var(--hud-top) + 33vw);
   }
   .callout[data-kind='win'] {
     top: calc(var(--hud-top) + 41vw);

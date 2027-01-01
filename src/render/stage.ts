@@ -858,7 +858,7 @@ export class Stage {
     const space = portrait
       ? max(3.29, (span + 1.22) / ratio)
       : thumbRoom
-        ? max(2.47, (span + 1.1) / (ratio * clamp(0.665 + (ratio - 1.75) * 0.14, 0.641, 0.83)))
+        ? max(2.47, (span + 1.62) / (ratio * clamp(0.665 + (ratio - 1.75) * 0.14, 0.641, 0.83)))
         : max(game.lab ? 2.319 : 2.215, (0.1 + span) * 0.225 + 1.892, (span + 1.387) / ratio)
     const load = this.reduced || game.phase !== 'intro' ? 0 : 1 - ease(4, game.limit - 18, game.elapsed)
     const ending = game.phase === 'finish' || game.phase === 'result'

@@ -178,6 +178,15 @@ class Sparks {
     this.write(c, col, end)
     this.write(d, col, k)
   }
+  // The same strip with a strength for every corner, for light that fades out
+  // along its length and towards one side.
+  sheet(a: V, b: V, c: V, d: V, col: T.Color, ka: number, kb: number, kc: number, kd: number) {
+    if (this.index + 4 > this.pos.count) return
+    this.write(a, col, ka)
+    this.write(b, col, kb)
+    this.write(c, col, kc)
+    this.write(d, col, kd)
+  }
   finish() {
     this.geom.setDrawRange(0, this.index * 1.5)
     this.mesh.visible = this.index > 0
@@ -204,7 +213,9 @@ type HitFx = {
   src: number
   block: boolean
 }
-type Trace = { age: number; p: V; q: V; large: boolean }
+// Power is how much of a blow the limb carried there: next to nothing while it
+// winds up past her own face, all of it on the way to the target.
+type Trace = { age: number; p: V; q: V; large: boolean; power: number }
 // The six moments a bout turns on. Each is a shape of its own, so a player
 // can tell a break from a surge in the corner of an eye.
 const waves = {
@@ -242,6 +253,30 @@ const owner: Partial<Record<Strike, Identity>> = {
   mirror: 'veyra',
   sunder: 'tara',
   nightfall: star,
+}
+// How far towards the camera light has to sit to fall behind her face. A blow
+// drawn back past her cheek would otherwise hide it behind its own glow.
+const face = new T.Vector3()
+function behind(actor: Actor, from: V, eye: V, reach: number, usual: number) {
+  actor.bones.Head.getWorldPosition(face).sub(from)
+  const depth = face.dot(eye)
+  // It comes forward again smoothly as the limb leaves her face.
+  const k = clip(3.5 - (2.6 * face.addScaledVector(eye, -depth).length()) / reach)
+  return usual + k * (min(usual, depth - 0.19) - usual)
+}
+// How long the light behind a strike hangs in the air, and its four stations
+// around each pair of samples. The blow moves half a metre between two frames,
+// so the arc is rounded through its neighbours rather than drawn corner to corner.
+const LINGER = [0.129, 0.213]
+const curve = (out: V, a: V, b: V, c: V, d: V, t: number) => {
+  const q = t * t,
+    k = q * t
+  return out
+    .copy(a)
+    .multiplyScalar(-0.5 * k + q - 0.5 * t)
+    .addScaledVector(b, 1.5 * k - 2.5 * q + 1)
+    .addScaledVector(c, -1.5 * k + 2 * q + 0.5 * t)
+    .addScaledVector(d, 0.5 * k - 0.5 * q)
 }
 export class Flares {
   sparks = new Sparks()
@@ -879,6 +914,7 @@ export class Flares {
       const coils = detail ? 3 : 2,
         n = detail ? 22 : 14
       const strike = clip((u - 0.36) * 1.67)
+      const near = behind(actor, tip, eye, 0.46, 0)
       for (let line = 0; line < coils; line++) {
         const at = (out: V, t: number, spread: number) => {
           const x = (t * 1.46 + 0.063 * clock + line / coils) * PI * 2
@@ -889,6 +925,7 @@ export class Flares {
             .addScaledVector(forward, -distance)
             .addScaledVector(up, sin(x) * radius)
             .addScaledVector(side, cos(x) * radius)
+            .addScaledVector(eye, near)
         }
         for (let j = 0; j < n; j++) {
           const t = j / n,
@@ -941,7 +978,9 @@ export class Flares {
       const right = v().crossVectors(up, eye).normalize()
       const charge = clip((u - 0.17) * 1.39)
       const power = Math.min(1, energy * 1.56)
-      core.copy(tip).addScaledVector(eye, 0.148)
+      // A crest of solid petals opens behind her head, a thin outline in front.
+      const near = role === 'tara' || role === 'veyra' ? behind(actor, tip, eye, 0.62, 0.148) : 0.148
+      core.copy(tip).addScaledVector(eye, near)
       const mark = (out: V, x: number, y: number) =>
         out.copy(core).addScaledVector(right, x).addScaledVector(up, y)
       const spoke = (out: V, angle: number, r: number) => mark(out, r * cos(angle), r * sin(angle))
@@ -1275,7 +1314,7 @@ export class Flares {
       const move = hero?.action
       for (let i = trail.length - 1; i >= 0; i--) {
         trail[i].age += dt
-        if (trail[i].age > (trail[i].large ? 0.213 : 0.129)) trail.splice(i, 1)
+        if (trail[i].age > LINGER[+trail[i].large]) trail.splice(i, 1)
       }
       if (actor.id === star && actor.figure.visible)
         this.halo(actor, right, up, eye, hero?.flow ? 1 : 0.78, detail)
@@ -1293,8 +1332,8 @@ export class Flares {
           actor.material.color.setScalar(1 + energy * 0.105)
           if (!reduced) this.art(actor, hero.tick, m.start, eye, fp, energy * open, detail, owner[move])
           // The glow burns behind her fist, so the fist and the one it's meant for stay in view.
-          lamp(fp, base, 0.72, energy * 0.66 * open, 1, -0.16)
-          lamp(fp, hot, 0.24, energy * 0.74 * open, 1, -0.05)
+          lamp(fp, base, 0.72, energy * 0.66 * open, 1, behind(actor, fp, eye, 0.46, -0.16))
+          lamp(fp, hot, 0.24, energy * 0.74 * open, 1, behind(actor, fp, eye, 0.3, -0.05))
         }
         if ((inFlight(move) || launches(move)) && rel >= -7 && rel <= 5 && !reduced) {
           const energy = Math.sin((Math.PI * (rel + 7)) / 12)
@@ -1311,27 +1350,48 @@ export class Flares {
             if (move === 'knee' || move === 'meteor')
               anchor.copy(actor.bones.RUpperLeg.getWorldPosition(v()))
             const other = fp.clone().lerp(anchor, m.special ? 0.68 : 0.36)
-            trail.push({ age: 0, p: fp, q: other, large: m.special })
+            trail.push({
+              age: 0,
+              p: fp,
+              q: other,
+              large: m.special,
+              power: clip((rel + (m.special ? 11 : 7)) / (m.special ? 7 : 3)),
+            })
           }
         }
       }
+      const steps = detail ? 5 : 3
       for (let i = 1; i < trail.length; i++) {
         const l = trail[i - 1],
           r = trail[i]
         if (l.p.distanceToSquared(r.p) > 0.42) continue
-        const strength = pow(clip(1 - l.age / (l.large ? 0.213 : 0.129)), 1.43)
-        const head = c.copy(r.p).lerp(r.q, 0.22)
-        const tail = d.copy(l.p).lerp(l.q, 0.22)
-        batch.ribbon(l.p, r.p, r.q, l.q, base, strength * (l.large ? 0.53 : 0.32))
-        batch.ribbon(l.p, r.p, head, tail, hot, strength * 0.59)
-        batch.ribbon(
-          l.p,
-          r.p,
-          a.copy(r.p).lerp(r.q, 0.038),
-          b.copy(l.p).lerp(l.q, 0.038),
-          white,
-          strength * 0.64,
-        )
+        const before = trail[i - 2] ?? l,
+          after = trail[i + 1] ?? r
+        const age = (t: number) => clip((l.age + (r.age - l.age) * t) / LINGER[+l.large])
+        // It thins to a point as it gets older and has no hard edge inside.
+        const station = (outer: V, inner: V, t: number) => {
+          curve(outer, before.p, l.p, r.p, after.p, t)
+          curve(inner, before.q, l.q, r.q, after.q, t)
+          inner.lerp(outer, 0.72 * age(t))
+        }
+        station(a, d, 0)
+        let here = l.power * pow(1 - age(0), 1.43)
+        for (let j = 1; j <= steps; j++) {
+          const t = j / steps,
+            next = (l.power + (r.power - l.power) * t) * pow(1 - age(t), 1.43)
+          station(b, c, t)
+          const wide = l.large ? 0.74 : 0.5
+          batch.sheet(a, b, c, d, base, here * wide, next * wide, 0, 0)
+          v0.copy(a).lerp(d, 0.3)
+          v1.copy(b).lerp(c, 0.3)
+          batch.sheet(a, b, v1, v0, hot, here * 0.74, next * 0.74, 0, 0)
+          v0.copy(a).lerp(d, 0.05)
+          v1.copy(b).lerp(c, 0.05)
+          batch.sheet(a, b, v1, v0, white, here * 0.7, next * 0.7, next * 0.2, here * 0.2)
+          a.copy(b)
+          d.copy(c)
+          here = next
+        }
       }
     }
     for (const effect of this.impacts) {
