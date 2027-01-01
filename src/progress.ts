@@ -26,6 +26,8 @@ export type Career = {
   parries: number
   ultimates: number
   drills: string[]
+  /** Finished the guided first lesson. */
+  lesson: boolean
   xp: number
   look: Record<Identity, Look>
   runs: Partial<Record<`${Track}:${Identity}`, Run>>
@@ -50,6 +52,7 @@ const initial = (): Career => ({
   parries: 0,
   ultimates: 0,
   drills: [],
+  lesson: false,
   xp: 0,
   look: Object.fromEntries(identities.map((id) => [id, baseLook()])) as Career['look'],
   runs: {},
@@ -61,6 +64,7 @@ export function readCareer(): Career {
     const s = JSON.parse(localStorage.getItem(careerKey) ?? '{}')
     for (const k of ['wins', 'games', 'best', 'arcade', 'survival', 'parries', 'ultimates', 'xp'] as const)
       if (Number.isSafeInteger(s[k]) && s[k] >= 0) c[k] = s[k]
+    c.lesson = s.lesson === true
     if (Array.isArray(s.drills))
       c.drills = Array.from(
         new Set<string>(
@@ -125,6 +129,7 @@ export function saveCareer(c: Career) {
   }
 }
 export const milestones = [
+  { name: 'First steps', goal: 'Finish the first lesson', done: (c: Career) => c.lesson },
   { name: 'First blood', goal: 'Win a fight', done: (c: Career) => c.wins >= 1 },
   { name: 'Break the rhythm', goal: 'Land a five-hit combo', done: (c: Career) => c.best >= 5 },
   {
@@ -280,6 +285,14 @@ export class Progress {
     this.startAwards = awards(this.career)
     this.career.drills.push(key)
     this.career.xp += 15
+    this.save()
+    return true
+  }
+  learn() {
+    if (this.career.lesson) return false
+    this.startAwards = awards(this.career)
+    this.career.lesson = true
+    this.career.xp += 60
     this.save()
     return true
   }

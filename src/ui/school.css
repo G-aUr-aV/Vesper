@@ -1,0 +1,260 @@
+/* The first lesson and the coach's hints. The card is a cut plate like the
+   practice bar, one task at a time, and a live step lights up its own button. */
+.manual button {
+  white-space: nowrap;
+}
+#learn.fresh {
+  color: var(--pale);
+}
+#course,
+#tip {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--bottom) + 3.4%);
+  color: var(--paper);
+  background: linear-gradient(96deg, #0c0a18f2, #151126e8);
+}
+#course {
+  --cut: 0.9em;
+  width: min(33em, 62vw);
+  padding: 0.95em 1.25em 1.02em 1.35em;
+  font: 500 max(15px, calc(2.15 * var(--unit)))/1.42 var(--face);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+#course[hidden],
+#tip[hidden] {
+  display: none;
+}
+#course::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--pale);
+  transition: background 0.2s;
+}
+#course.slip::before {
+  background: var(--heat);
+}
+#course.well::before {
+  background: #74f5e6;
+}
+.ladder {
+  display: flex;
+  gap: 0.28em;
+  margin: 0 0 0.5em;
+  padding: 0;
+  list-style: none;
+}
+.ladder li {
+  flex: 1;
+  height: 3px;
+  background: #fff3;
+  transform: skewX(-24deg);
+}
+.ladder .past {
+  background: #74f5e6;
+}
+.ladder .here {
+  background: var(--pale);
+}
+.task {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  font: 800 1.62em/1.1 var(--type);
+  letter-spacing: 0.015em;
+}
+#course.well .task {
+  color: #9bfff3;
+}
+.tries {
+  display: inline-flex;
+  gap: 0.24em;
+}
+.tries i {
+  width: 0.42em;
+  height: 0.42em;
+  border: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.62;
+}
+.tries i.on {
+  background: #74f5e6;
+  border-color: #74f5e6;
+  opacity: 1;
+}
+#course p {
+  margin: 0.3em 0 0;
+  min-height: 1.5em;
+  text-wrap: pretty;
+}
+#course.slip p {
+  color: #ffd9c4;
+}
+#course.well p {
+  opacity: 0.55;
+}
+#course kbd,
+#tip kbd {
+  font-size: 1.06em;
+  margin: 0 0.08em;
+  vertical-align: 0.02em;
+  border-color: #ffdf9fb0;
+  color: #ffeec7;
+}
+#course button {
+  position: absolute;
+  right: 1em;
+  top: 1.5em;
+  display: flex;
+  align-items: center;
+  gap: 0.28em;
+  font: 700 0.96em/1 var(--type);
+  letter-spacing: 0.05em;
+  color: #cfc7d8;
+  padding: 0.5em 0 0.5em 0.9em;
+  min-height: 30px;
+}
+#course button .i {
+  width: 0.9em;
+}
+#match.lesson #hints {
+  display: none;
+}
+#match.tipped #hints {
+  visibility: hidden;
+}
+#tip {
+  margin: 0;
+  width: max-content;
+  max-width: min(44em, 60vw);
+  padding: 0.56em 1.2em 0.6em;
+  font: 500 max(15px, calc(2.05 * var(--unit)))/1.4 var(--face);
+  text-align: center;
+  text-wrap: balance;
+  border-left: 4px solid var(--pale);
+  animation: tipIn 0.28s ease-out;
+}
+@keyframes tipIn {
+  from {
+    opacity: 0;
+    translate: 0 0.5em;
+  }
+}
+#match:is(.opening, .climax) :is(#tip, #course) {
+  opacity: 0;
+}
+
+/* Touch: what the step asks for glows on the pad itself. */
+@keyframes askRing {
+  50% {
+    box-shadow:
+      0 0 0 0.3em #ffd88a5c,
+      0 0 1.6em #ffc65bb0;
+  }
+}
+#match.lesson[data-ask~='G'] #padguard,
+#match.lesson[data-ask~='!'] #paddash,
+#match.lesson[data-ask~='A'] #padA,
+#match.lesson[data-ask~='B'] #padB,
+#match.lesson[data-ask~='C'] #padC,
+#match.lesson[data-ask~='D'] #padD,
+#match.lesson[data-ask~='X'] #padX {
+  border-color: #ffdc93;
+  background: #a4691fc4;
+  box-shadow: 0 0 1em #ffc65b8c;
+  animation: askRing 0.9s ease-in-out infinite;
+}
+#match.lesson[data-ask~='>'] #stick i:nth-of-type(2),
+#match.lesson[data-ask~='v'] #stick i:nth-of-type(3) {
+  background: #ffcf6b;
+  filter: drop-shadow(0 0 6px #ffb52f);
+  scale: 1.5;
+}
+
+@media (orientation: landscape) {
+  [data-touch='on'] #course {
+    width: min(31em, 43vw);
+    font-size: max(12.5px, calc(3 * var(--unit)));
+    padding: 0.7em 1em 0.75em 1.1em;
+    bottom: calc(var(--bottom) + 2.6%);
+  }
+  [data-touch='on'] #tip {
+    max-width: 42vw;
+    font-size: max(12.5px, calc(2.9 * var(--unit)));
+  }
+}
+@media (max-aspect-ratio: 1) {
+  .manual {
+    gap: 1.05em;
+    font-size: clamp(11.5px, 3.2vw, 20px);
+  }
+  .manual button {
+    gap: 0.4em;
+    letter-spacing: 0.05em;
+  }
+  /* Under the health bars, beside the pause button. */
+  #course {
+    bottom: auto;
+    top: calc(var(--hud-top) + 21vw);
+    left: 3.6vw;
+    transform: none;
+    width: min(77vw, 33em);
+    font-size: clamp(13px, 3.55vw, 21px);
+  }
+  #match.lesson .combo {
+    display: none;
+  }
+  #match.lesson #notify {
+    top: calc(var(--hud-top) + 51vw);
+  }
+  #tip {
+    max-width: 90vw;
+    font-size: clamp(13px, 3.5vw, 20px);
+  }
+}
+@media (max-aspect-ratio: 649/1000) {
+  [data-touch='on'] #tip {
+    bottom: calc(var(--bottom) + 7.5% + min(41.5vw, 24.5dvh));
+    left: auto;
+    right: 3%;
+    transform: none;
+    max-width: 54vw;
+  }
+}
+
+/* Lesson complete */
+.learned {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5em 1em;
+  margin: 1.1em 0 1.2em;
+  padding: 0;
+  list-style: none;
+  font: 700 1.1em/1.2 var(--type);
+  letter-spacing: 0.02em;
+}
+.learned li {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.learned .i {
+  width: 1em;
+  color: #74f5e6;
+}
+.graduate .detail {
+  margin-bottom: 1.2em;
+}

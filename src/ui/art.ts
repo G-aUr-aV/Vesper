@@ -34,6 +34,7 @@ const marks = {
   orbit: '<path d="M8 7C4 8 2 10 2 12s4 5 10 5 10-2 10-5c0-2-2-4-6-5M9 13l4 4-4 3"/>',
   pin: '<path d="M12 21S5 14 5 9a7 7 0 1 1 14 0c0 5-7 12-7 12Z"/><circle cx="12" cy="9" r="2.45"/>',
   guard: '<path d="M12 3 4 6v5c0 4 3 8 8 10 5-2 8-6 8-10V6ZM12 8v8"/>',
+  star: '<path fill="currentColor" d="m12 3 2.7 5.8 6.3.7-4.7 4.3 1.3 6.2-5.6-3.1L6.4 20l1.3-6.2L3 9.5l6.3-.7Z"/>',
   guide: '<path d="M12 6C10 4 5 4 2 5v14c3-1 8-1 10 1 2-2 7-2 10-1V5c-3-1-8-1-10 1Zm0 0v14"/>',
   check: '<path stroke-width="3" d="m4 11 6 6L21 5"/>',
   play: '<path fill="currentColor" stroke="none" d="M5 3L21 12L5 21Z"/>',

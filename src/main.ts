@@ -1,6 +1,7 @@
 import './ui/base.css'
 import './ui/aftershock.css'
 import './ui/roster.css'
+import './ui/school.css'
 import { Stage } from './render/stage'
 import { Game } from './game'
 import { mount, el, loadSettings } from './ui/screen'
