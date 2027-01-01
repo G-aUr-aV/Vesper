@@ -35,8 +35,10 @@ export function feel(c: Cue, side: Side): Pulse | null {
         ? pulse(0.2 + 0.3 * force, 0.1 + 0.3 * force, 0.26 + 0.24 * force, 9 + 15 * force + extra)
         : pulse(0.3 + 0.4 * force, 0.28 + 0.52 * force, 0.2 + 0.2 * force, 17 + 27 * force + extra)
     }
-    case 'clash':
-      return mine ? null : pulse(0.12, 0, 0.22, 7)
+    case 'clash': {
+      const load = c.move ? Math.min(1, Math.max(0, (moves[c.move].power - 46) / 90)) : 0
+      return mine ? null : pulse(0.12 + 0.24 * load, 0.2 * load, 0.22, 7 + 11 * load)
+    }
     case 'perfect':
     case 'parry':
       return mine ? pulse(0.66, 0, 0.85, 10, 34, 16) : null

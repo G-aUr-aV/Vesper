@@ -122,6 +122,8 @@ export class Stage {
   target = new T.Vector3()
   lean = 0
   zoom = 0
+  heave = 0
+  sunk = 0
   // How far the lights are down, and how close the camera is on a knockout.
   gloom = 0
   // How hard the glass is still shaking from the last blow.
@@ -1015,13 +1017,20 @@ export class Stage {
     }
     this.lean *= Math.exp(-15 * dt)
     this.zoom *= Math.exp(-5.2 * dt)
-    if (snap) this.lean = this.zoom = 0
+    // Full depth for as long as the ring holds its breath, and gone soon after.
+    if (!game.freeze) this.heave *= Math.exp(-9 * dt)
+    if (snap) this.lean = this.zoom = this.heave = 0
+    const deep = Math.abs(this.heave)
+    this.sunk = lerp(this.sunk, deep, blend(dt, deep > this.sunk ? 40 : 11))
     const frame = { ...focus }
     frame.height *= 1 - 0.082 * this.zoom
     frame.x += 0.055 * this.lean * cos(focus.bearing)
     frame.z += 0.055 * this.lean * sin(focus.bearing)
     frame.bearing += 0.016 * this.lean
-    frame.roll = focus.roll
+    frame.roll = (focus.roll ?? 0) - 0.03 * this.sunk * Math.sign(this.heave || 1)
+    frame.elevation -= 0.2 * this.sunk
+    frame.center -= 0.03 * this.sunk
+    frame.height *= 1 - (portrait ? 0.03 : 0.075) * this.sunk
     const held = this.rig?.(frame, snap)
     // Whoever has taken the camera gets to see the place, and both of them.
     if (held) {
@@ -1295,6 +1304,10 @@ export class Stage {
           this.fx.hit(c, this.pair, this.reduced, q.impact)
           if (c.event === 'hit') {
             this.press(p, 0.24 + 0.5 * q.impact + (c.counter ? 0.3 : 0), c.counter ? 0.5 : 0)
+            // Only a blow that is worth it gets the floor: the camera drops to
+            // it, tips, and has climbed back before anybody can move again.
+            if (!this.reduced && !game.sequence && (q.impact > 0.68 || c.counter))
+              this.heave = p.facing * clamp(q.impact + (c.counter ? 0.2 : 0), 0.6, 1)
             // The place they fight in feels the heavy ones too.
             const ended = game.phase === 'finish' && game.finishKO
             if (ended || (this.take && !game.sequence)) {
@@ -1302,7 +1315,7 @@ export class Stage {
               this.victor = c.side
             }
             this.stir(c.side, ended ? 1.5 : q.impact + (c.counter ? 0.25 : 0) - 0.2)
-          }
+          } else if (c.move) this.press(p, 0.06 + 0.3 * clamp((moves[c.move].power - 46) / 100), 0)
         } else if (isTurn(c.event)) {
           // A body folds where it was struck. Every other turn starts at home.
           const who = c.event === 'crumple' || c.event === 'echo' ? 1 - c.side : c.side

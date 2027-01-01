@@ -842,6 +842,29 @@ kbd.done {
   border: 2px solid #ffde7b;
   background: #852519b0;
 }
+/* A ring leaves the button every second and a bit, until it is pressed. Only
+   its size and its light change, so the phone draws it for nothing. */
+#touch #padX.ready:before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid #ffde7b;
+  border-radius: inherit;
+  animation: beckon 1.15s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+}
+@keyframes beckon {
+  from {
+    opacity: 0.9;
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(1.42);
+  }
+}
+[data-motion='off'] #padX.ready:before {
+  display: none;
+}
 #touch button.targeted {
   outline: 2px solid #ffe3a6;
   outline-offset: 3px;

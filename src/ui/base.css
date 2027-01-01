@@ -374,6 +374,7 @@ h1 {
   filter: drop-shadow(0 4px 9px #130818cc);
 }
 .heroName {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-end;

@@ -559,6 +559,54 @@ export class AudioDesk {
     s.start(t, Math.random() * 0.4)
     s.stop(t + 0.05)
   }
+  // No two blows in a row are the same recording. Each of these is a place on a
+  // body: which way the sample leans, where the slap of it rings, and how late.
+  private spot = [-1, -1]
+  private land(
+    side: number,
+    kick: boolean,
+    weight: number,
+    pitch: number,
+    pan: number,
+    wet: number,
+    hard: boolean,
+  ) {
+    const turn = (this.spot[side] + 1 + Math.floor(Math.random() * 3)) % 4
+    this.spot[side] = turn
+    const [lean, ring, late, under] = (
+      [
+        [1, 930, 0, 'boot'],
+        [0.93, 610, 0.004, 'land'],
+        [1.07, 1480, 0, 'knuckle'],
+        [0.97, 2150, 0.007, 'boot'],
+      ] as const
+    )[turn]
+    this.sample(kick ? 'boot' : 'knuckle', hard ? 1 : 0.84, pitch * lean, pan, 0, wet)
+    this.slap(0.2 + 0.22 * weight, ring * (kick ? 0.72 : 1), pan, late, wet)
+    if (weight > 0.3) this.sample(kick ? 'slam' : under, 0.5 * weight, 0.72 * pitch * lean, pan, 0.006, wet)
+    this.thump(weight, pan)
+  }
+  /** Skin, cloth, leather: the same scrap of noise, rung at a different height. */
+  private slap(vol: number, hz: number, pan: number, delay: number, wet: number) {
+    const ctx = this.ctx
+    if (!this.enabled || !ctx) return
+    const t = ctx.currentTime + delay
+    const s = ctx.createBufferSource(),
+      f = ctx.createBiquadFilter(),
+      g = ctx.createGain()
+    s.buffer = this.noise(ctx)
+    f.type = 'bandpass'
+    f.Q.value = 1.3
+    f.frequency.setValueAtTime(hz * 1.5, t)
+    f.frequency.exponentialRampToValueAtTime(hz * 0.66, t + 0.06)
+    g.gain.setValueAtTime(vol, t)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.075)
+    s.connect(f)
+    f.connect(g)
+    this.send(g, pan, wet)
+    s.start(t, Math.random() * 0.4)
+    s.stop(t + 0.09)
+  }
   private noise(ctx: AudioContext) {
     if (!this.hiss) {
       this.hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
@@ -766,7 +814,9 @@ export class AudioDesk {
       case 'hit':
         if (c.move === 'clinch') this.sample('slam', 1, 1, -pan)
         if (this.voices && !g.sequence && c.amount && c.amount > 71 && g.beat - this.lastCry > 23) {
-          this.cry(other.id, 'hurt', 0.48, pitch, -pan)
+          // A short breath for a light one, and lower and louder as they get worse.
+          const pain = Math.min(1, (c.amount - 71) / 90)
+          this.cry(other.id, 'hurt', 0.38 + 0.18 * pain, pitch * (1.07 - 0.11 * pain), -pan)
           this.lastCry = g.beat
         }
         {
@@ -776,16 +826,15 @@ export class AudioDesk {
           const weight = Math.min(1, Math.max(0, ((c.amount ?? 0) - 38) / 118))
           const wet = 0.06 + 0.34 * weight + (c.counter ? 0.16 : 0)
           this.crack(0.13 + 0.36 * weight + (c.counter ? 0.2 : 0), pan, 0, wet)
-          this.sample(
-            kick ? 'boot' : 'knuckle',
-            m?.special ? 1 : 0.84,
+          this.land(
+            c.side,
+            !!kick,
+            weight,
             pitch * (m && m.power > 104 ? 0.908 : 1.13),
             pan,
-            0,
             wet,
+            !!m?.special,
           )
-          if (weight > 0.3) this.sample(kick ? 'slam' : 'boot', 0.5 * weight, 0.72 * pitch, pan, 0.006, wet)
-          this.thump(weight, pan)
           if (this.signing && !g.sequence) {
             // The last of a signature finale. It lands on the whole place.
             this.signing = false
@@ -853,9 +902,18 @@ export class AudioDesk {
         this.beep(1174.66, 880, 0.05)
         this.thump(0.34, -pan)
         break
-      case 'clash':
-        this.sample('parry', 0.71, pitch, pan)
+      case 'clash': {
+        // A guard holds, but it holds something. What it was meant to do is
+        // in the move, since next to none of it came through.
+        const load = m ? Math.min(1, Math.max(0, (m.power - 46) / 90)) : 0
+        this.sample('parry', 0.5 + 0.28 * load, pitch * (1.14 - 0.3 * load), pan, 0, 0.1 * load)
+        this.slap(0.14 + 0.2 * load, kick ? 420 : 760, pan, 0, 0.05)
+        if (load > 0.25) {
+          this.sample('boot', 0.42 * load, 0.66 * pitch, pan, 0.004)
+          this.thump(0.55 * load, pan)
+        }
         break
+      }
       case 'ko':
         // No music at all while it hangs there. The call comes once it has landed.
         this.signing = false
