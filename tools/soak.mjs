@@ -1,7 +1,9 @@
 import { Fight, idle, LIMIT } from '../src/sim/fight.ts'
-import { moves, launches, identities } from '../src/sim/moves.ts'
+import { moves, launches, identities, star } from '../src/sim/moves.ts'
 import assert from 'node:assert/strict'
 // Seeded play across the full cast, every difficulty, and both sides of a local duel.
+// Vesper only ever stands on the far side.
+const rivals = [...identities, star]
 let seed = 493694
 const rand = () => {
   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -16,10 +18,10 @@ let ticks = 0,
   juggles = 0,
   matches = 0
 const repertoire = new Set()
-for (let i = 0; i < 216; i++) {
+for (let i = 0; i < 252; i++) {
   const hero = identities[i % identities.length],
-    rival = identities[Math.floor(i / identities.length) % identities.length],
-    cycle = Math.floor(i / identities.length ** 2),
+    rival = rivals[Math.floor(i / identities.length) % rivals.length],
+    cycle = Math.floor(i / identities.length / rivals.length),
     versus = cycle % 3 !== 0
   const g = new Fight({
     hero,
