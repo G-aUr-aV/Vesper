@@ -1,4 +1,6 @@
 // Bake index-only detail levels. All share the same UVs, vertex weights and skeleton. No mesh processing, WASM or runtime decoders on the phone.
+// The normals come from the sculpt when it has just been made, or from the
+// relief that an earlier tools/relief.mjs left in the file, which is kept.
 import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
@@ -12,8 +14,14 @@ function chunk(type, src, fill = 0) {
   const pad = Buffer.alloc(-src.length & 3, fill)
   return Buffer.concat([u32(src.length + pad.length), Buffer.from(type), src, pad])
 }
-function readNormals(id, name) {
-  const buf = fs.readFileSync(`.temp/${id}-${name}.normals`)
+function readNormals(id, name, relief) {
+  const file = `.temp/${id}-${name}.normals`
+  if (relief)
+    return Float32Array.from(
+      { length: (relief.length / 4) * 3 },
+      (_, i) => relief.readInt8(Math.floor(i / 3) * 4 + (i % 3)) / 127,
+    )
+  const buf = fs.readFileSync(file)
   return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4)
 }
 const selected = process.argv.slice(2)
@@ -25,6 +33,10 @@ for (const id of selected.length ? selected : ['kaia', 'elara', 'rumi', 'zuri', 
     28 + length,
     28 + length + (model.extras?.sourceSize || model.buffers[0].byteLength),
   )
+  const { _RELIEF, JOINTS_0, WEIGHTS_0 } = model.meshes[0].primitives[0].attributes
+  const carried = _RELIEF == null ? null : model.bufferViews[model.accessors[_RELIEF].bufferView]
+  const relief =
+    carried && Buffer.from(src.subarray(28 + length + carried.byteOffset).subarray(0, carried.byteLength))
   const pieces = [raw]
   let count = raw.length
   const data = (ix, n = 3) => {
@@ -36,7 +48,7 @@ for (const id of selected.length ? selected : ['kaia', 'elara', 'rumi', 'zuri', 
   for (const m of model.meshes) {
     const p = m.primitives[0]
     const pos = data(p.attributes.POSITION),
-      normal = readNormals(id, m.name),
+      normal = readNormals(id, m.name, relief),
       uv = data(p.attributes.TEXCOORD_0, 2)
     assert.equal(normal.length, pos.length)
     assert.ok(model.accessors[p.attributes.TEXCOORD_0].normalized)
@@ -47,6 +59,21 @@ for (const id of selected.length ? selected : ['kaia', 'elara', 'rumi', 'zuri', 
       attrs[i * 5 + 3] = uv[i * 2] / 65535
       attrs[i * 5 + 4] = uv[i * 2 + 1] / 65535
     }
+    // A straight bare arm needs no rings, until it bends. Keep the ones that turn
+    // at the elbow in every level, or it ends in a stump.
+    const names = model.skins[0].joints.map((n) => model.nodes[n].name)
+    const joint = raw.subarray(model.bufferViews[model.accessors[JOINTS_0].bufferView].byteOffset),
+      weight = data(WEIGHTS_0, 4)
+    const lock = new Uint8Array(pos.length / 3)
+    for (let i = 0; i < lock.length; i++)
+      for (let j = i * 4; j < i * 4 + 4; j++)
+        if (/LowerArm$/.test(names[joint[j]]) && weight[j] > 0 && weight[j] < 65535) {
+          const other = [0, 1, 2, 3].some(
+            (k) => /UpperArm$/.test(names[joint[i * 4 + k]]) && weight[i * 4 + k] > 0,
+          )
+          if (other) lock[i] = 1
+        }
+    const held = lock.reduce((a, b) => a + b, 0)
     const lod = []
     // Normals keep seams and facial contours intact. Use the largest error budget
     // on detail below a pixel, including the undersides of hair and stitching.
@@ -61,7 +88,8 @@ for (const id of selected.length ? selected : ['kaia', 'elara', 'rumi', 'zuri', 
         attrs,
         5,
         [0.002, 0.002, 0.002, 0.05, 0.05],
-        null,
+        // Sleeves keep enough of them by themselves.
+        held < 200 ? lock : null,
         target * 3,
         err,
         ['ErrorAbsolute', 'Prune'],
@@ -87,6 +115,10 @@ for (const id of selected.length ? selected : ['kaia', 'elara', 'rumi', 'zuri', 
       )
     }
     m.extras = { ...m.extras, detail: lod }
+  }
+  if (relief) {
+    pieces.push(Buffer.alloc(-count & 3), relief)
+    carried.byteOffset = count + (-count & 3)
   }
   const binary = Buffer.concat(pieces)
   model.buffers[0].byteLength = binary.length

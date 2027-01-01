@@ -214,7 +214,7 @@ export async function district(scene: T.Scene) {
   sky.renderOrder = 5
   sky.frustumCulled = false
   const under = mirror(scenery.blur, scenery.pane)
-  const train = skyrail(scenery.pane)
+  const train = skyrail(scenery.pane, scenery.near)
   sky.add(train.mesh)
   const deck = roof(floor)
   // Hold only one arena on the GPU. Browser caching makes revisits cheap.

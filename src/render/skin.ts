@@ -102,6 +102,37 @@ export function skin(
     return blend
   })
   const pose = bent as unknown as () => any
+  // Blending two transforms cuts straight across a bent elbow or knee, and a
+  // bare arm ends in a stump. Keep each point there as far from the joint as it
+  // was drawn. Each of these joints knows where it sits and what it hangs from.
+  const hinges = uniformArray(
+    bones.map((bone, i) => {
+      const home = new T.Matrix4().multiplyMatrices(boneInverses[i], body.bindMatrix).invert().elements
+      const hangs = /Lower(Arm|Leg)$/.test(bone.name) ? bones.indexOf(bone.parent as T.Bone) : -1
+      return new T.Vector4(home[12], home[13], home[14], hangs)
+    }),
+    'vec4' as const,
+  )
+  const put = (bend: any) => {
+    const at = bend.mul(vec4(positionGeometry, 1)).xyz.toVar()
+    If(attribute('skinWeight', 'vec4').y.greaterThan(0), () => {
+      const joints = attribute('skinIndex', 'uvec4')
+      const hinge = hinges.element(joints.x as any).toVar() as any
+      If(hinge.w.notEqual(float(joints.y as any)), () => {
+        hinge.assign(hinges.element(joints.y as any))
+        If(hinge.w.notEqual(float(joints.x as any)), () => {
+          hinge.w.assign(-1)
+        })
+      })
+      If(hinge.w.greaterThanEqual(0), () => {
+        const centre = (palette.element(hinge.w.toInt()) as any).mul(vec4(hinge.xyz, 1)).xyz.toVar()
+        const arm = at.sub(centre).toVar()
+        const drawn = positionGeometry.sub(hinge.xyz).length()
+        at.assign(centre.add(arm.mul(drawn.div(arm.length().max(0.001)).clamp(1, 2.5))))
+      })
+    })
+    return at
+  }
   // The paint already holds its own soft shading. Add only what paint cannot
   // know: which side faces away, where the sun catches an edge, and a blow.
   // There are more vertices on a fighter than a phone can tell apart, so all of
@@ -118,7 +149,7 @@ export function skin(
     const ink = attribute('color', 'vec4')
     const skull = bump.w
     const bend = pose().toVar()
-    positionLocal.assign(bend.mul(vec4(positionGeometry, 1)).xyz)
+    positionLocal.assign(put(bend))
     const place = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.toVar()
     const raw = vec4(modelWorldMatrix.mul(bend.mul(vec4(bump.xyz, 0)) as T.Node<'vec4'>))
       .xyz.normalize()
@@ -191,7 +222,7 @@ export function skin(
       1,
     )
   })()
-  const world = Fn(() => modelWorldMatrix.mul(pose().mul(vec4(positionGeometry, 1)) as T.Node<'vec4'>).xyz)
+  const world = Fn(() => modelWorldMatrix.mul(vec4(put(pose().toVar()), 1)).xyz)
   return { palette, world }
 }
 type Skin = ReturnType<typeof skin>

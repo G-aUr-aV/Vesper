@@ -1,6 +1,7 @@
 import { legs, mask, outline, reflection, shadow, skin } from './skin'
 import type { Look as Expression } from './face'
 import { light } from './light'
+import { smooth } from './smooth'
 import { rim } from './district'
 import type { Look } from '../progress'
 import { art } from '../assets'
@@ -101,7 +102,7 @@ export async function loadRole(id: Who) {
     const veil = new Uint8Array(4 * source.count),
       { skinIndex, skinWeight } = geo.attributes,
       sole = mesh.skeleton.bones.map(({ name }) => /Foot|Toe|LowerLeg/.test(name))
-    for (const [from, to] of (mesh.userData.outfit as { color: number[][] }).color)
+    for (const [from, to] of (mesh.userData.outfit as Pattern).color)
       for (let v = from; v < to; v++) {
         let boot = 0
         for (let j = 0; j < 4; j++)
@@ -127,15 +128,33 @@ export async function loadRole(id: Who) {
       return new T.BufferAttribute(new Uint16Array(bytes, view == null ? start : 0, count), 1)
     }),
   )
+  const pattern = mesh.userData.outfit as Pattern
+  const layers = Array.from({ length: source.count }, (_, v) => v)
+  // A phone's points are too small to show a corner.
+  if (!matchMedia('(pointer: coarse)').matches) {
+    const { index, after } = smooth(geo, geo.index!)
+    geo.setIndex(index)
+    // Whatever goes by a point's number treats a new one like its parent.
+    const dyed = new Uint8Array(source.count)
+    for (const [from, to] of pattern.color) dyed.fill(1, from, to)
+    after.forEach((parent, i) => {
+      if (dyed[parent]) pattern.color.push([source.count + i, source.count + i + 1])
+      layers.push(parent)
+    })
+  }
   indices.push(geo.index!)
-  return rig(id, figure, material, indices, ink, await faces)
+  const paints = Uint8Array.from((geo.getAttribute('color') as T.BufferAttribute).array)
+  return rig(id, figure, material, indices, paints, layers, await faces)
 }
+// Which points belong to which layer of the outfit, and which take a dye.
+type Pattern = { base: number; coat: number; color: number[][] }
 function rig(
   id: Who,
   figure: T.Group,
   material: T.MeshBasicNodeMaterial,
   indices: T.BufferAttribute[],
   ink: Uint8Array,
+  layers: number[],
   sheet: T.Texture | null,
 ): Actor {
   const body = figure.getObjectByName('Weave') as T.SkinnedMesh
@@ -157,7 +176,7 @@ function rig(
   body.renderOrder = -2
   figure.name = id
   figure.renderOrder = -2
-  const pattern = body.userData.outfit as { base: number; coat: number; color: number[][] }
+  const pattern = body.userData.outfit as Pattern
   const cuts = new Map<number, T.BufferAttribute>()
   const shapes = new Map<number, Record<'whole' | 'shade' | 'legs', T.BufferAttribute>>()
   let selection = 0,
@@ -173,11 +192,12 @@ function rig(
         const list = all.array
         const chosen: number[] = []
         for (let j = 0; j < list.length; j += 3) {
-          const vertex = list[j]
-          if (vertex < pattern.base || (vertex < pattern.coat ? selection & 1 : selection & 2))
-            chosen.push(vertex, list[j + 1], list[j + 2])
+          const layer = layers[list[j]]
+          if (layer < pattern.base || (layer < pattern.coat ? selection & 1 : selection & 2))
+            chosen.push(list[j], list[j + 1], list[j + 2])
         }
-        index = new T.Uint16BufferAttribute(chosen, 1)
+        const Kind = list.constructor as new (from: number[]) => Uint16Array | Uint32Array
+        index = new T.BufferAttribute(new Kind(chosen), 1)
       }
       cuts.set(key, index)
     }
@@ -266,7 +286,7 @@ function rig(
     for (const [key, value] of Object.entries(geo.attributes)) g.setAttribute(key, value)
     g.setAttribute('color', new T.Uint8BufferAttribute(ink, 4, true))
     mesh.geometry = g
-    return rig(id, other, material.clone(), indices, ink, sheet)
+    return rig(id, other, material.clone(), indices, ink, layers, sheet)
   }
   return {
     id,

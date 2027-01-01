@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import { attribute, float, Fn, If, mix, smoothstep, texture, uv, vec3, vec4, varying } from 'three/tsl'
 import { evening, nightfall } from './evening'
 import { light } from './light'
+import { calm } from './living'
 import { art } from '../assets'
 
 // The Koi Express. tools/skyrail.py lifted it off the painting and straightened
@@ -128,7 +129,7 @@ const end = track[track.length - 1][0]
 type Pane = T.UniformNode<'vec4', T.Vector4>
 
 /** The whole train is one draw, carried by the plane of the sky. */
-export function skyrail(pane: Pane) {
+export function skyrail(pane: Pane, near: T.UniformNode<'float', number>) {
   const load = new T.TextureLoader()
   const blank = new T.Texture()
   const paint = texture(blank)
@@ -149,6 +150,8 @@ export function skyrail(pane: Pane) {
     const p = strips + q * 4
     index.push(p, p + 1, p + 2, p + 2, p + 1, p + 3)
     if (q > 0 && q < 4) for (let i = 0; i < 4; i++) glow.setX(p + i, q === 3 ? 0.34 : 1)
+    // The last of the posts is a corner of the sign.
+    if (q === quads - 1) for (let i = 0; i < 4; i++) glow.setX(p + i, -1)
   }
   type Box = [x0: number, y0: number, x1: number, y1: number]
   /** One upright rectangle of the picture, filled from one of the sheet. */
@@ -196,6 +199,9 @@ export function skyrail(pane: Pane) {
     If(light.night.greaterThan(0), () => {
       ink.assign(vec4(mix(ink.rgb, nightfall(ink.rgb), light.night.mul(0.85)), ink.a))
     })
+    If(lamp.lessThan(-0.5), () => {
+      ink.assign(vec4(ink.rgb.mul(calm(ink.rgb, near)), ink.a))
+    })
     const halo = smoothstep(1, 0, at.length())
     const beam = vec3(1, 0.74, 0.4).mul(halo.mul(halo)).mul(lamp)
     const solid = vec4(ink.rgb.mul(ink.a), ink.a)
@@ -214,7 +220,7 @@ export function skyrail(pane: Pane) {
   mesh.visible = false
   const face = patch(0, 120, 84, 126)
   const a: Stop = [0, 0, 0, 0]
-  let near = 0
+  let close = 0
   function lay(head: number) {
     cars.forEach((car, c) => {
       for (let i = 0; i <= slices; i++) {
@@ -258,7 +264,7 @@ export function skyrail(pane: Pane) {
     shine(3, 850, 545, 130, 36)
     place.needsUpdate = spot.needsUpdate = true
     // How much of it is passing the ring, for whatever that shakes.
-    near =
+    close =
       Math.max(0, Math.min(1, (head - path.length * 0.68) / 5)) *
       Math.max(0, Math.min(1, (path.length + length - head) / 5))
   }
@@ -273,13 +279,13 @@ export function skyrail(pane: Pane) {
       if (paint.value !== blank) paint.value.dispose()
       paint.value = map ?? blank
       mesh.visible = !!map
-      near = 0
+      close = 0
     },
     update(still: boolean) {
       if (mesh.visible) lay(still ? painted : noseAt(evening.clock.value))
     },
     get near() {
-      return near
+      return close
     },
   }
 }
