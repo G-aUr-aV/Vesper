@@ -592,6 +592,12 @@ export class AudioDesk {
     this.beep(353, 713, 0.085)
     this.beep(540, 1080, 0.07, 0.042)
   }
+  /** Her grade, coming down on the page a moment after the page does. */
+  stamp() {
+    this.thump(0.5, 0, 0.92)
+    this.crack(0.2, 0, 0.92)
+    this.sample('slam', 0.3, 1.5, 0, 0.92, 0.2)
+  }
   /** One screen sliding over another. */
   sweep() {
     this.rush(0.15, 500, 3600, 0.3)

@@ -313,6 +313,25 @@
   height: 100%;
   background: var(--one);
   border-right: 3px solid #0c0816;
+  /* They start level, and then it's settled one figure at a time. */
+  animation: pull 0.42s calc(0.2s + var(--row, 0) * 0.09s) cubic-bezier(0.2, 0.9, 0.2, 1) backwards;
+}
+.tape div:nth-child(2) {
+  --row: 1;
+}
+.tape div:nth-child(3) {
+  --row: 2;
+}
+.tape div:nth-child(4) {
+  --row: 3;
+}
+.tape div:nth-child(5) {
+  --row: 4;
+}
+@keyframes pull {
+  from {
+    width: 50%;
+  }
 }
 .tape .even i {
   opacity: 0.42;
@@ -330,7 +349,7 @@
   border: 0.17em solid var(--tone);
   padding: 0.28em 0.7em 0.4em;
   min-width: 4.5em;
-  animation: stamp 0.34s 0.16s cubic-bezier(0.3, 0, 0.2, 1) backwards;
+  animation: stamp 0.34s 0.72s cubic-bezier(0.3, 0, 0.2, 1) backwards;
   --tone: #cdbfd6;
 }
 .grade b {

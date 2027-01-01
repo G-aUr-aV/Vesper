@@ -9,6 +9,7 @@ import type { Identity, Playable } from '../sim/moves'
 import type { Course } from '../lesson'
 import { lessonCard, plain, spell } from './school'
 import { Tally } from '../tally'
+import { shouted } from '../shout'
 import { pad, keys } from '../controls'
 function set(id: string, t: string) {
   const node = el(id)
@@ -205,8 +206,8 @@ export class HUD {
     set('notify', msg)
   }
   // A word the picture has already put up, as tall as they are, needs no label.
-  private turned(g: Fight, word: string, side: number) {
-    if (this.film.reduced) this.note(g, word, 36, side)
+  private turned(g: Fight, cue: Cue, word: string, side: number) {
+    if (this.film.reduced || !shouted(cue, g)) this.note(g, word, 36, side)
     else announce(word)
   }
   lessonHit(g: Fight, cue: Cue) {
@@ -300,10 +301,10 @@ export class HUD {
         this.note(g, 'Parry', 32, i)
         break
       case 'punish':
-        this.turned(g, 'Punish', i)
+        this.turned(g, cue, 'Punish', i)
         break
       case 'shatter':
-        this.turned(g, 'Guard break', i)
+        this.turned(g, cue, 'Guard break', i)
         break
       case 'tech':
         this.note(g, 'Throw escape', 32, i)
@@ -328,7 +329,7 @@ export class HUD {
         this.note(g, 'Crumple', 42, i)
         break
       case 'rim':
-        this.turned(g, 'Ring shock', 1 - i)
+        this.turned(g, cue, 'Ring shock', 1 - i)
         break
       case 'armor':
         this.note(g, roster[p.id].trait.name, 30, i)

@@ -161,6 +161,9 @@ export function finish(samples: number, steps: number) {
       halo = texture(up[0].texture)
     const at = uv().toVar()
     const { centre, push, ink, dark, pale, iris } = lensing
+    const grit = fract(
+      fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715))).mul(52.9829189),
+    ).toVar()
     const c = vec3(0).toVar()
     If(push.greaterThan(0.002), () => {
       // The glass is struck: every colour runs outward at its own speed.
@@ -168,12 +171,9 @@ export function finish(samples: number, steps: number) {
       const far = smoothstep(0.04, 0.75, away.mul(vec2(wide, 1)).length())
         .mul(push)
         .toVar()
-      const noise = fract(
-        screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715)).fract().mul(52.9829189),
-      ).toVar()
       const sum = vec3(0).toVar()
       for (let i = 0; i < 6; i++) {
-        const k = float(i).add(noise).div(6).mul(far).toVar()
+        const k = float(i).add(grit).div(6).mul(far).toVar()
         const red = map.sample(at.sub(away.mul(k.mul(0.19)))),
           mid = map.sample(at.sub(away.mul(k.mul(0.15)))),
           blue = map.sample(at.sub(away.mul(k.mul(0.11))))
@@ -183,15 +183,16 @@ export function finish(samples: number, steps: number) {
     }).Else(() => {
       c.assign(map.sample(at).rgb)
     })
-    c.addAssign(halo.sample(at).rgb.mul(glow).mul(bleed))
+    If(bleed.greaterThan(0), () => {
+      c.addAssign(halo.sample(at).rgb.mul(glow).mul(bleed))
+    })
     // Light above white keeps its colour on the way down and only then pales.
     const peak = c.r.max(c.g).max(c.b).max(0.0001).toVar()
-    const held = peak
-      .lessThan(0.84)
-      .select(peak, float(1).sub(peak.sub(0.84).div(-0.16).exp().mul(0.16)))
-      .toVar()
-    c.mulAssign(held.div(peak))
-    c.assign(mix(c, vec3(held), smoothstep(1.05, 3.2, peak).mul(0.72)))
+    If(peak.greaterThan(0.84), () => {
+      const held = float(1).sub(peak.sub(0.84).div(-0.16).exp().mul(0.16)).toVar()
+      c.mulAssign(held.div(peak))
+      c.assign(mix(c, vec3(held), smoothstep(1.05, 3.2, peak).mul(0.72)))
+    })
     const l = shine(c as any).toVar()
     c.assign(mix(vec3(l), c, colour))
     c.mulAssign(mix(shadow, sun, smoothstep(0.08, 0.78, l)))
@@ -210,10 +211,7 @@ export function finish(samples: number, steps: number) {
       c.assign(mix(c, mix(dark, pale, edge), ink))
     })
     // A little unevenness, finer than one step of the screen, hides the steps.
-    const speck = fract(
-      fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715))).mul(52.9829189),
-    )
-    return vec4(c.add(speck.sub(0.5).div(255)), 1)
+    return vec4(c.add(grit.sub(0.5).div(255)), 1)
   })
   const size = new T.Vector2()
   let w = 0,
@@ -253,15 +251,17 @@ export function finish(samples: number, steps: number) {
       fit(gl)
       gl.setRenderTarget(scene)
       gl.render(stage, camera)
-      gl.setRenderTarget(down[0])
-      first.render(gl)
-      sinks.forEach((quad, i) => {
-        gl.setRenderTarget(down[i + 1])
-        quad.render(gl)
-      })
-      for (let i = steps - 2; i >= 0; i--) {
-        gl.setRenderTarget(up[i])
-        rises[i].render(gl)
+      if (bleed.value) {
+        gl.setRenderTarget(down[0])
+        first.render(gl)
+        sinks.forEach((quad, i) => {
+          gl.setRenderTarget(down[i + 1])
+          quad.render(gl)
+        })
+        for (let i = steps - 2; i >= 0; i--) {
+          gl.setRenderTarget(up[i])
+          rises[i].render(gl)
+        }
       }
       gl.setRenderTarget(null)
       last.render(gl)

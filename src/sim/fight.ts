@@ -1354,7 +1354,7 @@ export class Fight {
     if (wrongGuard) this.cue('wrongGuard', q.side, move)
     if (opening) this.cue('opening', q.side, move)
     if (broken) this.cue('shatter', side, move)
-    if (punish) this.cue('punish', side, move)
+    if (punish) this.cue('punish', side, move, damage)
     if (cinema) {
       this.sequence = { kind: 'ultimate', side, tick: 0, stage: -1, pending: 52 - damage }
       this.cue('ultimate', side, move)
