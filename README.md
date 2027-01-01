@@ -154,7 +154,7 @@ Press the next button as the previous hit lands. A miss breaks the string. Block
 
 Start with **Settings → Graphics → Auto**. The game tries hardware WebGPU first. WebGL 2 supports browsers without WebGPU and is the first choice for a software-only adapter. Enable **Show FPS** to see the active renderer and drawing resolution. Append `#webgl` or `#webgpu` to the URL to test a specific path.
 
-- **Auto** adjusts drawing resolution, mesh detail and the number of particles while keeping the simulation at 60 ticks per second. The skyline moves too: clouds drift, water runs, windows go on and off, and a train passes behind Koi Express.
+- **Auto** adjusts drawing resolution, mesh detail and the number of particles while keeping the simulation at 60 ticks per second. The skyline moves too: clouds drift, water runs, windows go on and off, and a train passes behind Koi Express. Each place has its own quiet sound under the music.
 - **Light** comes from the sky you see: the sun or moon on one side and the city, the snow or the sea on the other. Blows light the bodies around them for a few frames. Most of the work is baked into the fighters ahead of time, so a phone gets the same light as a desktop.
 - **From Balanced up**, the floor reflects the fighters and the air moves: drizzle over Koi Express, petals at Moon Gate, snow on Cloudbreak. Speed keeps the light and the marks under their feet and leaves out the rest.
 - **Speed** uses the smallest drawing buffer. **Balanced** uses a fixed detail level and up to 1.75× pixel density. **Ultra** uses the full geometry with a budget of up to 8.36 million pixels. Select Ultra before reloading if you want the browser to request multisampling at startup.

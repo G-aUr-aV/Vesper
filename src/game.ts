@@ -1492,6 +1492,7 @@ export class Game {
   tick(dt: number, raw = dt) {
     const st = this.stage
     this.sound.travel(st.env.current)
+    this.sound.breathe(st.env.wind, st.env.passing)
     if (this.needsSize) this.resize()
     if (this.hud.usingPad !== this.controls.padActivity) this.applyInput()
     if (

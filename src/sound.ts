@@ -2,6 +2,7 @@ import { art } from './assets.ts'
 import { moves, legs, star, type Identity, type Playable } from './sim/moves.ts'
 import type { Cue, Fight } from './sim/fight.ts'
 import type { Arena } from './arenas.ts'
+import { bed, type Bed } from './ambience.ts'
 
 const bank = [
   'round1',
@@ -78,6 +79,11 @@ export class AudioDesk {
   private playing?: { venue: Arena; source: AudioBufferSourceNode; gain: GainNode }
   private loading?: Arena
   private absent = new Set<Arena>()
+  // The place itself, under the music: one bed for the arena, and its train.
+  private place?: GainNode
+  private beds = new Map<Bed, { source: AudioBufferSourceNode; gain: GainNode }>()
+  private brewing?: Arena
+  private air = { wind: 0, train: 0, pace: 1 }
   private pair: Identity[] = []
   private pending = new Set<Clip>()
   cast(first: Identity, second: Identity) {
@@ -118,11 +124,15 @@ export class AudioDesk {
         this.tone.Q.value = 0.4
         this.score.connect(this.tone)
         this.tone.connect(this.bus)
+        this.place = ctx.createGain()
+        this.place.gain.value = 0
+        this.place.connect(this.tone)
         this.volume()
         // Fetch the small foley first. Missing sound files never block combat.
         this.loadCast()
         for (const name of bank) void this.decode(ctx, name)
         void this.theme()
+        void this.surround()
       }
       if (this.ctx.state !== 'running')
         void this.ctx.resume().catch(() => {
@@ -161,6 +171,70 @@ export class AudioDesk {
     if (this.venue === venue) return
     this.venue = venue
     void this.theme()
+    void this.surround()
+  }
+  // Lay the sound of the place under the fight. It is worked out in short slices,
+  // so that not even the first one costs a frame.
+  private async surround() {
+    const { ctx, place } = this
+    if (!ctx || !place || !this.enabled || this.brewing === this.venue || this.beds.has(this.venue)) return
+    const venue = (this.brewing = this.venue)
+    const made: [Bed, AudioBuffer][] = []
+    for (const name of venue === 'neon' ? ([venue, 'train'] as const) : [venue]) {
+      const work = bed(name, 24000)
+      while (!work.fill(3000)) {
+        await new Promise((next) => setTimeout(next, 8))
+        if (this.venue !== venue) break
+      }
+      if (this.venue !== venue) break
+      const buffer = ctx.createBuffer(2, work.size, 24000)
+      for (const side of [0, 1]) buffer.copyToChannel(work.channels[side], side)
+      made.push([name, buffer])
+    }
+    if (this.brewing === venue) this.brewing = undefined
+    if (this.venue !== venue) return
+    const t = ctx.currentTime
+    for (const { source, gain } of this.beds.values()) {
+      gain.gain.cancelScheduledValues(t)
+      gain.gain.setTargetAtTime(0, t, 0.25)
+      source.stop(t + 1.5)
+      source.onended = () => gain.disconnect()
+    }
+    this.beds.clear()
+    for (const [name, buffer] of made) {
+      const source = ctx.createBufferSource(),
+        gain = ctx.createGain()
+      source.buffer = buffer
+      source.loop = true
+      gain.gain.setValueAtTime(0, t)
+      if (name !== 'train') gain.gain.setTargetAtTime(1, t, 0.6)
+      source.connect(gain)
+      gain.connect(place)
+      source.start(t)
+      this.beds.set(name, { source, gain })
+    }
+    this.air = { wind: 0, train: 0, pace: 1 }
+  }
+  /** What the scenery is doing: how hard a blow has the air moving, and how near
+   * the train is. Both from 0 up. */
+  breathe(wind: number, train: number) {
+    const { ctx, air } = this
+    if (!ctx || !this.beds.size) return
+    const t = ctx.currentTime,
+      pace = this.pace < 1 ? Math.max(0.38, this.pace ** 0.55) : 1
+    // Only what can be heard to change is worth a line in the schedule.
+    if (Math.abs(wind - air.wind) > 0.05 || (wind < 0.05 && air.wind >= 0.05)) {
+      air.wind = wind < 0.05 ? 0 : wind
+      this.beds.get(this.venue)?.gain.gain.setTargetAtTime(1 + 0.9 * air.wind, t, 0.05)
+    }
+    if (Math.abs(train - air.train) > 0.02 || (train === 0 && air.train > 0)) {
+      air.train = train
+      this.beds.get('train')?.gain.gain.setTargetAtTime(2.6 * train ** 1.5, t, 0.08)
+    }
+    if (pace !== air.pace) {
+      air.pace = pace
+      for (const { source } of this.beds.values()) source.playbackRate.setTargetAtTime(pace, t, 0.04)
+    }
   }
   // A small hosted build carries the rooftop theme alone. It plays everywhere.
   private tune(): Arena {
@@ -212,9 +286,12 @@ export class AudioDesk {
     this.bus!.gain.setTargetAtTime(this.enabled ? 0.74 : 0, t, 0.023)
     this.score!.gain.cancelScheduledValues(t)
     this.score!.gain.setTargetAtTime(this.music ? this.level : 0, t, 0.11)
+    this.place!.gain.cancelScheduledValues(t)
+    this.place!.gain.setTargetAtTime(this.state === 'match' ? 0.2 : 0.09, t, 0.3)
     this.tone!.frequency.cancelScheduledValues(t)
     this.tone!.frequency.setTargetAtTime(this.state === 'pause' ? 640 : 20000, t, 0.09)
     void this.theme()
+    void this.surround()
   }
   set(state: AudioDesk['state']) {
     if (state !== 'match') this.silence()
@@ -378,9 +455,9 @@ export class AudioDesk {
     this.score.gain.setTargetAtTime(level * (1 - depth), t, 0.007)
     this.score.gain.setTargetAtTime(level, t + hold, 0.16)
   }
-  // Close the music down to its bass for the length of a knockout.
+  // Close the music and the place down to their bass for the length of a knockout.
   muffle(hold: number) {
-    if (!this.ctx || !this.tone || !this.music) return
+    if (!this.ctx || !this.tone) return
     const t = this.ctx.currentTime
     this.tone.frequency.cancelScheduledValues(t)
     this.tone.frequency.setTargetAtTime(310, t, 0.02)
