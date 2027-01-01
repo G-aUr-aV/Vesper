@@ -188,7 +188,7 @@ export class AudioDesk {
       }
       if (this.venue !== venue) break
       const buffer = ctx.createBuffer(2, work.size, 24000)
-      for (const side of [0, 1]) buffer.copyToChannel(work.channels[side], side)
+      for (const side of [0, 1]) buffer.getChannelData(side).set(work.channels[side])
       made.push([name, buffer])
     }
     if (this.brewing === venue) this.brewing = undefined
