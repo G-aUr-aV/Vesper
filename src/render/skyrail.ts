@@ -207,6 +207,7 @@ export function skyrail(pane: Pane) {
   material.blendSrc = T.OneFactor
   material.blendDst = T.OneMinusSrcAlphaFactor
   material.transparent = true
+  material.forceSinglePass = true
   const mesh = new T.Mesh(geometry, material)
   mesh.frustumCulled = false
   mesh.renderOrder = 6

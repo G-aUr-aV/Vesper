@@ -19,6 +19,7 @@ import { follow, illuminate, light } from './light'
 import { beacon, evening, nightfall, trails } from './evening'
 import { living, lifeOf } from './living'
 import { skyrail } from './skyrail'
+import { trim } from './trim'
 import { weather } from './weather'
 import { art } from '../assets'
 import { arenas, crown } from '../arenas'
@@ -156,11 +157,14 @@ function roof(map: T.Texture) {
 
 export async function district(scene: T.Scene) {
   const load = new T.TextureLoader()
-  let [skyline, floor, life] = await Promise.all([
+  const props = trim()
+  let [skyline, floor, life, pieces] = await Promise.all([
     load.loadAsync(art('panorama.webp')),
     load.loadAsync(art('mat.webp')),
     lifeOf('panorama'),
+    props.load('panorama'),
   ])
+  props.choose('panorama', pieces)
   skyline.wrapS = T.RepeatWrapping
   const scenery = living(skyline, life)
   scenery.choose('panorama', skyline, life)
@@ -203,14 +207,15 @@ export async function district(scene: T.Scene) {
   async function choose(venue: Arena) {
     const token = ++request
     if (venue === current) return
-    const [view, mat, map, cars] = await Promise.all([
+    const [view, mat, map, sheet, cars] = await Promise.all([
       load.loadAsync(art(venue + '.webp')),
       load.loadAsync(art(venue === 'panorama' ? 'mat.webp' : venue + '-mat.webp')),
       lifeOf(venue),
+      props.load(venue),
       venue === 'neon' ? train.load() : null,
     ])
     if (request !== token) {
-      for (const late of [view, mat, map, cars]) late?.dispose()
+      for (const late of [view, mat, map, sheet, cars]) late?.dispose()
       return
     }
     view.wrapS = T.RepeatWrapping
@@ -221,6 +226,7 @@ export async function district(scene: T.Scene) {
     life = map
     scenery.choose(venue, view, map)
     train.choose(cars)
+    props.choose(venue, sheet)
     deck.material.map = floor = mat
     illuminate(venue, arenas[venue].u)
     air.choose(venue)
@@ -230,18 +236,22 @@ export async function district(scene: T.Scene) {
   air.choose(current)
   const contacts = marks()
   deck.add(contacts.group)
-  scene.add(sky, deck, air.mesh)
+  scene.add(sky, deck, props.mesh, air.mesh)
   const forward = new T.Vector3()
   function update(actors: Actor[], tier: number, dt: number, still: boolean) {
     air.update(dt, tier, still)
     scenery.update(dt, tier > 0 && !still)
     train.update(still)
+    // The streamers on that side snap when the train goes by.
+    if (train.near > 0) props.draught(-2, 2, train.near * 0.9)
+    props.update(dt, !still, deck.visible, scenery.wind)
     for (const actor of actors) actor.stand(deck.visible && tier > 0 ? floor : null, tier > 1)
     if (deck.visible) contacts.update(actors)
   }
   function render(gl: T.WebGPURenderer, camera: T.PerspectiveCamera) {
     camera.getWorldDirection(forward)
     follow(camera)
+    props.view(camera)
     const a = Math.atan2(forward.x, -forward.z)
     const side = camera.position.x * Math.cos(a) + camera.position.z * Math.sin(a)
     const h = 160 * Math.tan((camera.fov * Math.PI) / 360)
@@ -287,6 +297,7 @@ export async function district(scene: T.Scene) {
   // A blow at this spot of the ring, seen from where the camera stands.
   const spot = new T.Vector3()
   function stir(x: number, y: number, z: number, power: number, camera: T.Camera) {
+    props.stir(x, z, power)
     spot.set(x, y, z).project(camera)
     scenery.stir(
       offset.x + (spot.x * 0.5 + 0.5) * repeat.x,
