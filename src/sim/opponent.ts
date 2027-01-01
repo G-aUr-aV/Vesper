@@ -24,29 +24,29 @@ const style = {
     breather: 92,
   },
   rival: {
-    delay: 17,
-    think: 23,
-    aggression: 0.46,
-    defend: 0.41,
+    delay: 19,
+    think: 28,
+    aggression: 0.4,
+    defend: 0.3,
     spacing: 0.9,
-    combo: 0.26,
-    nerve: 0.1,
-    wary: 0.44,
-    memory: 0.9,
-    lead: 250,
-    breather: 72,
+    combo: 0.21,
+    nerve: 0.05,
+    wary: 0.33,
+    memory: 0.85,
+    lead: 170,
+    breather: 88,
   },
   veteran: {
     delay: 16,
     think: 19,
-    aggression: 0.55,
-    defend: 0.49,
+    aggression: 0.52,
+    defend: 0.46,
     spacing: 0.94,
     combo: 0.41,
     nerve: 0.24,
     wary: 0.53,
     memory: 0.95,
-    lead: 420,
+    lead: 340,
     breather: 48,
   },
   ace: {
@@ -86,12 +86,12 @@ const manner: Record<
   Identity,
   { gap: number; rush: number; bait: number; grab: number; flow: readonly [number, number, number, number] }
 > = {
-  kaia: { gap: 1.1, rush: 0.3, bait: 0.1, grab: 0.1, flow: [1, 1, 1, 1] },
-  elara: { gap: 1.24, rush: 0.44, bait: 0.24, grab: 0.06, flow: [1.25, 1.25, 1.25, 1.25] },
+  kaia: { gap: 1.1, rush: 0.3, bait: 0.1, grab: 0.1, flow: [1.3, 1.25, 1.2, 1.2] },
+  elara: { gap: 1.24, rush: 0.44, bait: 0.24, grab: 0.06, flow: [1.3, 1.5, 1.2, 0.8] },
   rumi: { gap: 0.98, rush: 0.76, bait: 0.08, grab: 0.08, flow: [1.5, 1.05, 1.3, 1.35] },
-  zuri: { gap: 1.26, rush: 0.18, bait: 0.47, grab: 0.07, flow: [0.45, 1.3, 1.25, 1.2] },
+  zuri: { gap: 1.26, rush: 0.18, bait: 0.47, grab: 0.07, flow: [0.3, 0.7, 1.05, 1.05] },
   veyra: { gap: 1.12, rush: 0.17, bait: 0.18, grab: 0.1, flow: [0.6, 0.4, 0.4, 0.4] },
-  tara: { gap: 1.0, rush: 0.22, bait: 0.04, grab: 0.22, flow: [1, 1.2, 1.15, 1.1] },
+  tara: { gap: 1.0, rush: 0.22, bait: 0.04, grab: 0.22, flow: [1.1, 1.55, 1.5, 1.4] },
   vesper: { gap: 1.28, rush: 0.25, bait: 0.6, grab: 0.05, flow: [1.1, 1.3, 1.3, 1.4] },
 }
 type Intention = 'in' | 'out' | 'hold' | 'low' | 'left' | 'right' | 'wait'
@@ -582,12 +582,13 @@ export class Corner {
     if (!exposed) this.openAt = -1
     else if (this.openAt < 0) this.openAt = t
     const noticed = exposed && t - this.openAt >= p.delay * 0.55
+    const nearing = opponent.airForward > 0.6 || d < 1.35
     // See a jump once, and have a guard up by the time it lands. Somebody who
     // comes that way all the time is expected.
-    if (opponent.action === 'jump' && opponent.airForward > 0.6 && this.leapt !== opponent.leaptAt) {
+    if (opponent.action === 'jump' && nearing && this.leapt !== opponent.leaptAt) {
       this.leapt = opponent.leaptAt
-      this.leapAt = r() < defend + (rookie ? 0 : this.leaps * 0.45) ? t + Math.round(p.delay * 0.8) : 0
-      this.leaps = Math.min(1, this.leaps + 0.14)
+      this.leapAt = r() < defend + (rookie ? 0 : this.leaps * 0.6) ? t + Math.round(p.delay * 0.8) : 0
+      this.leaps = Math.min(1, this.leaps + 0.22)
     }
     if (this.leapAt && t >= this.leapAt) {
       this.leapAt = 0
@@ -599,7 +600,7 @@ export class Corner {
       opponent.action === 'jump' &&
       opponent.airTime > 7 &&
       opponent.airTime < 13 &&
-      opponent.airForward > 0.6 &&
+      nearing &&
       d < 1.55 &&
       this.weighed !== -2 - opponent.airTime &&
       r() < p.defend * 0.13 * (1 - this.leaps)

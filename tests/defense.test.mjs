@@ -33,6 +33,7 @@ test('Guard cancels unstarted inputs in hit pause, but leaves the committed stri
   for (let i = 0; i < moves.cabecada.start; i++) g.step(idle())
   assert.ok(g.freeze)
   g.step(tap('A'))
+  for (let i = 0; i < 3; i++) g.step(idle())
   while (g.freeze) g.step(guard)
   g.step(guard)
   assert.equal(g.players[0].action, 'cabecada')
@@ -207,7 +208,10 @@ test('strings, a new opener and a counter-hit all reset or avoid the repeat puni
   assert.ok(!mix.cues.some((c) => c.event === 'opening'))
   const reverse = duel('zuri')
   for (let t = 0; t < 90; t++)
-    reverse.step(t === 0 || t === 54 ? tap('B') : idle(), t === 24 ? tap('A') : guard)
+    reverse.step(
+      t === 0 || t === 54 ? tap('B') : idle(),
+      t === 24 ? tap('A') : t > 24 && t < 29 ? idle() : guard,
+    )
   assert.deepEqual(
     reverse.log.map((h) => h.move),
     ['cabecada', 'jab', 'cabecada'],
@@ -387,7 +391,7 @@ test('a 200 ms response punishes a close repeat but ordinary quick strikes stay 
   for (const hero of identities) {
     const g = duel(hero)
     g.step(tap('A'), guard)
-    for (let t = 0; t < moves[roster[hero].moves.A].start; t++) g.step(guard, guard)
+    for (let t = 0; t < moves[roster[hero].moves.A].start; t++) g.step(t > 3 ? guard : idle(), guard)
     assert.ok(g.log[0]?.blocked)
     g.step(guard, tap('A'))
     for (let t = 0; t < 20; t++) g.step(guard, idle())

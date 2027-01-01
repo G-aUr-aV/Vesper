@@ -154,7 +154,8 @@ test('Break ends a combo for half a bar, and a rival who waits for it gets a fre
   const bait = ring('kaia', 'elara')
   const [p, q] = bait.players
   q.power = HALF
-  const mine = { 0: tap('A'), hold: guard },
+  // Guard goes up a moment after the jab. Any sooner and the two are a throw.
+  const mine = { 0: tap('A'), 1: idle(), 2: idle(), 3: idle(), 4: idle(), hold: guard },
     theirs = {}
   let free = false
   const cues = play(bait, 90, mine, theirs, (t) => {

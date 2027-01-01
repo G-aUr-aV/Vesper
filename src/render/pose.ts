@@ -1319,6 +1319,9 @@ export class Animator {
   falling = false
   talking = false
   facing = new Q()
+  // Which way each hand faces while it rests on the floor.
+  palms = [new Q(), new Q()]
+  planted = [false, false]
   strideMix = new V()
   soles = [0, 1].map(() => ({ fixed: false, world: v(), offset: v() }))
   constructor(actor: Actor) {
@@ -1568,10 +1571,19 @@ export class Animator {
       // turned whichever way its forearm already faces.
       a.end.quaternion.identity()
       const press = posted.has(action) ? ramp(0.24, 0.08, hand.y) : 0
-      if (press) {
+      if (press || this.planted[i]) {
         forearm.multiply(roll)
         const palm = new Q(0, forearm.y, 0, forearm.w).normalize()
-        a.end.quaternion.copy(forearm).invert().multiply(forearm.slerp(palm, press))
+        const local = forearm.clone().invert()
+        forearm.slerp(palm, press)
+        // A forearm that rolls past upright would turn the hand half round in
+        // one picture. Once it has touched the floor, a hand turns no faster
+        // than a wrist can, until it has caught up with the arm again.
+        const rest = this.palms[i]
+        if (instant || this.first || !this.planted[i]) rest.copy(forearm)
+        else rest.rotateTowards(forearm, dt * 30)
+        a.end.quaternion.copy(local).multiply(rest)
+        this.planted[i] = press > 0 || rest.angleTo(forearm) > 0.01
       }
       const shin = l.solve(
         i ? p.legR : p.legL,

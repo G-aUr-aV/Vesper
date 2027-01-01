@@ -35,7 +35,9 @@ test('close throws beat guard, can be broken with Jab and lose to duck or a stri
       [p, q] = g.players
     const response = answer === 'duck' ? key('', true, 0, -1) : guard
     g.step(key('A', true), answer === 'hit' ? key('A') : answer === 'trade' ? key('A', true) : response)
-    wait(g, 13, idle(), response)
+    // A guard right behind a strike would make a throw of it, so hers waits.
+    wait(g, 5, idle(), answer === 'hit' ? idle() : response)
+    wait(g, 8, idle(), response)
     if (answer === 'break') g.step(idle(), key('A'))
     wait(g, 48, idle(), response)
     assert.equal(g.sequence, null)
