@@ -164,6 +164,8 @@ export function skin(
     const struck = light.flashColor
       .mul(n.dot(gap.normalize()).mul(0.5).add(0.5).pow(1.6))
       .div(gap.dot(gap).mul(7).add(1))
+      // A face this bright has no features left. It takes less of the light.
+      .mul(skull.mul(-0.62).add(1))
       .toVar()
     cast.assign(tone.mul(struck.add(1)).mul(ink.rgb))
     blow.assign(struck.mul(0.2))
