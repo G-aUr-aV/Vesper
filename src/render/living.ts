@@ -1,5 +1,7 @@
 import * as T from 'three/webgpu'
 import {
+  dFdx,
+  dFdy,
   float,
   Fn,
   fract,
@@ -15,6 +17,7 @@ import {
   vec3,
 } from 'three/tsl'
 import { evening } from './evening'
+import { light } from './light'
 import { art } from '../assets'
 import type { Arena } from '../arenas'
 
@@ -58,8 +61,13 @@ export const lifeOf = async (venue: Arena) => {
 
 export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
   const view = texture(painting),
+    // The same painting through a lens that is looking at somebody close by.
+    blur = texture(painting),
     life = texture(map)
+  // How close the lens is looking: 0 across a ring, 1 into a face.
+  const near = uniform(0)
   const on = uniform(1),
+    fine = uniform(new T.Vector2(1, 1)),
     // The window onto the panorama: its corner, then its size.
     pane = uniform(new T.Vector4(0, 0, 1, 1)),
     // Width of the panorama over its height, so that rings stay round.
@@ -130,6 +138,9 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
       // The ring of a blow bends what it passes, water and cloud most of all,
       // and every lamp it crosses flares.
       const lamp = alive.b
+      // What kind of lamp it is, read from one spot of the map. Between two kinds
+      // the map passes through a third, and that is only the edge of the first.
+      const kind = life.sample(at.mul(fine).floor().add(0.5).div(fine)).b.toVar()
       If(ring.w.greaterThan(0.001), () => {
         const gap = at.sub(ring.xy).mul(vec2(wide, 1)).toVar()
         const far = gap.length().toVar()
@@ -150,16 +161,18 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
           .mul(sin(clock.mul(4.1).add(across.mul(23))))
           .mul(0.13)
           .mul(smoothstep(0.1, 0.25, lamp))
-          .mul(step(lamp, 0.42))
+          .mul(step(0.1, kind))
+          .mul(step(kind, 0.42))
         const cell = at.mul(vec2(wide, 1)).mul(74).floor()
         const luck = fract(sin(cell.dot(vec2(12.9898, 78.233))).mul(43758.5453)).toVar()
         out.assign(
           smoothstep(0.1, -0.1, sin(clock.mul(luck.mul(0.5).add(0.22)).add(luck.mul(97))))
             .mul(step(0.72, luck))
-            .mul(step(0.42, lamp))
-            .mul(step(lamp, 0.62)),
+            .mul(step(0.42, kind))
+            .mul(step(kind, 0.62))
+            .mul(near.oneMinus()),
         )
-        shine.mulAssign(flame.add(1).mul(mix(float(1), buzz, step(0.62, lamp))))
+        shine.mulAssign(flame.add(1).mul(mix(float(1), buzz, step(0.62, kind))))
       })
       puff.assign(alive.r)
       pull.assign(
@@ -176,11 +189,21 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
         .add(sin(at.x.mul(TAU * 3)).mul(0.16))
         .add(at.y.mul(0.9)),
     ).toVar()
-    const paint = view.sample(at.add(shift).sub(pull.mul(phase.sub(0.5)))).rgb.toVar()
-    If(puff.greaterThan(0.004), () => {
+    // Say how far apart two pixels are. Left to guess it from places that move
+    // on their own, the card draws a box around every window.
+    const run = dFdx(at).toVar(),
+      fall = dFdy(at).toVar()
+    const paint = view
+      .sample(at.add(shift).sub(pull.mul(phase.sub(0.5))))
+      .grad(run, fall)
+      .rgb.toVar()
+    If(near.greaterThan(0.01), () => {
+      paint.assign(mix(paint, blur.sample(at.add(shift)).grad(run, fall).rgb, near))
+    })
+    If(puff.greaterThan(0.004).and(near.lessThan(0.99)), () => {
       const late = fract(phase.add(0.5))
       const other = view.sample(at.add(shift).sub(pull.mul(late.sub(0.5)))).level(float(0)).rgb
-      paint.assign(mix(paint, other, phase.mul(2).sub(1).abs()))
+      paint.assign(mix(paint, other, phase.mul(2).sub(1).abs().mul(near.oneMinus())))
     })
     // A window that is out takes the colour of the wall around it, and only what
     // burns brighter than its wall flares up as the ring goes by.
@@ -190,7 +213,9 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
       paint.assign(mix(paint, wall.mul(0.9), lit.mul(out).mul(0.9)))
       paint.mulAssign(lit.mul(flare).mul(1.5).add(1))
     })
-    return paint.mul(shine)
+    // The sun and the lamps are as bright as paint can be. Let them be more.
+    const hot = smoothstep(0.66, 0.97, paint.dot(vec3(0.34, 0.5, 0.16))).mul(light.heat)
+    return paint.mul(shine).mul(hot.mul(0.42).add(1))
   })
 
   let age = 9,
@@ -199,6 +224,13 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
   return {
     color: color as () => T.Node<'vec3'>,
     pane,
+    near,
+    blur,
+    /** Pictures of the painting through the two lenses, once there are any. */
+    focus(fight: T.Texture, close: T.Texture) {
+      view.value = fight
+      blur.value = close
+    },
     /** How hard the last blow still has the air moving. */
     get wind() {
       return wind
@@ -213,8 +245,10 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
     },
     choose(venue: Arena, painting: T.Texture<HTMLImageElement>, map: T.Texture) {
       const nature = natures[venue]
-      view.value = painting
+      view.value = blur.value = painting
       life.value = map
+      const grid = map.image as { width: number; height: number }
+      fine.value.set(grid.width, grid.height)
       wide.value = painting.image.width / painting.image.height
       drift.value.set(...nature.drift)
       breath.value = nature.breath

@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import { materialColor } from 'three/tsl'
 import { light } from './light.ts'
 import type { Actor } from './model.ts'
 import type { Cue, Combatant } from '../sim/fight.ts'
@@ -149,7 +150,7 @@ class Sparks {
     this.geom.setIndex(new T.BufferAttribute(order, 1))
     this.geom.setAttribute('position', this.pos)
     this.geom.setAttribute('color', this.rgba)
-    const mat = new T.MeshBasicMaterial({
+    const mat = new T.MeshBasicNodeMaterial({
       vertexColors: true,
       transparent: true,
       blending: T.AdditiveBlending,
@@ -158,6 +159,7 @@ class Sparks {
       forceSinglePass: true,
       depthWrite: false,
     })
+    mat.colorNode = materialColor.mul(light.heat.mul(0.6).add(1))
     this.mesh = new T.Mesh(this.geom, mat)
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 8

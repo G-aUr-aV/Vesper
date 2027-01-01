@@ -222,9 +222,11 @@ export function trim() {
       // What burns keeps its colour when night is called down.
       color.assign(mix(color, nightfall(color), light.night.mul(0.85).mul(burn.min(1).oneMinus())))
     })
-    const lit = color.mul(burn.sub(1).max(0).mul(0.9).add(1)).mul(ink.a)
+    // The flame in a lantern is brighter than its paper.
+    const flame = smoothstep(0.7, 0.98, color.r.min(color.g)).mul(burn).mul(light.heat)
+    const lit = color.mul(burn.sub(1).max(0).mul(0.9).add(1)).mul(flame.mul(0.9).add(1)).mul(ink.a)
     const fade = smoothstep(1, 0, at.length()).toVar()
-    const glow = halo.mul(fade.mul(fade)).mul(burn)
+    const glow = halo.mul(fade.mul(fade)).mul(burn).mul(light.heat.mul(-0.25).add(1))
     return mix(vec4(lit, ink.a), vec4(glow, 0), soft)
       .mul(seen)
       .mul(vec4(vec3(mix(light.dim, 1, burn.mul(0.4).min(0.4))), 1))
