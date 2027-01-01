@@ -11,6 +11,8 @@ import { light } from './light'
 import { evening } from './evening'
 import { expression, speaking } from './face'
 import type { Drama } from '../drama'
+import { throwOf } from '../orbit'
+import type { Shot } from '../orbit'
 import { breeze } from './weather'
 import type { Cue, Combatant } from '../sim/fight'
 import { Fight, HP, delta } from '../sim/fight'
@@ -25,14 +27,6 @@ function ease(a: number, b: number, t: number) {
 }
 const blend = (dt: number, damping: number) => 1 - exp(-Math.min(0.13, dt) * damping)
 
-type CameraFrame = {
-  x: number
-  z: number
-  bearing: number
-  height: number
-  center: number
-  elevation: number
-}
 type Loss = (reason: string) => void
 type Portrait = { actor: Actor; anim: Animator }
 function software(gl: T.WebGPURenderer) {
@@ -106,7 +100,9 @@ export class Stage {
   // How bright the star is that follows the Arcade from place to place.
   watched = 0
   private cut = 0
-  focus: CameraFrame = { x: 0, z: 0, bearing: 0, height: 2.38, center: 0.945, elevation: 0.298 }
+  /** Somebody else's hand on the camera. It is shown the shot the game would take. */
+  rig: ((shot: Readonly<Shot>, snap: boolean) => Shot | null) | null = null
+  focus: Shot = { x: 0, z: 0, bearing: 0, height: 2.38, center: 0.945, elevation: 0.298 }
   target = new T.Vector3()
   lean = 0
   zoom = 0
@@ -432,7 +428,7 @@ export class Stage {
     const way = play.cuts % 2 ? 1 : -1
     const head = this.pair[focus].bones.Head.matrixWorld.elements
     const near = -turn * -room
-    const frame: CameraFrame = { x: 0, z: 0, bearing: 0, height: 2.3, center: 1, elevation: 0.05 }
+    const frame: Shot = { x: 0, z: 0, bearing: 0, height: 2.3, center: 1, elevation: 0.05 }
     // The words sit across the foot of the picture, so nobody's chin does.
     const sink = upright ? 0.17 : 0.09
     switch (shot) {
@@ -477,7 +473,7 @@ export class Stage {
     if (moved || this.snapFrame) Object.assign(this.focus, frame)
     else {
       const k = blend(dt, 9)
-      for (const key of Object.keys(frame) as (keyof CameraFrame)[])
+      for (const key of Object.keys(frame) as (keyof Shot)[])
         this.focus[key] = lerp(this.focus[key], frame[key], k)
     }
     this.snapFrame = false
@@ -835,13 +831,13 @@ export class Stage {
     frame.x += 0.055 * this.lean * cos(focus.bearing)
     frame.z += 0.055 * this.lean * sin(focus.bearing)
     frame.bearing += 0.016 * this.lean
-    this.lens(frame, this.reduced ? 0 : this.fx.intensity)
+    const held = this.rig?.(frame, snap)
+    this.lens(held ?? frame, held || this.reduced ? 0 : this.fx.intensity)
   }
-  lens(frame: CameraFrame, shake: number) {
+  lens(frame: Shot, shake: number) {
     const { cam } = this
     const { x, z, height, center, elevation, bearing } = frame
-    const f = height / (2 * Math.tan((cam.fov * PI) / 360))
-    const radius = f * (1 - 0.014 * shake)
+    const radius = height * throwOf * (1 - 0.014 * shake)
     const dx = sin(this.time * 171.35) * 0.022 * shake
     const dy = cos(this.time * 139.97) * 0.018 * shake
     cam.position.set(x - radius * sin(bearing) + dx, center + elevation + dy, z + radius * cos(bearing))
@@ -850,7 +846,9 @@ export class Stage {
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld(true)
   }
-  draw(game: Fight | null, s: number, dt: number, cues: Cue[] = []) {
+  // Without `show` everything moves and nothing is drawn, to catch up with a
+  // moment somebody has jumped to.
+  draw(game: Fight | null, s: number, dt: number, cues: Cue[] = [], show = true) {
     // Advance the skinning cache once per presented pose.
     this.gl.updateFrame(dt)
     this.time += dt
@@ -884,7 +882,7 @@ export class Stage {
       if (game.phase === 'result') this.outro += dt
       const frozen = game.freeze > 0
       for (const p of game.players) this.position(p, s, game, dt * game.rate)
-      if (game.phase === 'result' && game.result != null && !this.reduced)
+      if (game.phase === 'result' && game.result != null && !this.reduced && !this.rig)
         this.pair[1 - game.result].figure.visible = false
       for (const c of cues) {
         const p = game.players[c.side],
@@ -920,6 +918,28 @@ export class Stage {
       )
     }
     this.lastGame = game
-    this.env.render(this.gl, this.cam)
+    if (show) this.env.render(this.gl, this.cam)
+  }
+  /** The same moment again, at the size of a poster. The screen gets its own back. */
+  poster(edge: number, take: (canvas: HTMLCanvasElement) => void) {
+    const { canvas, gl } = this,
+      { width, height } = canvas
+    const k = min(edge, this.limit) / max(width, height)
+    gl.setSize(Math.round(width * k), Math.round(height * k), false)
+    for (const actor of this.pair) actor.detail(2)
+    this.env.render(gl, this.cam)
+    take(canvas)
+    gl.setSize(width, height, false)
+    this.setDetail(false)
+    this.env.render(gl, this.cam)
+  }
+  private get limit() {
+    const backend = this.gl.backend as any
+    if (backend.isWebGPUBackend) return backend.device.limits.maxTextureDimension2D as number
+    const webgl = this.gl.getContext() as WebGL2RenderingContext
+    return min(
+      ...(webgl.getParameter(webgl.MAX_VIEWPORT_DIMS) as Int32Array),
+      webgl.getParameter(webgl.MAX_RENDERBUFFER_SIZE),
+    )
   }
 }

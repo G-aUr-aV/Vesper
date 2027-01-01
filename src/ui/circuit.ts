@@ -44,7 +44,7 @@ export function arenaScreen(selected: Arena, open = false) {
     'venuePanel',
   )
 }
-export function circuitScreen(p: Progress, hero: Identity) {
+export function circuitScreen(p: Progress, hero: Identity, tapes = 0) {
   const c = p.career
   const victories = c.wins === 1 ? 'win' : 'wins'
   const saved = p.resume('arcade', hero),
@@ -58,6 +58,7 @@ export function circuitScreen(p: Progress, hero: Identity) {
   <button data-do="survival">${banner(survival, 'Survival', streak ? 'Resume · Bout ' + (streak.stage + 1) : 'Best streak · ' + c.survival)}<span>${streak ? `Continue with ${roster[hero].name} at ${streak.hp} HP and ${streak.meter}% meter.` : 'Keep your meter. Recover 190 HP after each win. One loss ends the run.'}</span></button>
   </div><div class="menuList">
   ${item('records', 'Medals', `<b>${c.wins} ${victories} · ${c.xp} XP</b>${icon('right')}`)}
+  ${item('replays', 'Replays', `<b>${tapes || ''}</b>${icon('film')}`)}
   ${item('wardrobe', 'Outfits & colors', icon('wardrobe'))}
   </div>`,
     'circuitPanel',
@@ -141,7 +142,7 @@ export function wardrobeScreen(p: Progress, hero: Identity, view: Look) {
     <div class="orbitKeys">${square('left', 'Rotate left', 'back')}<span>${icon('orbit')} Drag to rotate</span>${square('right', 'Rotate right', 'right')}</div>
     ${square('back', 'Close outfits', 'close')}`
 }
-export function summaryScreen(p: Progress, g: Fight, tally: Tally, medal: string) {
+export function summaryScreen(p: Progress, g: Fight, tally: Tally, medal: string, taped = false) {
   const r = p.run!
   const won = g.result === 0
   const endless = r.track === 'survival'
@@ -165,7 +166,7 @@ export function summaryScreen(p: Progress, g: Fight, tally: Tally, medal: string
   return panel(
     lead,
     `${medal}<p class="caption">${sub}</p>${r.cleared ? '' : tape(tally, g.players[0].id, g.players[1].id)}${rewards(p)}<div class="menuList">
-  ${item('advance', again, icon('play'))}${item('home', 'Main menu', icon('back'))}</div>`,
+  ${item('advance', again, icon('play'))}${taped ? item('watch-last', 'Watch replay', icon('film')) : ''}${item('home', 'Main menu', icon('back'))}</div>`,
     'result' + (r.cleared ? ' cleared' : ''),
     false,
   )

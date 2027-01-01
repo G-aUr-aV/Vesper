@@ -367,6 +367,13 @@ export class HUD {
         break
     }
   }
+  /** Somebody has gone to another moment of a replay. Forget what was being said. */
+  rewind(g: Fight) {
+    this.ends = [0, 0]
+    this.noteUntil = 0
+    this.shout('')
+    this.update(g, [], true)
+  }
   update(g: Fight, cues: Cue[], snap = false) {
     const jump = snap || cues.some((c) => c.event === 'bell')
     if (jump) this.opening = true

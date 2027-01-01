@@ -1,5 +1,6 @@
 import { version } from '../../package.json'
 import { icon, emblem, square, wordmark, item } from './art'
+import { cinemaMarkup } from './cinema'
 import { crown, venues } from '../arenas'
 import type { Arena } from '../arenas'
 import { art } from '../assets'
@@ -171,6 +172,7 @@ export function mount() {
     <button data-do="skip-scene">Skip ${icon('next')}</button>
     <div class="speech" aria-hidden="true"><b id="speaker"></b><p id="line"><span><span id="said"></span><span id="unsaid"></span></span></p><span class="onward">${icon('right')}</span></div>
   </section>
+  ${cinemaMarkup}
   <div id="wipe" hidden></div>
   <section id="overlay" role="dialog" aria-modal="true" aria-labelledby="panelTitle" hidden></section>
   <div id="metrics" hidden></div>
@@ -300,14 +302,21 @@ export function faceoff(g: Fight) {
 }
 export const stamp = (grade: Grade, record: boolean) =>
   `<div class="grade" data-grade="${grade}" role="img" aria-label="Grade ${grade}${record ? ', your best with this fighter' : ''}"><b>${grade}</b><small>${record ? 'New best' : 'Grade'}</small></div>`
-export function resultScreen(g: Fight, tally: Tally, medal: string, arena: string) {
+export function resultScreen(
+  g: Fight,
+  tally: Tally,
+  medal: string,
+  arena: string,
+  taped = false,
+  gains = '',
+) {
   const winner = g.result!
   const duel = g.options.mode === 'duel'
   const [hero, rival] = g.players.map((p) => p.id)
   return panel(
     roster[g.players[winner].id].name + ' wins',
     `${medal}${faceoff(g)}${tape(tally, hero, rival)}
- <div class="menuList">${item('again', 'Rematch', icon('next'))}${item('home', 'Main menu', emblem)}</div>`,
+ ${gains}<div class="menuList">${item('again', 'Rematch', icon('next'))}${taped ? item('watch-last', 'Watch replay', icon('film')) : ''}${item('home', 'Main menu', emblem)}</div>`,
     'result',
     false,
     (duel

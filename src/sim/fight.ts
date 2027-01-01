@@ -591,6 +591,10 @@ export class Fight {
     const [a, b] = this.players
     this.bearing += delta(this.bearing, aim(a, b))
   }
+  /** Nothing is left over for the next tick but what the fields say. */
+  get settled() {
+    return !this.reach.length
+  }
   private carry() {
     if (this.reach.length) for (const land of this.reach.splice(0)) land()
   }

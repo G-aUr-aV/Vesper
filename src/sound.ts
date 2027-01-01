@@ -69,6 +69,9 @@ export class AudioDesk {
   lastCry = -1000
   localSide = 0
   network = false
+  /** How fast time is passing in a replay. Everything in it sinks with it. */
+  pace = 1
+  private out?: AudioNode
   state: 'menu' | 'match' | 'pause' = 'menu'
   blocked = false
   venue: Arena = 'panorama'
@@ -107,6 +110,7 @@ export class AudioDesk {
         comp.release.value = 0.15
         this.bus.connect(comp)
         comp.connect(ctx.destination)
+        this.out = comp
         this.score = ctx.createGain()
         // A pause closes a door on the music. A knockout does too, for a moment.
         this.tone = ctx.createBiquadFilter()
@@ -127,6 +131,14 @@ export class AudioDesk {
     } catch {
       this.blocked = true
     }
+  }
+  /** Everything that can be heard, for a recording. Call the second half to let go. */
+  tap(): [MediaStream, () => void] | undefined {
+    const { ctx, out } = this
+    if (!ctx?.createMediaStreamDestination || !out) return
+    const jar = ctx.createMediaStreamDestination()
+    out.connect(jar)
+    return [jar.stream, () => out.disconnect(jar)]
   }
   async read(name: string) {
     const file = await fetch(art(name + '.mp3'))
@@ -217,7 +229,7 @@ export class AudioDesk {
       g = ctx.createGain()
     s.buffer = buf
     g.gain.value = vol
-    s.playbackRate.value = rate
+    s.playbackRate.value = this.pace < 1 ? rate * Math.max(0.38, this.pace ** 0.55) : rate
     s.connect(g)
     if (ctx.createStereoPanner && pan !== 0) {
       const f = ctx.createStereoPanner()
@@ -247,7 +259,8 @@ export class AudioDesk {
   }
   voice(name: Clip, volume = 1, side?: number) {
     this.silence()
-    if (!this.voices || !this.enabled) return
+    // Nobody can say anything at half speed.
+    if (!this.voices || !this.enabled || this.pace < 0.9) return
     if (!this.assets[name] && this.ctx) {
       this.request = { name, expires: performance.now() + 460, volume, side }
       return
