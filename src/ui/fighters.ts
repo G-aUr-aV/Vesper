@@ -18,7 +18,7 @@ export const fighterFiles: Record<
       'Three years on the circuit. One silver medal. Back in town, Elara sends her old sparring partner a message. “Same roof. Midnight. I’m hungry.”',
     ending:
       'Kaia orders the usual. Elara slides the silver medal across the table. “You keep it until next year.”',
-    gear: 'Frost comb',
+    gear: 'Crescent moon',
     color: '#61eaff',
     role: 'Reach',
     habit: 'keeps you at the tip of her kicks. Sidestep one and walk inside.',
@@ -28,7 +28,7 @@ export const fighterFiles: Record<
       'Rumi learned to box behind the drum kit in her brother’s club. When he died, the band fell silent. Tonight she’s here to call Zuri back for one last set.',
     ending:
       'Rumi drops a glove and picks up the sticks. Zuri catches the downbeat. By the second bar, the entire roof is dancing.',
-    gear: 'Prize ribbon',
+    gear: 'Rabbit ears',
     color: '#ff609d',
     role: 'Rushdown',
     habit: 'dashes in behind her gloves and keeps punching. Hold your guard and wait for the gap.',
@@ -38,7 +38,7 @@ export const fighterFiles: Record<
       'Zuri can still hear the last rhythm he played. She’s followed it from the harbor to this rooftop, where his sister waits in pink gloves.',
     ending:
       'Zuri ties her scarf around the empty chair. The first beat is hers. The next three come from Rumi’s gloves.',
-    gear: 'Sunburst',
+    gear: 'Gazelle horns',
     color: '#bdf02e',
     role: 'Evasion',
     habit: 'steps back to make you miss. Walk her down before you swing.',
@@ -48,7 +48,7 @@ export const fighterFiles: Record<
       'Veyra can copy a technique after seeing it once. Her archive holds a thousand forms and one blank page. Only Tara knows what belongs there.',
     ending:
       'Veyra draws Tara’s last step from memory, then tears the page in two. “Tomorrow,” she says, “you can show me again.”',
-    gear: 'Night wings',
+    gear: 'Iris hairpins',
     color: '#dc94ff',
     role: 'Counter',
     habit: 'waits for your mistake and answers it. Throw her while she guards.',
