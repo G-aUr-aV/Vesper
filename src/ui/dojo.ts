@@ -52,7 +52,7 @@ export function dojo(g: Fight, lab: Practice, which: number, device: Device, don
   <div class="guideRow">${s.name}<b>${s.frame}</b></div>
   <div class="history">${presses(lab, device, hero)}</div>
   <h3>Attack timing</h3>
-  <p class="detail">One frame is 1/60 second. Recovery below is on contact. Add four frames on a miss. Grounded cancels can cut recovery short.</p>
+  <p class="detail">One frame is 1/60 second. Recovery below is on contact. A miss adds 6 to 12 frames, more for a heavier strike. Grounded cancels can cut recovery short.</p>
   <table class="frames"><thead><tr><th>Attack</th><th>Start</th><th>Active</th><th>Recover</th><th>Power</th></tr></thead><tbody>
   ${techniques(hero)
     .map((k) => {

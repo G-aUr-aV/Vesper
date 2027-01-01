@@ -8,9 +8,9 @@ Hold **Guard** for high and mid attacks, including Zuri’s Cabeçada. Hold **Do
 
 If your opponent quickly repeats a grounded opener, block it at the right height. **Opening** means their string stopped. Release Guard and press your first strike (**J** on keyboard) to hit back up close. At long range, use the time to reposition. Mixing buttons, taking a hit or pausing for more than a second resets the pattern.
 
-**Guard pressure.** Ordinary strikes cannot break a correct guard. Heavy attacks fill the line under your health faster, while each quick repeat of the same opener adds less pressure. After two thirds of a second without a block, the line drains even if you keep guarding. Release Guard to recover faster.
+**Opening up a guard.** Ordinary strikes cannot break a correct guard. Use a low or a throw against somebody standing, then a mid once they crouch. Tara’s **Citadel** breaks any guard it meets. Other signatures do it only when the line under your health has turned red from a long run of blocks. A perfect guard or a parry stops both the break and the 25 points a blocked signature chips away.
 
-When the line turns **red**, a blocked full-meter signature can break your guard. Tara’s **Citadel** can do this at any pressure level. A perfect guard or parry stops the break and the 25 points of signature chip damage. To open up a defensive opponent, use a low or a throw against standing guard, then switch to a mid when they crouch.
+**Make them miss.** A strike that hits nothing takes longer to recover than one that is blocked, and the heavier it is, the longer it takes. Step back from a swing and the next turn is yours.
 
 ## Spend half a bar
 
@@ -24,7 +24,7 @@ The meter under your name has a mark at the halfway point. What you do with it i
 | A full bar | Arts as the last key of a string             | All of it  | The same signature, and it can’t miss                   |
 | A full bar | Guard + Arts, landed clean and on the ground | All of it  | Your **ultimate**                                       |
 
-So a full bar is one ultimate, one string with a signature at its end, or a lone signature with a Break still in your pocket. The ultimate takes close to a third of a health bar, more than most strings do, but it has to land clean. A lone signature that meets a guard leaves you open to a heavy strike.
+So a full bar is one ultimate, one string with a signature at its end, or a lone signature with a Break still in your pocket. The ultimate takes close to a third of a health bar, more than most strings do, but it has to land clean. A lone signature that meets a guard hands your rival the next turn, and Elara and Zuri pay for it with a heavy strike.
 
 - **Surge:** dash in as your strike lands. It cancels the strike, carries you back into range and gives you time for a second string. It also works when the strike is blocked, which keeps the pressure on without opening the guard.
 - **Break:** press Guard + Dash while you are being hit. The shock ends the combo and pushes your rival away. It deals no damage, and a rival who waits and guards it gets a free hit.
@@ -35,7 +35,7 @@ A few situations also pay off without any meter.
 - **Ring light:** a heavy blow near the edge throws a rival into the light fence and leaves them stunned. Each combo can use the fence once.
 - **Rush strike:** dash toward your rival and press the heavy attack. Every school has its own way to cross open space.
 
-- **Hard fall:** a signature, a rush finish or a throw finish leaves a rival flat on the floor for a third of a second longer. Use it to choose where the next exchange starts.
+- **Hard fall:** a signature, an ultimate or a throw leaves a rival flat on the floor for a third of a second longer. Use it to choose where the next exchange starts.
 
 The hit counter shows only hits that your rival could not have escaped. Longer combos pay less per hit, and a signature at the end keeps most of its damage.
 
@@ -66,7 +66,7 @@ The hit counter shows only hits that your rival could not have escaped. Longer c
 | Perfect guard     | Start guarding within four ticks of contact. A perfect guard relieves pressure and stops chip damage.        |
 | Ultimate          | At full meter, land a grounded Guard + Arts attack. Arts alone throws your signature and keeps half the bar. |
 
-On a phone, you can slide a single thumb from Guard and release on Jab or Cross. Try a backdash to draw out a slow kick, then close the gap before your opponent recovers. Every rival from Rival up learns the string you lean on, and Ace remembers it between rounds.
+Two-button moves don’t need perfect timing. Press either button first, and the second can follow a moment later. On a phone, you can also slide a single thumb from Guard and release on Jab or Cross. Try a backdash to draw out a slow kick, then close the gap before your opponent recovers. Every rival from Rival up learns the string you lean on, and Ace remembers it between rounds.
 
 ## Watch it again
 
@@ -91,7 +91,7 @@ The strip shows both health lines, with a mark at every counter, long combo, sig
 
 ## Getting out
 
-Nothing in Vesper works forever. Rivals and people have the same answers, and a good one uses them.
+Nothing in Vesper works forever. Every rival you meet has the same answers you do, and the good ones use them.
 
 - **Thrown again and again?** Tap Jab as soon as you are grabbed, within a quarter of a second, and you slip out. Ducking lets a grab go over your head.
 - **Caught by the same string?** Guard it at the right height. The third time in a row, its last blow leaves your rival wide open and **Opening** shows, so hit back. A string you repeat is one your rival learns too.

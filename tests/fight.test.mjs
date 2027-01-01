@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Fight, idle, LIMIT, CLOCK, HP, delta } from '../src/sim/fight.ts'
-import { inFlight, moves, roster } from '../src/sim/moves.ts'
+import { identities, inFlight, moves, roster } from '../src/sim/moves.ts'
 
 const duel = (range = 1.01, hero = 'kaia') => {
   const state = new Fight({ hero, difficulty: 'rival', mode: 'duel', seed: 0 })
@@ -331,4 +331,73 @@ test('time-out during a leap finishes the arc and releases the jump pose', () =>
   assert.equal(p.height, 0)
   assert.equal(p.action, 'ready')
   assert.equal(g.cues.filter((c) => c.event === 'land').length, 1)
+})
+test('two thumbs that land a moment apart still make one press', () => {
+  // The strike first and Guard up to three ticks later, or the other way round.
+  const chord = (button, gap, setup = () => {}) => {
+    const g = duel(0.95)
+    setup(g)
+    for (let i = 0; i < 12; i++) {
+      const first = i === Math.max(0, -gap)
+      const held = i >= Math.max(0, gap)
+      g.step({
+        ...idle(),
+        block: held,
+        buttons: button !== 'dash' && first ? [button] : [],
+        dash: button === 'dash' && first,
+      })
+      if (g.sequence) return 'caught'
+      if (['clinch', 'parry', 'roll'].includes(g.players[0].action)) return g.players[0].action
+      if (g.players[0].armed) return 'armed'
+    }
+    return g.players[0].action
+  }
+  for (let gap = -3; gap <= 3; gap++) {
+    assert.match(chord('A', gap), /clinch|caught/, `throw at ${gap}`)
+    assert.equal(chord('B', gap), 'parry', `parry at ${gap}`)
+    assert.equal(chord('dash', gap), 'roll', `roll at ${gap}`)
+    assert.equal(
+      chord('X', gap, (g) => (g.players[0].power = 100)),
+      'armed',
+      `ultimate at ${gap}`,
+    )
+  }
+  // A guard raised later than that is only a guard.
+  assert.notEqual(chord('A', 6), 'clinch')
+  assert.notEqual(chord('B', 6), 'parry')
+})
+test('the second jump of a combo takes her off her feet for every school', () => {
+  for (const hero of identities) {
+    let worst = 0
+    for (let kick = 7; kick < 17; kick++) {
+      const g = duel(0.95, hero)
+      const [a, b] = g.players
+      let most = 0
+      for (let i = 0; i < 600 && b.health > 0 && g.phase === 'fight'; i++) {
+        const io = idle()
+        if (a.action === 'jump' && !a.usedAirMove && !a.buffer.length) io.buttons = ['A']
+        else if (a.action === 'hammer' && a.airContact && !a.buffer.length && a.tick >= kick)
+          io.buttons = ['D']
+        else if ((a.ready || a.action === 'landing') && !g.freeze) {
+          if (g.distance > 1.15) io.x = 1
+          else io.jump = true
+        }
+        g.step(io, idle())
+        if (b.beaten) most = Math.max(most, a.hits)
+      }
+      worst = Math.max(worst, most)
+    }
+    assert.ok(worst <= 8, `${hero} juggled ${worst} hits out of jumps alone`)
+  }
+})
+test('a strike that hits nothing costs more time than one that is blocked', () => {
+  const wait = (range, guard) => {
+    const g = duel(range)
+    const a = g.players[0]
+    let n = 0
+    g.step(tap('D'), { ...idle(), block: guard })
+    while (a.action !== 'ready' && n++ < 120) g.step(idle(), { ...idle(), block: guard })
+    return g.beat
+  }
+  assert.ok(wait(3, false) > wait(1.01, true) + 5)
 })

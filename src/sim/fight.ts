@@ -179,6 +179,10 @@ export class Combatant {
   guardAt = -1000
   guardEdge = -1000
   guardHeld = false
+  // The last strike or dash, counted in samples, so a hit pause still counts.
+  samples = 0
+  pressedAt = -1000
+  pressed: Button | 'dash' | '' = ''
   lastBlock = -1000
   wake = 0
   rollInput = false
@@ -224,6 +228,9 @@ export class Combatant {
   // A combo may fold a body once and hit the ring light once.
   folded = false
   walled = false
+  // How many jumps have landed a strike on her in this combo, and the last.
+  dived = 0
+  divedAt = -1000
   slam = false
   // Blown off both feet by a signature. She lands flat and rises late.
   felled = false
@@ -374,6 +381,8 @@ export const holds = {
   counter: 5,
   fold: 8,
   guard: { light: 4, solid: 5, heavy: 7, special: 9 },
+  // Extra ticks a strike takes to recover when it hits nothing at all.
+  miss: { light: 6, solid: 9, heavy: 12, special: 12 },
 }
 const heft = (m: { power: number; special?: boolean }) =>
   m.special ? 'special' : m.power >= 95 ? 'heavy' : m.power >= 60 ? 'solid' : 'light'
@@ -498,18 +507,20 @@ export class Fight {
   }
   // Sample edge-triggered inputs even during impact hold. Only accepted
   // commands survive recovery; holding a button never repeats an attack.
-  record(p: Combatant, input: Input) {
+  record(p: Combatant, input: Input, hand = true) {
     if (this.phase !== 'fight' && !(this.phase === 'intro' && this.limit - this.elapsed < 8)) return
     if (this.sequence) {
       if (this.sequence.kind === 'throw' && this.sequence.side !== p.side && input.buttons.includes('A'))
         p.lastJab = this.beat
       return
     }
+    p.samples++
     if (input.block && !p.guardHeld) {
       // A new guard press supersedes stale inputs, including during hit stop.
       // The current action still recovers normally. Record fresh chords below.
       p.buffer.length = 0
       p.jumpBuffer = p.dashBuffer = 0
+      if (hand) this.chord(p, input)
       // Tapping repeatedly cannot refresh the perfect guard window.
       if (p.ready && this.beat - p.guardEdge >= 15) p.guardAt = this.beat
       p.guardEdge = this.beat
@@ -517,6 +528,8 @@ export class Fight {
     p.guardHeld = input.block
     for (const button of input.buttons) {
       if (button === 'A') p.lastJab = this.beat
+      p.pressed = button
+      p.pressedAt = p.samples
       if (button === 'X' && p.power < 100) {
         this.cue('empty', p.side)
         continue
@@ -530,6 +543,8 @@ export class Fight {
       p.buffer.push({ button, expiry, opener, guard: input.block, low: input.z < -0.29 })
     }
     if (input.dash) {
+      p.pressed = 'dash'
+      p.pressedAt = p.samples
       p.dashBuffer = 8
       p.rollInput = input.block || p.action === 'down'
       const mag = max(0.001, hypot(input.x, input.z))
@@ -542,6 +557,47 @@ export class Fight {
       p.jumpX = input.x
       p.jumpZ = input.z
       p.jumpBuffer = 10
+    }
+  }
+  // Two thumbs never land on the same tick. When Guard follows a strike or a
+  // dash this closely, both were one press, and the strike that had already
+  // begun to move becomes what was meant: a throw, a parry, an ultimate, a
+  // roll or a Break.
+  private chord(p: Combatant, input: Input) {
+    const age = p.samples - p.pressedAt
+    const button = p.pressed
+    if (!button || age > (button === 'dash' ? 4 : 3)) return
+    p.pressed = ''
+    const begun = p.tick <= age && !p.connected
+    if (button === 'dash') {
+      if (begun && p.action === 'step' && !p.surging) {
+        p.enter('ready')
+        p.dashWait = 0
+      }
+      p.dashBuffer = 8
+      p.rollInput = true
+      if (hypot(input.x, input.z) < 0.21) p.queuedX = -1
+    } else if (button === 'X' || button === 'A' || button === 'B') {
+      const fresh = begun && isAttack(p.action) && p.chain === button && !p.airborne
+      if (fresh && button === 'X') {
+        p.armed = true
+        p.power = 0
+        return
+      }
+      if (fresh) {
+        p.enter('ready')
+        p.openedAt = -1000
+        if (p.spark) p.flow = 1
+        p.spark = false
+      }
+      if (button === 'X' && p.power < 100) return
+      p.buffer.push({
+        button,
+        expiry: this.beat + 16,
+        opener: button === 'A' ? 'clinch' : undefined,
+        guard: true,
+        low: input.z < -0.29,
+      })
     }
   }
   step(first: Input, partner?: Input) {
@@ -580,7 +636,7 @@ export class Fight {
         this.lab && this.bot !== 'spar'
           ? { ...idle(), block: this.bot === 'guard' || this.bot === 'low', z: this.bot === 'low' ? -1 : 0 }
           : this.cpu.think(this)
-      this.record(b, second)
+      this.record(b, second, false)
     }
     if (this.sequence) {
       this.perform(this.sequence)
@@ -903,7 +959,7 @@ export class Fight {
     p.jumpBuffer = max(0, p.jumpBuffer - 1)
     if (
       isAttack(was)
-        ? p.tick >= moves[was].end + (!p.connected ? 4 : 0)
+        ? p.tick >= moves[was].end + (!p.connected ? holds.miss[heft(moves[was])] : 0)
         : was === 'roll'
           ? p.tick >= 23
           : was === 'parry'
@@ -1337,9 +1393,17 @@ export class Fight {
     q.variation = fromLead(move) ? 0 : 1
     q.impact = clamp(raw / 125, 0.25, 1)
     if (!blocked) q.reaction = reaction(move)
-    if (!blocked && count === 1) q.folded = q.walled = false
+    if (!blocked && count === 1) {
+      q.folded = q.walled = false
+      q.dived = 0
+      q.divedAt = -1000
+    }
+    if (!blocked && inFlight(move) && p.leaptAt !== q.divedAt) {
+      q.dived++
+      q.divedAt = p.leaptAt
+    }
     q.slam = !blocked && !q.walled && !q.airborne && !launches(move) && (heavy(move) || counter)
-    q.damage = blocked ? max(7, Math.round(0.42 * m.stun)) : m.stun + (counter ? 4 : 0) + (tip ? 2 : 0)
+    q.damage = blocked ? max(6, Math.round(0.36 * m.stun)) : m.stun + (counter ? 4 : 0) + (tip ? 2 : 0)
     if (opening) {
       // A predictable strike bounces off the guard. No string cancel.
       // Leave time to answer with any school's first strike at close range.
@@ -1348,7 +1412,9 @@ export class Fight {
       p.damage = stagger
       q.damage = 3
     }
-    const toss = !blocked && (launches(move) || q.airborne)
+    // The second jump to land in one combo takes her off her feet. Nobody keeps
+    // a rival standing by leaping at her again and again.
+    const toss = !blocked && (launches(move) || q.airborne || (inFlight(move) && q.dived > 1))
     const fold = !blocked && !toss && counter && !q.folded && crushes(move)
     if (fold) {
       q.enter('crumple')
