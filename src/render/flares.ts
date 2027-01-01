@@ -1290,13 +1290,14 @@ export class Flares {
           const open = landed ? 0.24 : 1
           actor.material.color.setScalar(1 + energy * 0.105)
           if (!reduced) this.art(actor, hero.tick, m.start, eye, fp, energy * open, detail, owner[move])
-          lamp(fp, base, 0.82, energy * 0.82 * open)
-          lamp(fp, hot, 0.33, energy * 0.88 * open)
+          // The glow burns behind her fist, so the fist and the one it's meant for stay in view.
+          lamp(fp, base, 0.72, energy * 0.66 * open, 1, -0.16)
+          lamp(fp, hot, 0.24, energy * 0.74 * open, 1, -0.05)
         }
         if ((inFlight(move) || launches(move)) && rel >= -7 && rel <= 5 && !reduced) {
           const energy = Math.sin((Math.PI * (rel + 7)) / 12)
-          lamp(fp, base, 0.46, 0.49 * energy)
-          lamp(fp, hot, 0.193, 0.71 * energy)
+          lamp(fp, base, 0.4, 0.36 * energy, 1, -0.12)
+          lamp(fp, hot, 0.15, 0.54 * energy, 1, -0.04)
           actor.material.color.setScalar(1 + energy * 0.058)
         }
         if (rel >= -(m.special ? 18 : 6) && rel <= 3 && !reduced) {

@@ -447,6 +447,11 @@ export class HUD {
     el('match').classList.toggle('opening', entry)
     el('match').classList.toggle('climax', peak)
     el('match').classList.toggle('over', phase === 'finish' || phase === 'result')
+    // The bars have said what they had to. The rest of the picture is the winner's.
+    el('match').classList.toggle(
+      'crowned',
+      g.matchOver && (phase === 'result' || (phase === 'finish' && elapsed >= 64)),
+    )
     el('match').classList.toggle('closeup', peak && g.sequence!.stage < 0)
     if (shot) {
       const side = entry ? (elapsed < 56 ? 0 : 1) : g.sequence!.side

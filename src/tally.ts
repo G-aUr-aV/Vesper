@@ -108,15 +108,27 @@ export class Tally {
     const often = (n: number) => (n === 2 ? 'twice' : n + ' times')
     const notes: [number, string][] = [
       [her.throws * 3, `${rival} threw you ${often(her.throws)}. Tap [A] as she grabs and you break free.`],
-      [her.lows * 1.4 - 1, `${her.lows} low blows slipped under your guard. Hold [v] with [G] to stop them.`],
+      [
+        her.lows * 1.4 - 1,
+        `${her.lows} low blows slipped under your guard. Hold [v] with [G] to stop them.`,
+      ],
       [
         her.punishes * 2.2,
         `${rival} made you pay for a miss ${often(her.punishes)}. Step in first, then swing.`,
       ],
-      [me.stopped * 0.9 - me.throws * 4, `${rival} blocked ${me.stopped} of your blows. Hold [G] and tap [A] to throw her.`],
-      [her.landed > 14 && !her.stopped ? 9 : 0, 'You never raised your guard. Hold [G] when she swings. It costs nothing.'],
+      [
+        me.stopped * 0.9 - me.throws * 4,
+        `${rival} blocked ${me.stopped} of your blows. Hold [G] and tap [A] to throw her.`,
+      ],
+      [
+        her.landed > 14 && !her.stopped ? 9 : 0,
+        'You never raised your guard. Hold [G] when she swings. It costs nothing.',
+      ],
       [!me.arts && me.landed > 6 ? 6.5 : 0, 'You never landed an art. Press [X] up close with a full bar.'],
-      [me.thrown > 12 ? (52 - accuracy(me)) * 0.45 : 0, `${100 - accuracy(me)}% of your strikes didn’t land. Get close before you swing.`],
+      [
+        me.thrown > 12 ? (52 - accuracy(me)) * 0.45 : 0,
+        `${100 - accuracy(me)}% of your strikes didn’t land. Get close before you swing.`,
+      ],
     ]
     const [weight, line] = notes.reduce((a, b) => (b[0] > a[0] ? b : a))
     // Winners only hear it when it nearly cost them.

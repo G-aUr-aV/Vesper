@@ -161,7 +161,14 @@ export function skin(
   material.colorNode = Fn(() => {
     const paint = materialColor.rgb.toVar()
     face?.paint(paint)
-    const rim = trim.mul(smoothstep(0.38, 0.72, float(1).sub(edge.x.abs())))
+    // White cloth has nowhere left to go when the light finds it, and turns into
+    // a hole in the picture. Keep some of it back, so a fold still has a shape.
+    const white = smoothstep(0.58, 0.94, paint.r.min(paint.g).min(paint.b)).mul(edge.z.oneMinus()).toVar()
+    paint.mulAssign(white.mul(-0.13).add(1))
+    const rim = trim
+      .mul(smoothstep(0.38, 0.72, float(1).sub(edge.x.abs())))
+      .mul(white.mul(-0.42).add(1))
+      .toVar()
     // Two tones with a quick step between them, as it is painted. A face keeps a
     // wide and gentle one.
     const soft = edge.z
@@ -175,6 +182,7 @@ export function skin(
     const side = mix(light.shade, light.day, mix(lit, lit.mul(0.45).add(0.55), soft))
       .mul(turn.mul(vec3(0.13, 0.01, -0.03)).add(1))
       .mul(cast)
+      .mul(mix(float(1), smoothstep(-0.5, 0.75, edge.y).mul(0.3).add(0.74), white))
       .toVar()
     return vec4(
       (veiled ? weave(paint, veil, side, glow) : paint.mul(side))

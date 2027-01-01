@@ -179,7 +179,7 @@ def neon():
     lit = (m.luma > 0.46) | ((m.top > 0.72) & (m.sat > 0.35) & (m.r > 0.55))
     glass = lit.astype(np.float32) * (m.y > 180)
     signs = m.poly(
-        (508, 370, 126), (212, 334, 272, 412), (684, 380, 744, 452), (548, 572, 618, 646),
+        (212, 334, 272, 412), (684, 380, 744, 452), (548, 572, 618, 646),
         (1732, 266, 1824, 358), (1582, 402, 1642, 492), (1688, 480, 1762, 526), (1474, 522, 1526, 582))
     # The great tower only breathes, like a lantern.
     tower = m.poly((1030, 160, 1166, 300))
@@ -187,6 +187,9 @@ def neon():
     m.put(2, grow(glass, 1) * (1 - signs) * (1 - tower), 0.5)
     m.put(2, grow(glass, 1) * tower, 0.3)
     m.put(2, grow(lit.astype(np.float32), 2) * signs)
+    # The carp goes out with the whole of its dish, glass and glow.
+    dish = [(508 + 120 * np.cos(a), 369 + 141 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 72)]
+    m.put(2, m.poly(tuple(dish)))
     # Nothing flickers on the train or where it runs.
     m.cut(2, m.poly(((618, 510), (820, 424), (1400, 392), (1520, 380), (1520, 450), (1020, 540), (618, 600))))
     vines = m.poly(((0, 224), (96, 240), (70, 350), (60, 520), (0, 560)),
