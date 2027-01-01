@@ -155,13 +155,20 @@ function tree(position, triangles) {
 }
 const rays = 72,
   reach = 0.19
-function openness(position, triangles, normal, seams) {
-  const cast = tree(position, triangles)
+function openness(position, triangles, normal, seams, base) {
+  // What she can take off must not leave a shadow on what is under it.
+  const own = triangles.filter((_, i) => {
+    const t = i - (i % 3)
+    return Math.max(triangles[t], triangles[t + 1], triangles[t + 2]) < base
+  })
+  const worn = tree(position, triangles),
+    bare = tree(position, own)
   const count = position.length / 3
   const open = new Float32Array(count)
   for (const group of seams.values()) {
     for (const i of group) {
       const k = i * 3
+      const cast = i < base ? bare : worn
       const [nx, ny, nz] = normal.subarray(k, k + 3)
       const flip = Math.abs(ny) > 0.9
       let tx = flip ? 0 : nz,
@@ -248,7 +255,7 @@ for (const id of chosen.length ? chosen : identities) {
     weight = read(attributes.WEIGHTS_0, 4)
   const count = position.length / 3
   const { out: normal, seams } = normals(position, triangles)
-  const open = openness(position, triangles, normal, seams)
+  const open = openness(position, triangles, normal, seams, doc.meshes[0].extras.outfit.base)
 
   const skin = doc.skins[0]
   const head = skin.joints.findIndex((n) => doc.nodes[n].name === 'Head')
