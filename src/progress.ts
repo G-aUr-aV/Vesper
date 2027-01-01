@@ -1,6 +1,7 @@
 import { crown, venues } from './arenas.ts'
 import type { Arena } from './arenas.ts'
 import { HP } from './sim/fight.ts'
+import { levels } from './sim/levels.ts'
 import type { Difficulty, Fight, Options, Cue } from './sim/fight.ts'
 import type { Playable } from './sim/moves.ts'
 import { counterpart, identities, isIdentity, opponents, roster, star } from './sim/moves.ts'
@@ -104,7 +105,7 @@ export function readCareer(): Career {
         const slot = s.runs?.[key]
         if (
           !slot ||
-          !['rookie', 'rival', 'ace'].includes(slot.level) ||
+          !levels.includes(slot.level) ||
           !Number.isSafeInteger(slot.stage) ||
           slot.stage < 1 ||
           (track === 'arcade' && slot.stage >= circuit.length)
@@ -270,11 +271,12 @@ export function bout(run: Run): {
   // brings a kit of her own, so her step is a small one.
   const table: Record<Difficulty, number[]> = {
     rookie: [0, 0, 0.12, 0.25, 0.4, 0.45],
-    rival: [0.55, 0.75, 0.9, 1, 1.1, 1.15],
-    ace: [1.5, 1.7, 1.85, 2, 2, 2],
+    rival: [0.55, 0.75, 0.9, 1, 1.25, 1.35],
+    veteran: [1.2, 1.5, 1.7, 1.85, 2, 2.15],
+    ace: [2.35, 2.55, 2.8, 3, 3, 3],
   }
   const climb = table[level][summit ? 5 : Math.min(4, endless ? Math.floor(stage / 2) : stage)]
-  const difficulty = (['rookie', 'rival', 'ace'] as const)[Math.floor(climb)]
+  const difficulty = levels[Math.floor(climb)]
   const edge = Math.round((climb % 1) * 100) / 100
   return {
     arena: endless ? venues[stage % venues.length] : slot.arena,
@@ -360,7 +362,10 @@ export class Progress {
       c.grades[hero] = grade
       this.record = true
     }
-    this.xp = (won ? 40 : 12) + Math.min(15, g.best * 3) + (won && g.options.difficulty === 'ace' ? 15 : 0)
+    this.xp =
+      (won ? 40 : 12) +
+      Math.min(15, g.best * 3) +
+      (won ? { rookie: 0, rival: 0, veteran: 8, ace: 15 }[g.options.difficulty] : 0)
     if (run) {
       run.out = !won
       if (won) {

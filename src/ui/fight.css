@@ -520,6 +520,10 @@
   color: #fff;
   text-shadow: 0.035em 0.04em #ff3d2e;
 }
+.callout[data-kind='finisher'] #sub {
+  font-size: 0.46em;
+  color: #ffd9a8;
+}
 /* On a wide screen it is stamped on the sky over whoever is going down, where
    nobody stands. Upright, there's room for it under their feet. */
 @media (aspect-ratio > 1/1) {

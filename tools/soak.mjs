@@ -27,7 +27,7 @@ for (let i = 0; i < 252; i++) {
     hero,
     rival,
     mode: versus ? 'versus' : 'duel',
-    difficulty: ['ace', 'rival', 'rookie'][cycle % 3],
+    difficulty: ['ace', 'veteran', 'rival', 'rookie'][cycle % 4],
     seed: i + 450,
   })
   const pad = [idle(), idle()]

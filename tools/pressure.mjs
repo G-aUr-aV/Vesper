@@ -1,6 +1,7 @@
 import { Fight, HP, idle } from '../src/sim/fight.ts'
-import { identities, counterpart } from '../src/sim/moves.ts'
+import { identities, counterpart, isAttack, roster } from '../src/sim/moves.ts'
 import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
 
 // Same seeds, input timing and score as the 0.3 single-button exploit.
 // Never feed the opponent a canned response or change combat rules for tests.
@@ -44,19 +45,60 @@ export function pressure(
   }
   return { hero, rival, button, neutral, interval, difficulty, count, wins, rounds, roundsWon, perfects }
 }
-const count = Number(process.env.N ?? 200)
-const results = []
-for (const difficulty of (process.env.LEVELS ?? 'ace').split(','))
-  for (const interval of (process.env.STEPS ?? '12').split(',').map(Number))
-    for (const hero of identities)
-      for (const rival of process.argv.includes('all') ? identities : [counterpart(hero)])
-        for (const button of 'ABCD') {
-          results.push(pressure(hero, button, count, interval, difficulty, rival))
-          if (button === 'B' || button === 'D')
-            results.push(pressure(hero, button, count, interval, difficulty, rival, true))
-        }
-console.table(results)
-for (const row of results) {
-  if (row.count >= 100 && row.difficulty === 'ace')
-    assert.ok(row.wins < row.count * 0.42, JSON.stringify(row))
+// One favorite string and nothing else, thrown again the moment it ends. With a
+// full bar the last key is a signature.
+export function rehearsed(hero, string, count = 4, difficulty = 'rival') {
+  let wins = 0,
+    matches = 0
+  for (const rival of identities)
+    for (let seed = 1; seed <= count; seed++) {
+      const game = new Fight({ hero, rival, mode: 'versus', difficulty, seed: seed * 131 })
+      let at = 0
+      for (let frame = 0; game.phase !== 'result' && frame < 40000; frame++) {
+        if (game.phase === 'intro') game.skipIntro()
+        const p = game.players[0]
+        const io = idle()
+        if (p.ready) {
+          at = 0
+          if (game.distance > 1.15) io.x = 1
+          else if (!p.buffer.length) io.buttons.push(string[at++])
+        } else if (isAttack(p.action) && !p.buffer.length && at < string.length && p.connected)
+          io.buttons.push(string[at++])
+        game.step(io)
+        game.cues.length = 0
+      }
+      assert.equal(game.phase, 'result')
+      matches++
+      wins += Number(game.result === 0)
+    }
+  return { hero, string, difficulty, matches, wins }
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const count = Number(process.env.N ?? 200)
+  const results = []
+  for (const difficulty of (process.env.LEVELS ?? 'ace').split(','))
+    for (const interval of (process.env.STEPS ?? '12').split(',').map(Number))
+      for (const hero of identities)
+        for (const rival of process.argv.includes('all') ? identities : [counterpart(hero)])
+          for (const button of 'ABCD') {
+            results.push(pressure(hero, button, count, interval, difficulty, rival))
+            if (button === 'B' || button === 'D')
+              results.push(pressure(hero, button, count, interval, difficulty, rival, true))
+          }
+  console.table(results)
+  for (const row of results) {
+    if (row.count >= 100 && row.difficulty === 'ace')
+      assert.ok(row.wins < row.count * 0.42, JSON.stringify(row))
+  }
+  const strings = ['rival', 'veteran', 'ace'].flatMap((level) =>
+    identities.flatMap((hero) =>
+      roster[hero].routes
+        .map(([, s]) => s)
+        .filter((s) => s.length > 3)
+        .map((s) => rehearsed(hero, s, Math.ceil(count / 50), level)),
+    ),
+  )
+  console.table(strings)
+  for (const row of strings)
+    if (row.matches >= 24) assert.ok(row.wins < row.matches * 0.5, JSON.stringify(row))
 }

@@ -17,7 +17,7 @@ Kaia still has the receipt from her last bet with Elara. Rumi wants Zuri to play
 - **Six real schools.** Kickboxing, taekwondo, peek-a-boo boxing, capoeira, baguazhang and kalaripayattu. Each fighter has her own stance, strikes, throw, rush, signature and ultimate, and a trait that changes how you play her.
 - **Fighting with depth.** High, mid and low, throws and escapes, parries, perfect guards, sidesteps, air juggles, counter-hits that crumple, a ring edge that bounces, and a meter you can spend three ways.
 - **Hits that land.** The struck fighter folds around the blow, the camera drops for the heavy ones, and each ultimate plays as a short film in its fighter's own colors.
-- **Rivals worth beating.** Rookie gives a new player room to learn. Ace guards, punishes and remembers what you did last round.
+- **Rivals worth beating.** Rookie gives a new player room to learn. Rival and Veteran close the gap a step at a time. Ace guards, punishes and remembers what you did last round.
 - **A story to clear.** Arcade runs five stops with a scene around every fight, and somebody waiting after the last one. Survival carries your health from fight to fight.
 - **Every match is saved.** Open a replay, walk around your best hit in slow motion, take its picture or film it.
 - **Alive behind you.** Clouds drift, a train passes, rain falls on the platform, and a heavy blow shakes the lanterns.
@@ -48,7 +48,7 @@ The touch examples use Kaia's labels. **How to play** shows the selected fighter
 
 ### Modes
 
-- **Fight** is best of three against Rookie, Rival or Ace. The result shows both fighters' damage, accuracy, best combo and defense, and grades your win from D to S. The winner gets the last word, and it depends on who she just beat.
+- **Fight** is best of three against Rookie, Rival, Veteran or Ace. The result shows both fighters' damage, accuracy, best combo and defense, and grades your win from D to S. The winner gets the last word, and it depends on who she just beat.
 - **Arcade** opens the Circuit. Fight from Solstice Bay through Cloudbreak, Koi Express and Moon Gate to Midnight District. One round decides the first two stops, then it's best of three. Every pairing has its own lines. Beat what waits after the roof to see your ending, and to open a new opponent and a new arena. **Survival** restores 300 HP per win, and a loss ends your streak.
 - **Practice** starts in range with a full meter. Select **Lab** to watch any of 14 challenges per fighter at half speed, then **Try this combo**. Inspect damage, frame data and input history, and tap the opponent to cycle through standing, high guard, low guard and sparring.
 - **Local duel** supports two players on one device. One connected gamepad controls P2. With two, the first controls P1 and the second controls P2.

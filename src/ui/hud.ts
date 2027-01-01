@@ -1,6 +1,6 @@
 import { el, botNames, hints, identity, routeKeys } from './screen'
 import { fighterFiles } from './fighters'
-import { roster, moves, launches, inFlight } from '../sim/moves'
+import { SLAM, roster, moves, launches, inFlight } from '../sim/moves'
 import { HP, HALF } from '../sim/fight'
 import type { Fight, Cue, Combatant } from '../sim/fight'
 import { drills, lessons } from '../training'
@@ -493,11 +493,13 @@ export class HUD {
         g.round === 1 ? this.arenaName : g.round === 3 ? 'Final round' : '',
       )
     } else if (phase === 'fight' && elapsed < 34 && !g.lab) this.shout('Fight', 'fight')
-    else if (phase === 'finish' && this.film.spelled && elapsed < 62) {
+    else if (phase === 'finish' && this.film.spelled && elapsed < (g.matchOver ? 63 : 74)) {
       // It's been said, behind them and taller than they are. What's left is how.
       const clean = g.result !== null && g.players[g.result].health === HP
       el('callout').dataset.over = g.result === 1 ? '0' : '1'
-      this.shout(this.film.burst ? '' : clean ? 'Flawless' : this.finisher, 'finisher', 'K.O.')
+      // She goes down first. Nothing is stamped across a body in the air.
+      const down = !this.film.burst && elapsed >= SLAM.fall - 7
+      this.shout(down ? (clean ? 'Flawless' : this.finisher) : '', 'finisher', 'K.O.')
     } else if (phase === 'finish' && elapsed >= 5 && elapsed < 62)
       this.shout(
         g.result === null ? 'Draw' : g.finishKO ? 'K.O.' : 'Time',
@@ -508,7 +510,7 @@ export class HUD {
             : this.finisher
           : '',
       )
-    else if (phase === 'finish' && !g.matchOver && elapsed >= 65 && elapsed < 112)
+    else if (phase === 'finish' && !g.matchOver && elapsed >= 77 && elapsed < 120)
       this.shout(g.title, 'win')
     else this.shout('')
     toggle('notify', this.noteUntil > g.beat && g.phase === 'fight' && !this.call && !shot)

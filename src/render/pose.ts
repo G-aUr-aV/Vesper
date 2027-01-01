@@ -43,7 +43,8 @@ const struckStates: readonly State[] = ['hurt', 'block', 'stagger', 'crumple', '
 // How far through a tick to draw one fighter. Hit stop holds the contact frame
 // from its first instant, on the limb that lands and on the body it lands on.
 // Whoever was only caught mid-motion, by a surge, a Break or a blow absorbed
-// on armor, plays that one tick out before holding, or the picture jumps.
+// on armor, plays that one tick out before holding, or the picture jumps. So
+// does a body that has just been thrown into the light fence.
 export function drawn(p: Combatant, freeze: number, alpha: number) {
   if (freeze <= 0) return alpha
   const moving = p.tick !== p.prev.tick || p.action !== p.prev.action
@@ -52,7 +53,7 @@ export function drawn(p: Combatant, freeze: number, alpha: number) {
     // A late hit lands on the way back, where a skipped tick would show.
     return p.tick === moves[p.action].start ? 1 : alpha
   }
-  return struckStates.includes(p.action) && p.tick === 0 ? 1 : alpha
+  return struckStates.includes(p.action) && p.tick === 0 && !p.walled ? 1 : alpha
 }
 // How far apart they are in the picture. A kick is fitted to it, and a shove
 // covers a hand's width in one tick, which a fast screen shows as a jump.
@@ -282,8 +283,10 @@ function impact(p: Shape, state: StagePose) {
     w = state.impact ?? 0.6,
     span = state.damage || 19
   const sign = state.variation ? 1 : -1
+  // The first frames of the stop belong to the contact: glove on jaw, and only
+  // then does the head go.
   const shock =
-    (0.64 + 0.36 * max(ramp(0, 3, t), ramp(0, 0.05, state.held ?? 0))) *
+    (0.34 + 0.66 * max(ramp(0, 2.4, t), ramp(0.014, 0.058, state.held ?? 0))) *
     (1 - 0.13 * ramp(3, 9, t)) *
     (1 - ramp(0.27 * span + 1, span, t))
   if (state.action === 'block') {
@@ -334,9 +337,9 @@ function impact(p: Shape, state: StagePose) {
     add(p.hip, a, 0, 0.032, -0.112)
     move(p.pel, a, -23, -10, 0)
     move(p.chest, a, -47, -6 * sign, 3 * sign)
-    move(p.head, neck, -71, 9 * sign, 3 * sign)
-    move(p.armL, a, 0.468, 1.271, 0.109)
-    move(p.armR, a, -0.463, 1.34, -0.02)
+    move(p.head, neck, -61, 9 * sign - 17 * w, 3 * sign + 5)
+    move(p.armL, a, 0.468, 1.34, 0.02)
+    move(p.armR, a, -0.463, 1.13, 0.26)
   } else {
     add(p.hip, a, 0, -0.034, -0.136)
     move(p.pel, a, -12, -14, 0)
@@ -354,9 +357,11 @@ function impact(p: Shape, state: StagePose) {
   p.legR.y += drive * 0.081 * bell(-1, 7, t)
   p.legL.y += drive * 0.068 * bell(3, 12, t)
   add(p.ankleR, drive * reset * a, 21, 0, 0)
-  const stretch = ramp(0, 0.063, state.held ?? 0) * clamp((w - 0.3) * 1.5) * (1 - ramp(0, 7, t))
+  const stretch = ramp(0.014, 0.075, state.held ?? 0) * clamp((w - 0.3) * 1.5) * (1 - ramp(0, 7, t))
   if (stretch) jolt(p, state, stretch)
 }
+// A neck thrown straight back hides the face behind her own collar from where
+// the camera stands, so it turns a cheek to the camera on the way.
 // Hit stop exists so that a blow can be read, so the body it lands on spends it
 // at full stretch: further than a neck should go, arms flung, a foot off the
 // boards. It only lasts as long as the ring holds its breath.
@@ -400,10 +405,10 @@ function jolt(p: Shape, s: StagePose, k: number) {
     case 'chin':
       add(p.hip, k, 0, 0.085, -0.08)
       move(p.pel, k, -31, -9, 0)
-      move(p.chest, k, -66, -8 * d, 5 * d)
-      move(p.head, k, -90, 12 * d, 7 * d)
-      move(p.armL, k, 0.6, 1.5, 0.22)
-      move(p.armR, k, -0.58, 1.59, 0.03)
+      move(p.chest, k, -52, -8 * d, 5 * d)
+      move(p.head, k, -58, -38, 12)
+      move(p.armL, k, 0.7, 1.4, -0.1)
+      move(p.armR, k, -0.55, 1.08, 0.46)
       add(p.legL, k, 0.01, 0.21, 0.07)
       add(p.ankleL, k, -24, 0, 0)
       add(p.ankleR, k, 34, 0, 0)
@@ -411,10 +416,10 @@ function jolt(p: Shape, s: StagePose, k: number) {
     default:
       add(p.hip, k, 0, 0.03, -0.1)
       move(p.pel, k, -21, -13, -3 * d)
-      move(p.chest, k, -56, 25 * d - 5, -11 * d)
-      move(p.head, k, -77, 39 * d, 18 * d)
-      move(p.armL, k, 0.62, 1.24, 0.17)
-      move(p.armR, k, -0.57, 1.37, -0.07)
+      move(p.chest, k, -44, 25 * d - 5, -11 * d)
+      move(p.head, k, -46, 14 * d - 34, 18 * d)
+      move(p.armL, k, 0.62, 1.37, -0.02)
+      move(p.armR, k, -0.57, 1.02, 0.4)
       add(p.legL, k, 0.02, 0.17, 0.06)
       add(p.ankleL, k, -26, 0, 0)
       add(p.ankleR, k, 23, 0, 0)
@@ -904,11 +909,11 @@ function plummet(p: Shape, s: StagePose, slam: number) {
     move(p.hip, rise, 0, chin ? 1.16 : 1.03, chin ? -0.28 : -0.24)
     move(p.pel, rise, chin ? -61 : -42, -6, 5 * d)
     move(p.chest, rise, chin ? (long ? -86 : -70) : -58, 7 * d, 6 * d)
-    move(p.head, limbs, chin ? (long ? -99 : -80) : -37, 16 * d, 7 * d)
+    move(p.head, limbs, chin ? (long ? -82 : -66) : -35, 8 * d - 24, 7)
     move(p.legL, rise, 0.16, chin ? 0.57 : 0.39, chin ? 0.44 : 0.39)
     move(p.legR, rise, -0.17, chin ? 0.42 : 0.25, chin ? 0.33 : 0.27)
     move(p.armL, limbs, 0.33, chin && long ? 1.53 : 1.39, chin ? 0.14 : 0.37)
-    move(p.armR, limbs, -0.31, chin && long ? 1.45 : 1.21, chin ? 0.21 : 0.44)
+    move(p.armR, limbs, -0.43, chin && long ? 1.18 : 1.02, chin ? 0.49 : 0.52)
   }
   move(p.kneeL, rise, 0.24, 0.95, 0.3)
   move(p.kneeR, rise, -0.3, 0.92, 0.42)

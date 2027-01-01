@@ -140,6 +140,17 @@ export class Course {
         return g.distance > 1.15 ? ['>'] : ['G', 'X']
     }
   }
+  /** A blow of the shown combo has landed and the next one is due. */
+  private linked(g: Fight) {
+    const p = g.players[0]
+    return (
+      this.step.id === 'string' &&
+      this.typed > 0 &&
+      this.typed < string(this.hero).length &&
+      p.canChain &&
+      !p.blocked
+    )
+  }
   private linking(g: Fight) {
     const p = g.players[0]
     return p.canChain && !p.blocked && p.power >= HALF && p.chain.at(-1) === 'D'
@@ -155,10 +166,9 @@ export class Course {
     const swinging = q.action in moves && q.tick < moves[q.action as keyof typeof moves].start
     switch (this.step.id) {
       case 'string':
-        // The next key is lit for as long as it takes to find it.
-        return p.canChain && !p.blocked && !p.buffer.length && this.typed < string(this.hero).length
-          ? 0.22
-          : 1
+        // The world all but stops with the next key lit, so there is time to
+        // find it on a strange pad.
+        return this.linked(g) && !p.buffer.length ? 0.055 : 1
       case 'guard':
         return swinging && !p.guarding && this.count < 2 ? 0.35 : 1
       case 'low':
@@ -166,9 +176,9 @@ export class Course {
       case 'answer':
         return q.action === 'stagger' && g.beat - this.openedAt < 40 ? 0.3 : 1
       case 'surge':
-        return this.linking(g) ? 0.2 : g.beat - this.surged < 26 ? 0.55 : 1
+        return this.linking(g) ? 0.06 : g.beat - this.surged < 26 ? 0.55 : 1
       case 'break':
-        return p.beaten && p.reeling > 4 && p.power >= HALF ? 0.22 : 1
+        return p.beaten && p.reeling > 4 && p.power >= HALF ? 0.12 : 1
       default:
         return 1
     }
@@ -238,6 +248,12 @@ export class Course {
       return
     }
     if (this.t === 0) this.ready(g)
+    // While the world holds its breath only the lit key counts, so a wrong one
+    // can't throw the combo away.
+    if (this.linked(g) && input.buttons.length) {
+      const lit = string(this.hero)[this.typed]
+      input = { ...input, buttons: input.buttons.filter((b) => b === lit) }
+    }
     const first = g.cues.length
     g.step(input, this.partner(g))
     this.t++
@@ -278,7 +294,11 @@ export class Course {
       if (c.event === 'hit' && goal.startsWith(c.chain)) {
         this.typed = c.chain.length
         if (c.chain === goal) this.count++
-      } else if (c.event === 'strike' && !goal.startsWith(c.chain)) this.trip('string')
+      } else if (c.event === 'strike' && !goal.startsWith(c.chain)) {
+        // Whoever goes on after the last key has done nothing wrong.
+        if (!c.chain.startsWith(goal)) this.trip('string')
+        this.typed = 0
+      }
       return
     }
     if (id === 'guard' || id === 'low') {
@@ -390,7 +410,8 @@ const advice: Record<Skill, (rival: Identity) => string> = {
   surge: () => 'You have half a bar. Tap [!] as a heavy blow lands, and keep going.',
   break: () => 'Caught in a combo? Hold [G] and tap [!]. Half a bar sets you free.',
   ultimate: () => 'Your bar is full. Get close, hold [G] and press [X] for your ultimate.',
-  art: () => 'Full bar again. End a combo with [X] for your signature. It keeps half the bar.',
+  art: () =>
+    'Full bar again. End a combo with [X]. Your signature can’t miss there, and it takes the whole bar.',
 }
 export const skills = Object.keys(advice) as Skill[]
 type Tally = Record<Skill, number>

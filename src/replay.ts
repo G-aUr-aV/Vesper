@@ -5,6 +5,7 @@ import { cleanLook } from './progress.ts'
 import type { Look } from './progress.ts'
 import { Fight, HP } from './sim/fight.ts'
 import type { Cue, Input, Options, Side } from './sim/fight.ts'
+import { levels } from './sim/levels.ts'
 import { isAttack, isIdentity, moves, roster, star } from './sim/moves.ts'
 import type { Identity } from './sim/moves.ts'
 
@@ -329,7 +330,7 @@ export function readTape(x: any): Tape | null {
     !fighter(o.hero) ||
     !fighter(o.rival) ||
     !['versus', 'duel'].includes(o.mode) ||
-    !['rookie', 'rival', 'ace'].includes(o.difficulty) ||
+    !levels.includes(o.difficulty) ||
     (o.edge !== undefined && !(o.edge >= 0 && o.edge < 1)) ||
     !whole(o.seed, 0, 2 ** 32 - 1) ||
     (o.rounds !== undefined && !whole(o.rounds, 1, 2)) ||

@@ -20,10 +20,11 @@ The meter under your name has a mark at the halfway point. What you do with it i
 | ---------- | -------------------------------------------- | ---------- | ------------------------------------------------------- |
 | Half a bar | Dash in as your strike lands                 | Half a bar | **Surge:** a second string, even off a blocked strike   |
 | Half a bar | Guard + Dash while you are being hit         | Half a bar | **Break:** the combo ends and your rival is pushed away |
-| A full bar | Arts                                         | Half of it | Your **signature**                                      |
+| A full bar | Arts on its own                              | Half of it | Your **signature**                                      |
+| A full bar | Arts as the last key of a string             | All of it  | The same signature, and it can’t miss                   |
 | A full bar | Guard + Arts, landed clean and on the ground | All of it  | Your **ultimate**                                       |
 
-So a full bar is one ultimate, or a signature with a Break still in your pocket.
+So a full bar is one ultimate, one string with a signature at its end, or a lone signature with a Break still in your pocket. The ultimate takes close to a third of a health bar, more than most strings do, but it has to land clean. A lone signature that meets a guard leaves you open to a heavy strike.
 
 - **Surge:** dash in as your strike lands. It cancels the strike, carries you back into range and gives you time for a second string. It also works when the strike is blocked, which keeps the pressure on without opening the guard.
 - **Break:** press Guard + Dash while you are being hit. The shock ends the combo and pushes your rival away. It deals no damage, and a rival who waits and guards it gets a free hit.
@@ -65,7 +66,7 @@ The hit counter shows only hits that your rival could not have escaped. Longer c
 | Perfect guard     | Start guarding within four ticks of contact. A perfect guard relieves pressure and stops chip damage.        |
 | Ultimate          | At full meter, land a grounded Guard + Arts attack. Arts alone throws your signature and keeps half the bar. |
 
-On a phone, you can slide a single thumb from Guard and release on Jab or Cross. Try a backdash to draw out a slow kick, then close the gap before your opponent recovers. Ace remembers repeated attacks between rounds.
+On a phone, you can slide a single thumb from Guard and release on Jab or Cross. Try a backdash to draw out a slow kick, then close the gap before your opponent recovers. Every rival from Rival up learns the string you lean on, and Ace remembers it between rounds.
 
 ## Watch it again
 

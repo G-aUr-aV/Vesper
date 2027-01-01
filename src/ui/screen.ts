@@ -8,6 +8,7 @@ import type { Button, Identity, Playable } from '../sim/moves'
 import { fighterFiles, cycleFighter } from './fighters'
 import { identities, counterpart, roster, moves, star } from '../sim/moves'
 import type { Difficulty, Fight, Mode, Bot } from '../sim/fight'
+import { levels } from '../sim/levels'
 import { accuracy } from '../tally'
 import { lastWord } from '../lastword'
 import type { Grade, Tally } from '../tally'
@@ -16,7 +17,6 @@ import type { Quality } from '../render/quality'
 import { keys, keys2, pad } from '../controls'
 export const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export const order = identities
-export const rivals: Difficulty[] = ['rookie', 'rival', 'ace']
 export const bots: Bot[] = ['idle', 'guard', 'low', 'spar']
 export const botNames = { idle: 'Stand', guard: 'High guard', low: 'Low guard', spar: 'Spar' }
 const classic = { A: 'Jab', B: 'Cross', C: 'Low', D: 'Kick', X: 'Arts' }
@@ -71,7 +71,7 @@ export const loadSettings = (): Settings => {
         if (typeof s[k] === 'boolean') pref[k] = s[k]
       if (order.includes(s.hero)) pref.hero = s.hero
       pref.rival = order.includes(s.rival) || s.rival === star ? s.rival : counterpart(pref.hero)
-      if (rivals.includes(s.difficulty)) pref.difficulty = s.difficulty
+      if (levels.includes(s.difficulty)) pref.difficulty = s.difficulty
       if (['auto', 'on', 'off'].includes(s.input)) pref.input = s.input
       if (Object.hasOwn(qualityLabels, s.quality)) pref.quality = s.quality
       if (venues.includes(s.arena) || s.arena === crown) pref.arena = s.arena
@@ -467,7 +467,7 @@ export function guideScreen(
  <p class="detail">Hold Guard and press the second input. Press ${labels.A} within 12 frames to escape a throw. Parry just before impact and hold down for lows.</p>
  <p class="detail">Ordinary strikes can’t break guard. When the line below your health turns red, a signature can. Tara’s Citadel can always break a held guard. A perfect guard or parry stops both the break and chip damage. The line drains between attacks, faster with Guard released.</p>
  <p class="detail">Dash back to bait a miss. After a knockdown, hold Guard to stand early or tap Dash to roll. Low kicks catch rolls.</p>
- <p class="detail">With a full bar, Arts throws your signature and costs half of it. Guard + Arts spends it all: land it clean on the ground and your ultimate begins.</p>`,
+ <p class="detail">With a full bar, Arts throws your signature and costs half of it. At the end of a combo it can’t miss, and it takes the whole bar. Guard + Arts spends it all too: land it clean on the ground and your ultimate begins. It hits hardest of all.</p>`,
     'guide',
   )
 }

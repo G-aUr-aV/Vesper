@@ -19,8 +19,9 @@ import {
 } from './moves.ts'
 import type { Button, State, Strike, Identity, Reaction } from './moves.ts'
 import { Corner } from './opponent.ts'
+import type { Difficulty } from './levels.ts'
 
-export type Difficulty = 'rookie' | 'rival' | 'ace'
+export type { Difficulty } from './levels.ts'
 export type Mode = 'versus' | 'lab' | 'duel'
 export type Bot = 'idle' | 'guard' | 'spar' | 'low'
 export type Phase = 'intro' | 'fight' | 'finish' | 'result'
@@ -54,6 +55,7 @@ const ECHO = 16
 const DUSK = {
   rookie: { power: 0, share: 0.18 },
   rival: { power: 60, share: 0.28 },
+  veteran: { power: 80, share: 0.34 },
   ace: { power: 100, share: 0.42 },
 }
 const { sin, cos, hypot, PI, min, max, abs, atan2 } = Math
@@ -661,9 +663,10 @@ export class Fight {
     p.armed = armed
     p.directionMove = !!opener && !route && !inFlight(key)
     p.wake = 0
-    // A signature needs the whole bar and gives half of it back. Only the
-    // ultimate takes everything.
-    if (moves[key].special) p.power = armed ? 0 : HALF
+    // A signature needs the whole bar. Thrown in the open it is a risk, and
+    // gives half of it back. At the end of a string it can't miss, so it costs
+    // everything, as the ultimate does.
+    if (moves[key].special) p.power = armed || route ? 0 : HALF
     p.yaw = aim(p, q.prev)
     p.chain = chain
     p.sprint = 0
@@ -1367,7 +1370,8 @@ export class Fight {
           : fold
             ? 0.05
             : (kick ? 0.28 : 0.089 + raw * 0.00081) + shove) *
-      (opening ? 0.24 : blocked ? 0.9 : pushBack ? 1.65 : 1)
+      // A signature that met a guard leaves her right there, still turning.
+      (opening ? 0.24 : blocked ? (m.special ? 0.42 : 0.9) : pushBack ? 1.65 : 1)
     q.pushX = sin(dir) * force * 0.215
     q.pushZ = cos(dir) * force * 0.215
     // At the rim the defender cannot slide back. Transfer the extra

@@ -1,3 +1,4 @@
+import { levels } from './levels.ts'
 import { directional, isAttack, intercept, launches, moves, roster } from './moves.ts'
 import type { Button, Identity, Strike } from './moves.ts'
 import type { Fight, Input, Difficulty, Side } from './fight.ts'
@@ -35,16 +36,29 @@ const style = {
     lead: 250,
     breather: 72,
   },
+  veteran: {
+    delay: 16,
+    think: 19,
+    aggression: 0.55,
+    defend: 0.49,
+    spacing: 0.94,
+    combo: 0.41,
+    nerve: 0.24,
+    wary: 0.53,
+    memory: 0.95,
+    lead: 420,
+    breather: 48,
+  },
   ace: {
     delay: 13,
     think: 12,
-    aggression: 0.72,
+    aggression: 0.62,
     defend: 0.63,
     spacing: 1,
-    combo: 0.68,
+    combo: 0.56,
     nerve: 0.5,
     wary: 0.7,
-    memory: 0.9,
+    memory: 1,
     lead: Infinity,
     breather: 0,
   },
@@ -54,19 +68,19 @@ const MEASURE = 46
 // How each school likes to spend a neutral moment. Gap is the distance it
 // wants to fight at. Rush is how readily it dashes in behind a strike.
 // Bait is how often it gives ground to draw a miss. Flow scales how freely
-// it strings blows together, so a boxer boxes even on the easiest level, and
-// ace is the same for the hardest one.
+// it strings blows together, from the easiest level to the hardest, so a boxer
+// boxes even for a beginner.
 const manner: Record<
   Identity,
-  { gap: number; rush: number; bait: number; grab: number; flow: number; ace: number }
+  { gap: number; rush: number; bait: number; grab: number; flow: readonly [number, number, number, number] }
 > = {
-  kaia: { gap: 1.1, rush: 0.3, bait: 0.1, grab: 0.1, flow: 0.85, ace: 1 },
-  elara: { gap: 1.24, rush: 0.44, bait: 0.24, grab: 0.06, flow: 1.8, ace: 0.8 },
-  rumi: { gap: 0.98, rush: 0.76, bait: 0.08, grab: 0.08, flow: 1.3, ace: 1.25 },
-  zuri: { gap: 1.26, rush: 0.18, bait: 0.47, grab: 0.07, flow: 1.05, ace: 1.25 },
-  veyra: { gap: 1.12, rush: 0.17, bait: 0.18, grab: 0.1, flow: 1, ace: 0.7 },
-  tara: { gap: 1.0, rush: 0.22, bait: 0.04, grab: 0.22, flow: 1.35, ace: 1.35 },
-  vesper: { gap: 1.28, rush: 0.25, bait: 0.6, grab: 0.05, flow: 1.05, ace: 1.05 },
+  kaia: { gap: 1.1, rush: 0.3, bait: 0.1, grab: 0.1, flow: [1.08, 1, 0.94, 0.86] },
+  elara: { gap: 1.24, rush: 0.44, bait: 0.24, grab: 0.06, flow: [1.35, 1.62, 1.24, 0.72] },
+  rumi: { gap: 0.98, rush: 0.76, bait: 0.08, grab: 0.08, flow: [1.6, 0.8, 1.05, 1.25] },
+  zuri: { gap: 1.26, rush: 0.18, bait: 0.47, grab: 0.07, flow: [0.62, 1.33, 1.55, 1.6] },
+  veyra: { gap: 1.12, rush: 0.17, bait: 0.18, grab: 0.1, flow: [1.2, 0.7, 0.72, 0.55] },
+  tara: { gap: 1.0, rush: 0.22, bait: 0.04, grab: 0.22, flow: [1.55, 2.3, 2.1, 1.72] },
+  vesper: { gap: 1.28, rush: 0.25, bait: 0.6, grab: 0.05, flow: [1.05, 1.05, 1.05, 1.05] },
 }
 type Intention = 'in' | 'out' | 'hold' | 'low' | 'left' | 'right' | 'wait'
 export type Style = 'hunter' | 'sentinel' | 'trickster'
@@ -95,6 +109,8 @@ export class Corner {
   line = ''
   lines: string[] = []
   script = ''
+  // Whether the other one closed her last string on a full bar with it.
+  signed = false
   // Whether she is waiting for it this time.
   wise = false
   // How often the other one goes low, learned over the match.
@@ -119,7 +135,7 @@ export class Corner {
   constructor(d: Difficulty, personality?: Style, edge = 0) {
     this.level = d
     const from = style[d],
-      to = style[d === 'rookie' ? 'rival' : 'ace']
+      to = style[levels[levels.indexOf(d) + 1] ?? 'ace']
     this.policy = edge
       ? (Object.fromEntries(
           Object.entries(from).map(([k, v]) => {
@@ -155,9 +171,12 @@ export class Corner {
     const [a, b, c] = this.lines
     return c && (c === b || c === a) ? c : b && b === a ? b : ''
   }
-  private finishLine() {
+  private finishLine(full: boolean) {
     if (this.line.length > 1) {
-      this.lines.push(this.line)
+      // The signature only comes when the bar is full. The string is the same.
+      if (this.line.endsWith('X')) this.signed = true
+      else if (full) this.signed = false
+      this.lines.push(this.line.replace(/X$/, ''))
       if (this.lines.length > 3) this.lines.shift()
       this.wise = false
     }
@@ -180,9 +199,9 @@ export class Corner {
       rookie = this.level === 'rookie'
     const school = roster[self.id]
     const habit = manner[self.id]
-    const combo = p.combo * (ace ? habit.ace : habit.flow)
+    const combo = p.combo * habit.flow[levels.indexOf(this.level)]
     this.bold += ((opponent.guarding || opponent.action === 'block' ? 0 : 1) - this.bold) / 400
-    const storm = this.level === 'rival' ? Math.max(0, this.bold - 0.75) * 4 * this.heat : 0
+    const storm = !rookie ? Math.max(0, this.bold - 0.75) * 4 * this.heat : 0
     const defend = p.defend + storm * 0.4
     const plan = this.personality ?? school.tactic
     const rush = plan === 'hunter',
@@ -253,7 +272,7 @@ export class Corner {
     // Observe the public pose only. Never inspect the other player's inputs,
     // buffer, or chosen follow-up. A pattern can inform the *next* read.
     const before = this.line
-    if (!opponent.chain) this.finishLine()
+    if (!opponent.chain) this.finishLine(opponent.power === 100)
     if (before && !this.line) this.wise = r() < p.memory
     if (isAttack(opponent.action) && this.seen !== opponent.count) {
       this.seen = opponent.count
@@ -261,7 +280,7 @@ export class Corner {
       const low = move.level === 'low'
       this.lows += ((low ? 0.85 : 0.08) - this.lows) * 0.12
       if (opponent.chain.length < 2) {
-        this.finishLine()
+        this.finishLine(opponent.power === 100)
         const gap = t - this.lastOpen
         this.lastOpen = t
         this.heat += (Math.max(0, Math.min(1, (140 - gap) / 90)) - this.heat) * 0.2
@@ -270,7 +289,7 @@ export class Corner {
       // The same string for the third time. Sit through it, then answer.
       if (opponent.chain.length === 1)
         this.script = this.habit.startsWith(opponent.chain) && r() < p.memory ? this.habit : ''
-      else if (!this.script.startsWith(opponent.chain)) this.script = ''
+      else if (!(this.script + 'X').startsWith(opponent.chain)) this.script = ''
       const known = this.script !== ''
       // Inside a string, the last blow already says when the next one is due.
       if (self.action === 'block' || self.action === 'guard') {
@@ -279,16 +298,27 @@ export class Corner {
         // Whoever lets go in the middle of a string walks into the rest of it.
         if (known || r() < defend + 0.3) set(self.guardLow ? 'low' : 'hold', move.start + move.active + 2)
       }
+      // Some signatures go through any guard. There is time to step off the line.
+      const breaker =
+        !!move.special &&
+        !rookie &&
+        (opponent.action === 'sunder' || self.guardAtRisk) &&
+        (known || r() < defend + 0.15)
+      if (breaker) this.until = t
       const repeat = this.expect === opponent.action && !rookie
       const likely =
         d < move.range + move.travel + 0.25 &&
-        (known || r() < defend + (move.special ? 0.15 : 0) + (repeat ? 0.21 : 0))
-      this.answerAt = likely ? t + (known || repeat ? 3 : p.delay) + Math.floor(r() * 4) : 0
+        (known || breaker || r() < defend + (move.special ? 0.15 : 0) + (repeat ? 0.21 : 0))
+      this.answerAt = likely
+        ? t +
+          (breaker ? Math.max(p.delay * 0.6, move.start - 11) : known || repeat ? 3 : p.delay) +
+          Math.floor(r() * 4)
+        : 0
       this.ambushAt = self.power === 100 && !rookie && r() < (ace ? 0.2 : 0.16) ? t + 9 : 0
       this.reaction =
         move.level === 'low' || opponent.action === 'clinch'
           ? 'low'
-          : !known && move.tracking < 0.37 && r() < (tricky ? 0.46 : 0.2)
+          : breaker || (!known && move.tracking < 0.37 && r() < (tricky ? 0.46 : 0.2))
             ? pick(['left', 'right'] as const)
             : 'hold'
       // A single button can produce two different moves (e.g. Elara's DD).
@@ -435,7 +465,13 @@ export class Corner {
           set('low', self.damage + 14)
           this.counterUntil = 0
         } else {
-          const over = !this.script || opponent.chain === this.script
+          // With a full bar the last blow may be the signature. Everybody can
+          // see that bar, and she remembers whether it was used last time.
+          const more =
+            this.signed &&
+            opponent.power === 100 &&
+            Object.hasOwn(roster[opponent.id].chain, opponent.chain + 'X')
+          const over = !this.script || (opponent.chain.length >= this.script.length && !more)
           const confidence =
             this.script || read || opponent.action === 'stagger' ? Math.max(p.aggression, p.memory) : defend
           this.counterUntil =
@@ -577,7 +613,7 @@ export class Corner {
     }
     if (bait) {
       set(moves[read].level !== 'mid' ? 'low' : 'hold', 9 + r() * 10)
-      if (ace && r() < 0.24 && read !== 'clinch') {
+      if (ace && r() < 0.07 && read !== 'clinch') {
         io.z = moves[read].level === 'low' ? -1 : 0
         return send('B', 0, true)
       }
