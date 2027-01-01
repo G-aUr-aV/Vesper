@@ -290,6 +290,10 @@ h1 {
   width: 0.73em;
   height: 0.73em;
 }
+:root[data-solo] .hostedOnly,
+:root:not([data-solo]) .soloOnly {
+  display: none;
+}
 .pair {
   display: flex;
   gap: calc(1.12 * var(--unit));

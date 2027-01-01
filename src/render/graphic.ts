@@ -277,6 +277,7 @@ export function graphic() {
   sign.renderOrder = 4
   let since = -1,
     held = false,
+    side = 0,
     raise = 0
   const group = new T.Group()
   group.add(burst, left, right, sign)
@@ -326,10 +327,14 @@ export function graphic() {
       cut.value.set(nx / n, ny / n, away)
       spark.value = hot
     },
-    /** Throws a word up behind them, or takes it away. */
-    cry(text: string, tint = '#ffffff', stay = false) {
+    /**
+     * Throws a word up behind them, or takes it away. With a side to stand on,
+     * it's a remark over her head and not the whole sky.
+     */
+    cry(text: string, tint = '#ffffff', stay = false, over = 0) {
       since = text ? 0 : -1
       held = stay
+      side = over
       sign.visible = false
       if (!text) return
       shout.write(text)
@@ -344,20 +349,28 @@ export function graphic() {
       if (since >= 0) {
         since += dt
         const t = held ? Math.min(0.6, since) : since
-        sign.visible = t < 0.78 && !shown
-        if (t >= 0.78) since = -1
+        // A remark is over sooner than an ending.
+        const stays = side ? 0.34 : 0.6
+        sign.visible = t < stays + 0.18 && !shown
+        if (t >= stays + 0.18) since = -1
         const land = 1 + 0.9 * Math.exp(-t * 34) + 0.05 * t
-        const go = Math.max(0, (t - 0.6) / 0.18) ** 2
+        const go = Math.max(0, (t - stays) / 0.18) ** 2
         const upright = camera.aspect < 0.93
         // The name of whoever won stays up, and leaves the other side to the result.
         const beside = held && !upright
         const size = Math.min(
-          upright ? 0.2 : beside ? 0.64 : 0.36,
-          (camera.aspect * (beside ? 0.58 : 0.92)) / shout.length.value,
+          side ? (upright ? 0.075 : 0.15) : upright ? 0.2 : beside ? 0.5 : 0.36,
+          (camera.aspect * (side ? 0.4 : beside ? 0.48 : 0.92)) / shout.length.value,
         )
+        // Half of how long the word is on screen, so that it never runs off it.
+        const half = size * shout.length.value * 0.56
         crySpot.value.set(
-          beside ? -0.19 * camera.aspect + 0.012 * Math.min(6, since) : 0,
-          upright ? (held ? 0.27 + 0.13 * raise : 0.19) : held ? 0.16 : 0.13,
+          side
+            ? side * Math.min(0.25 * camera.aspect, 0.48 * camera.aspect - half)
+            : beside
+              ? Math.max(half - 0.48 * camera.aspect, -0.235 * camera.aspect)
+              : 0,
+          side ? (upright ? 0.21 : 0.235) : upright ? (held ? 0.27 + 0.13 * raise : 0.19) : held ? 0.16 : 0.13,
           size * land * 1.16 * (1 - 0.8 * go),
           size * land * shout.length.value * 1.06 * (1 + 0.35 * go),
         )

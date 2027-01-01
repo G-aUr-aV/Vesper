@@ -28,7 +28,7 @@ import { Fight, HP, STEP } from './sim/fight'
 import type { Cue, Mode, Options, Side } from './sim/fight'
 import type { Stage } from './render/stage'
 import { dojo, presses } from './ui/dojo'
-import { graduation } from './ui/school'
+import { graduation, spell } from './ui/school'
 import { Practice, command, duration, signalFrame } from './training'
 import { Coach, Course, skills } from './lesson'
 import type { Skill } from './lesson'
@@ -110,7 +110,8 @@ export class Game {
   course: Course | null = null
   coach = new Coach()
   dressing?: Look
-  wardrobeFrom: Dialog = 'circuit'
+  // Nothing when it was opened from the title.
+  wardrobeFrom: Dialog | null = 'circuit'
   snackTimer = 0
   loading = false
   private picking?: { hero: Identity; rival: Identity }
@@ -642,6 +643,7 @@ export class Game {
     front().hidden = true
     el('match').hidden = false
     el('stage').dataset.state = demo ? 'demo' : 'match'
+    this.hud.primer = demo || this.session.options.mode === 'duel' || this.progress.career.games < 2
     this.hud.start(this.session, this.touch, this.controls.padActivity, !!this.course)
     this.last = 0
     this.wipe()
@@ -838,8 +840,11 @@ export class Game {
     this.progress.finish(game, solo ? grade : undefined)
     const medal = solo ? stamp(grade, this.progress.record) : ''
     if (medal && !taped) this.sound.stamp()
-    if (this.progress.run) return summaryScreen(this.progress, game, tally, medal, taped)
-    return resultScreen(game, tally, medal, this.hud.arenaName, taped, solo ? rewards(this.progress) : '')
+    const line = solo ? tally.advice(game.result === 0, roster[game.players[1].id].name) : ''
+    const advice = line && `<p class="advice">${spell(line, this.hud.device, game.players[0].id)}</p>`
+    if (this.progress.run) return summaryScreen(this.progress, game, tally, medal, taped, advice)
+    const gains = solo ? rewards(this.progress) : ''
+    return resultScreen(game, tally, medal, this.hud.arenaName, taped, gains, advice)
   }
   orbit() {
     const surface = el('turntable'),
@@ -935,7 +940,8 @@ export class Game {
       this.dressing = undefined
       this.stage.inspect(false)
       front().hidden = false
-      this.dialog(this.wardrobeFrom)
+      if (this.wardrobeFrom) this.dialog(this.wardrobeFrom)
+      else this.dismiss()
       return
     }
     if (this.scene === 'records' || this.scene === 'replays') {
@@ -1190,7 +1196,7 @@ export class Game {
         if (this.latest?.tape) void this.watch(this.latest.tape)
         break
       case 'wardrobe':
-        this.wardrobeFrom = this.scene ?? 'circuit'
+        this.wardrobeFrom = this.scene
         this.dialog('wardrobe')
         break
       case 'arcade':

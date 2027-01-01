@@ -719,6 +719,7 @@ export class Stage {
         lowHit: p.lowHit,
         reaction: p.reaction,
         impact: p.impact,
+        stopped: g.freeze > 0 && p.tick === 0,
         walled: p.walled,
         felled: p.felled,
         gap: g.distance,
@@ -1255,7 +1256,8 @@ export class Stage {
         // The one who was thrown into the ropes didn't land anything.
         if (said) {
           const her = c.event === 'rim' ? 1 - c.side : c.side
-          this.env.drawing.cry(said.toUpperCase(), fighterFiles[game.players[her].id].color)
+          const over = this.pair[her].figure.position.clone().project(this.cam).x
+          this.env.drawing.cry(said.toUpperCase(), fighterFiles[game.players[her].id].color, false, over < 0 ? -1 : 1)
         }
         if (c.event === 'hit' || c.event === 'clash') {
           this.fx.hit(c, this.pair, this.reduced, q.impact)

@@ -162,6 +162,9 @@ export class Link {
     } catch (error) {
       this.status = 'offline'
       this.error = message(error)
+      // The page is somewhere without a lobby. Don't send them there twice.
+      if (this.error === offlineMessage && typeof document !== 'undefined')
+        document.documentElement.setAttribute('data-solo', '')
     }
     if (this.running) this.handlers.update()
   }

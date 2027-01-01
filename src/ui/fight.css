@@ -201,21 +201,23 @@
 }
 .fuel {
   width: 53%;
-  height: calc(0.87 * var(--unit));
+  height: calc(1.46 * var(--unit));
   padding: 1px;
   background: #150f23;
   border: 1px solid #f2daff5c;
   overflow: hidden;
-  min-height: 5px;
+  min-height: 7px;
 }
 .fuel > div {
   height: 100%;
   transform-origin: left;
-  background: var(--glint);
-  opacity: 0.66;
-  transition: transform 0.23s;
+  background: linear-gradient(#ffffff59, transparent 45%), var(--hp-end);
+  transition:
+    transform 0.23s,
+    filter 0.2s;
+  filter: saturate(0.5) brightness(0.9);
 }
-/* Half a bar buys a Surge or a Break. Show the line to reach. */
+/* Two cells. Each one buys a Surge or a Break, and both together buy her art. */
 .fuel {
   position: relative;
 }
@@ -224,16 +226,16 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(50% - 1px);
-  width: 2px;
-  background: #150f23;
+  left: calc(50% - 2px);
+  width: 4px;
+  background: #0d0917;
   box-shadow: 0 0 0 0.5px #f2daff3d;
 }
 .half .fuel > div {
-  opacity: 1;
+  filter: none;
 }
-.half .fuel:after {
-  background: #fff;
+.half .fuel {
+  border-color: #fff9;
 }
 /* One pip for a trait that is either ready or not, three for one that stacks. */
 .pips {
@@ -282,8 +284,42 @@
   border-color: var(--glint);
 }
 .charged .fuel > div {
-  background: var(--hp-color);
-  border-top: 1px solid var(--glint);
+  background: linear-gradient(#ffffff80, transparent 55%), var(--hp-color);
+}
+/* A glint runs the length of a full bar, and her frame burns with it. */
+.charged .fuel:before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto 0 0;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, #fffc, transparent);
+  transform: translateX(-110%);
+  animation: glint 1.5s linear infinite;
+}
+.charged .mug {
+  border-color: var(--glint);
+}
+.charged .mug:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 calc(2.4 * var(--unit)) calc(0.5 * var(--unit)) var(--hp-color);
+  animation: burn 0.75s ease-in-out infinite alternate;
+}
+@keyframes glint {
+  60%,
+  to {
+    transform: translateX(310%);
+  }
+}
+@keyframes burn {
+  from {
+    opacity: 0.35;
+  }
+}
+[data-motion='off'] :is(.charged .fuel:before, .charged .mug:after) {
+  animation: none;
 }
 .clock {
   position: absolute;
@@ -464,15 +500,24 @@
     transform: scale(1);
   }
 }
+/* A slab of night behind the words, or a moon the colour of paper swallows them. */
+.callout[data-kind='round']:before,
+.callout[data-kind='finisher']:before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -0.16em -1.9em -0.2em;
+  background: linear-gradient(90deg, transparent, #0b0618d9 24% 76%, transparent);
+  border-block: 2px solid;
+  border-image: linear-gradient(90deg, transparent, #fff6dc99 30% 70%, transparent) 1;
+}
 .callout[data-kind='finisher'] {
-  top: 80%;
-  font-size: clamp(30px, min(9vw, 15vh), 130px);
+  top: 89%;
+  font-size: clamp(24px, min(6.4vw, 9.4vh), 84px);
 }
 .callout[data-kind='finisher'] #shout {
   color: #fff;
-  text-shadow:
-    0.035em 0.04em #ff3d2e,
-    0.075em 0.085em #0b0716;
+  text-shadow: 0.035em 0.04em #ff3d2e;
 }
 #notify {
   position: absolute;
@@ -893,25 +938,36 @@ kbd.done {
     margin-top: 1vw;
   }
   .fuel {
-    height: 1.45vw;
-    width: 49%;
+    height: 2.5vw;
+    flex: 1;
+    width: auto;
   }
   .charge {
     margin-top: 1.1vw;
+    gap: 2.2vw;
+    position: relative;
   }
-  /* No room beside the meter on a narrow screen. Hang the pips below it. */
-  .pips {
-    position: absolute;
-    top: calc(100% + 1.6vw);
-    left: 0.8vw;
+  .pips i {
+    width: 1.9vw;
+    height: 1.9vw;
   }
-  .p1 .pips {
-    left: auto;
-    right: 0.8vw;
-  }
+  /* No room beside the meter on a narrow screen. Her art is named once it's ready, on the bar it filled. */
   .charge > span {
+    position: absolute;
+    left: 2px;
+    top: 50%;
+    transform: translateY(-50%);
     font-size: max(9px, 2.32vw);
     letter-spacing: 0.055em;
+    background: none !important;
+    z-index: 2;
+  }
+  .p1 .charge > span {
+    left: auto;
+    right: 2px;
+  }
+  .player:not(.charged) .charge > span {
+    display: none;
   }
   .clock span {
     font-size: 10vw;

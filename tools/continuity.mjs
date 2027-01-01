@@ -67,6 +67,7 @@ export const sampleMotion = (hz = 60, showcase = false, favorite = 'kaia', route
             lowHit: p.lowHit,
             reaction: p.reaction,
             impact: p.impact,
+            stopped: g.freeze > 0 && p.tick === 0,
             walled: p.walled,
             felled: p.felled,
             defended: g.players[1 - j].guarding,
