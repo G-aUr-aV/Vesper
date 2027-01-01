@@ -254,7 +254,19 @@ function rush(word: Strip) {
       .toVar()
     c.assign(mix(c, rushTint.mul(1.25).add(0.04), back.mul(0.3).mul(float(1).sub(row.z))))
     const front = stand(word, t).toVar()
-    c.assign(mix(c, mix(rushTint, vec3(1), 0.72).mul(1.05), front.mul(0.94)))
+    // The letters step down where the two of them stand, so a pale sleeve or a
+    // white boot still has an edge against its own name. Upright, the word hangs
+    // over their heads and has nobody to make room for.
+    const shade = smoothstep(0.06, 0.58, q.mul(vec2(1, 0.7)).length())
+      .max(step(aspect, 1))
+      .toVar()
+    c.assign(
+      mix(
+        c,
+        mix(rushTint, vec3(1), shade.mul(0.22).add(0.5)).mul(shade.mul(0.2).add(0.85)),
+        front.mul(0.94),
+      ),
+    )
     // Lines drawn inward by hand, and drawn again twelve times a second.
     const turn = floor(clock.mul(18)).toVar()
     for (const [n, edge, cover, bright] of [

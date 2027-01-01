@@ -89,6 +89,7 @@ export function finish(samples: number, steps: number) {
   const knee = uniform(1),
     glow = uniform(1),
     bleed = uniform(1),
+    steady = uniform(samples ? 0 : 1),
     shadow = uniform(new T.Vector3(1, 1, 1)),
     sun = uniform(new T.Vector3(1, 1, 1)),
     contrast = uniform(0),
@@ -180,9 +181,47 @@ export function finish(samples: number, steps: number) {
         sum.addAssign(vec3(red.r, mid.g, blue.b))
       }
       c.assign(sum.div(6))
-    }).Else(() => {
-      c.assign(map.sample(at).rgb)
     })
+      .ElseIf(steady.greaterThan(0), () => {
+        // One sample to a pixel leaves every shoulder a flight of stairs. Feel
+        // for the slope of an edge at the four corners of the pixel, and where
+        // there is one, draw the colour out along it.
+        const see = (x: number, y: number) =>
+          shine((map.sample(at.add(fine.mul(vec2(x, y)))).rgb as any).min(1))
+        const a = see(-0.5, -0.5).toVar(),
+          b = see(0.5, -0.5).toVar(),
+          d = see(-0.5, 0.5).toVar(),
+          e = see(0.5, 0.5).toVar()
+        c.assign(map.sample(at).rgb)
+        const own = shine((c as any).min(1)).toVar()
+        const low = a.min(b).min(d.min(e)).min(own).toVar(),
+          high = a.max(b).max(d.max(e)).max(own).toVar()
+        If(high.sub(low).greaterThan(high.mul(0.11).max(0.045)), () => {
+          const way = vec2(d.add(e).sub(a).sub(b), a.add(d).sub(b).sub(e)).toVar()
+          const rest = a.add(b).add(d).add(e).mul(0.03).max(0.008)
+          way.assign(way.div(way.x.abs().min(way.y.abs()).add(rest)).clamp(-6, 6).mul(fine))
+          const close = map
+            .sample(at.sub(way.mul(1 / 6)))
+            .rgb.add(map.sample(at.add(way.mul(1 / 6))).rgb)
+            .mul(0.5)
+            .toVar()
+          const broad = close
+            .mul(0.5)
+            .add(
+              map
+                .sample(at.sub(way.mul(0.5)))
+                .rgb.add(map.sample(at.add(way.mul(0.5))).rgb)
+                .mul(0.25),
+            )
+            .toVar()
+          const k = shine((broad as any).min(1)).toVar()
+          // Reaching that far found something that isn't this edge. Stay close.
+          c.assign(mix(broad, close, k.lessThan(low).or(k.greaterThan(high)).select(1, 0)))
+        })
+      })
+      .Else(() => {
+        c.assign(map.sample(at).rgb)
+      })
     If(bleed.greaterThan(0), () => {
       c.addAssign(halo.sample(at).rgb.mul(glow).mul(bleed))
     })
@@ -247,6 +286,9 @@ export function finish(samples: number, steps: number) {
     },
     /** Light that bleeds costs a handful of small passes. Zero costs nothing. */
     bleed,
+    /** Smoothing by eye, for a screen that is drawn with one sample to a pixel. */
+    steady,
+    alone: !samples,
     render(gl: T.WebGPURenderer, stage: T.Scene, camera: T.Camera) {
       fit(gl)
       gl.setRenderTarget(scene)

@@ -304,7 +304,12 @@ export function reflection(
     Discard(floor.xz.length().greaterThan(radius).or(under.y.greaterThan(0)))
     const paint = veiled ? mix(materialColor.rgb, sky(veil.y), veil.x) : materialColor.rgb
     // The higher a limb is, the more the sky behind it shows through instead.
-    return vec4(mix(below(), (paint as any).mul(light.shade.mul(0.5).add(0.5)), under.y.mul(1.5).exp()), 1)
+    // By her belt there is nothing left of her, which is where she is cut off.
+    const left = under.y
+      .mul(1.2)
+      .exp()
+      .mul(smoothstep(-0.96, -0.3, under.y))
+    return vec4(mix(below(), (paint as any).mul(light.shade.mul(0.5).add(0.5)), left), 1)
   })()
   const mesh = new T.Mesh(new T.BufferGeometry(), material)
   mesh.frustumCulled = false
