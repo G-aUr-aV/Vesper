@@ -50,6 +50,38 @@ const pitches: Record<Identity, number> = {
   tara: 208,
   vesper: 440,
 }
+// How each place answers a blow: how long it rings, how dark the ring is, and
+// how soon the first wall gives it back.
+const halls: Record<Arena, { ring: number; dark: number; wall: number }> = {
+  panorama: { ring: 1.1, dark: 0.34, wall: 0.031 },
+  shrine: { ring: 1.5, dark: 0.5, wall: 0.019 },
+  neon: { ring: 1.7, dark: 0.26, wall: 0.014 },
+  summit: { ring: 2.3, dark: 0.42, wall: 0.064 },
+  tide: { ring: 0.8, dark: 0.52, wall: 0.027 },
+  evenfall: { ring: 2.9, dark: 0.3, wall: 0.046 },
+}
+/** The ring of a place, drawn rather than recorded: a few early walls, then
+ * noise that fades and darkens as it goes. */
+export function hall(venue: Arena, rate: number, side: number) {
+  const { ring, dark, wall } = halls[venue]
+  const out = new Float32Array(Math.ceil(ring * rate))
+  let seed = 7919 * (side + 1),
+    low = 0
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate
+    seed = (seed * 48271) % 2147483647
+    const fade = Math.exp((-6.2 * t) / ring) * Math.min(1, t / wall)
+    // One pole, closing down as the tail goes on.
+    const open = Math.max(0.05, (1 - dark) * Math.exp((-2.1 * t) / ring))
+    low += open * ((seed / 1073741823.5 - 1) * fade - low)
+    out[i] = low
+  }
+  for (const [n, at] of [1, 1.62, 2.38, 3.7].entries()) {
+    const i = Math.floor(wall * at * (side ? 1.13 : 1) * rate)
+    if (i < out.length) out[i] += (n % 2 ? -0.6 : 0.7) / (1 + n)
+  }
+  return out
+}
 const throat = (id: Identity) => (id === star ? 'veyra' : id)
 const lines = ['art', 'intro', 'attack', 'hurt', 'ult', 'win'] as const
 type Clip = (typeof bank)[number] | `${Playable}-${(typeof lines)[number]}`
@@ -68,6 +100,8 @@ export class AudioDesk {
   private line?: { side: number; since: number; wave: Float32Array; rate: number }
   request?: { name: Clip; expires: number; volume: number; side?: number }
   lastCry = -1000
+  // Between the call of an ultimate and the blow that ends it.
+  private signing = false
   localSide = 0
   network = false
   /** How fast time is passing in a replay. Everything in it sinks with it. */
@@ -81,6 +115,9 @@ export class AudioDesk {
   private absent = new Set<Arena>()
   // The place itself, under the music: one bed for the arena, and its train.
   private place?: GainNode
+  // The room they fight in, and what of a sound goes round it.
+  private room?: ConvolverNode
+  private ringing?: Arena
   private beds = new Map<Bed, { source: AudioBufferSourceNode; gain: GainNode }>()
   private brewing?: Arena
   private air = { wind: 0, train: 0, pace: 1 }
@@ -115,8 +152,21 @@ export class AudioDesk {
         comp.ratio.value = 5
         comp.release.value = 0.15
         this.bus.connect(comp)
-        comp.connect(ctx.destination)
         this.out = comp
+        if (ctx.createWaveShaper) {
+          // The heaviest blows lean on the ceiling. They should bend there, not break.
+          const ceiling = ctx.createWaveShaper(),
+            curve = new Float32Array(2049)
+          for (let i = 0; i < curve.length; i++) {
+            const x = (i / 1024 - 1) * 1.18
+            curve[i] = Math.tanh(x * 1.06) / 1.03
+          }
+          ceiling.curve = curve
+          ceiling.oversample = '2x'
+          comp.connect(ceiling)
+          this.out = ceiling
+        }
+        this.out.connect(ctx.destination)
         this.score = ctx.createGain()
         // A pause closes a door on the music. A knockout does too, for a moment.
         this.tone = ctx.createBiquadFilter()
@@ -127,6 +177,10 @@ export class AudioDesk {
         this.place = ctx.createGain()
         this.place.gain.value = 0
         this.place.connect(this.tone)
+        if (ctx.createConvolver) {
+          this.room = ctx.createConvolver()
+          this.room.connect(this.bus)
+        }
         this.volume()
         // Fetch the small foley first. Missing sound files never block combat.
         this.loadCast()
@@ -173,9 +227,20 @@ export class AudioDesk {
     void this.theme()
     void this.surround()
   }
+  private echo() {
+    const { ctx, room, venue } = this
+    if (!ctx || !room || this.ringing === venue) return
+    this.ringing = venue
+    const size = hall(venue, ctx.sampleRate, 0)
+    const buffer = ctx.createBuffer(2, size.length, ctx.sampleRate)
+    buffer.getChannelData(0).set(size)
+    buffer.getChannelData(1).set(hall(venue, ctx.sampleRate, 1))
+    room.buffer = buffer
+  }
   // Lay the sound of the place under the fight. It is worked out in short slices,
   // so that not even the first one costs a frame.
   private async surround() {
+    this.echo()
     const { ctx, place } = this
     if (!ctx || !place || !this.enabled || this.brewing === this.venue || this.beds.has(this.venue)) return
     const venue = (this.brewing = this.venue)
@@ -295,10 +360,29 @@ export class AudioDesk {
   }
   set(state: AudioDesk['state']) {
     if (state !== 'match') this.silence()
+    if (state === 'menu') this.urge(false)
     this.state = state
     this.volume()
   }
-  sample(name: Clip, vol = 0.63, rate = 1, pan = 0, delay = 0) {
+  // Where a sound goes: to its side of the ring, and some of it round the room.
+  private send(from: AudioNode, pan = 0, wet = 0) {
+    const ctx = this.ctx!
+    let last = from
+    if (pan !== 0 && ctx.createStereoPanner) {
+      const side = ctx.createStereoPanner()
+      side.pan.value = Math.max(-1, Math.min(1, pan))
+      from.connect(side)
+      last = side
+    }
+    last.connect(this.bus!)
+    if (wet > 0 && this.room) {
+      const send = ctx.createGain()
+      send.gain.value = wet
+      last.connect(send)
+      send.connect(this.room)
+    }
+  }
+  sample(name: Clip, vol = 0.63, rate = 1, pan = 0, delay = 0, wet = 0) {
     const ctx = this.ctx,
       buf = this.assets[name]
     if (!buf || !ctx || !this.enabled) return
@@ -308,12 +392,7 @@ export class AudioDesk {
     g.gain.value = vol
     s.playbackRate.value = this.pace < 1 ? rate * Math.max(0.38, this.pace ** 0.55) : rate
     s.connect(g)
-    if (ctx.createStereoPanner && pan !== 0) {
-      const f = ctx.createStereoPanner()
-      f.pan.value = pan
-      g.connect(f)
-      f.connect(this.bus!)
-    } else g.connect(this.bus!)
+    this.send(g, pan, wet)
     s.start(ctx.currentTime + delay)
     return s
   }
@@ -334,7 +413,7 @@ export class AudioDesk {
     for (let i = from; i < Math.min(wave.length, from + rate * 0.04); i += 12, n++) sum += wave[i] ** 2
     return Math.min(1, 4.2 * Math.sqrt(sum / n))
   }
-  voice(name: Clip, volume = 1, side?: number) {
+  voice(name: Clip, volume = 1, side?: number, delay = 0) {
     this.silence()
     // Nobody can say anything at half speed.
     if (!this.voices || !this.enabled || this.pace < 0.9) return
@@ -342,7 +421,8 @@ export class AudioDesk {
       this.request = { name, expires: performance.now() + 460, volume, side }
       return
     }
-    this.speaking = this.sample(name, volume)
+    // The one who calls the match has the whole place to speak in. They're close by.
+    this.speaking = this.sample(name, volume, 1, 0, delay, side === undefined ? 0.24 : 0.09)
     if (this.speaking && side !== undefined) {
       const sound = this.assets[name]!
       this.line = {
@@ -418,7 +498,7 @@ export class AudioDesk {
     else this.starlight(0.1, 0.14, line === 'win' ? 261.63 : 293.66)
   }
   private cry(id: Identity, line: 'attack' | 'hurt' | 'art', volume: number, pitch: number, pan: number) {
-    this.sample(`${throat(id)}-${line}`, volume, id === star ? pitch * 0.83 : pitch, pan)
+    this.sample(`${throat(id)}-${line}`, volume, id === star ? pitch * 0.83 : pitch, pan, 0, 0.13)
     if (id === star && line === 'attack') this.sample('chime', 0.15, 0.5 * pitch, pan)
   }
   // A chest hit under the sample. Short, low and falling, so a heavy blow has
@@ -437,14 +517,54 @@ export class AudioDesk {
     g.gain.linearRampToValueAtTime(0.19 + 0.44 * force, t + 0.004)
     g.gain.exponentialRampToValueAtTime(0.0001, t + length)
     o.connect(g)
-    if (ctx.createStereoPanner && pan !== 0) {
-      const f = ctx.createStereoPanner()
-      f.pan.value = pan * 0.5
-      g.connect(f)
-      f.connect(this.bus!)
-    } else g.connect(this.bus!)
+    this.send(g, pan * 0.5)
     o.start(t)
     o.stop(t + length + 0.02)
+  }
+  /** The floor going out from under it: one low note that falls for as long as it lasts. */
+  drop(vol: number, from: number, to: number, length: number, delay = 0, wet = 0) {
+    const ctx = this.ctx
+    if (!this.enabled || !ctx) return
+    const t = ctx.currentTime + delay
+    const o = ctx.createOscillator(),
+      g = ctx.createGain()
+    o.type = 'sine'
+    o.frequency.setValueAtTime(from, t)
+    o.frequency.exponentialRampToValueAtTime(to, t + length)
+    g.gain.setValueAtTime(0.00001, t)
+    g.gain.linearRampToValueAtTime(vol, t + 0.006)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + length)
+    o.connect(g)
+    this.send(g, 0, wet)
+    o.start(t)
+    o.stop(t + length + 0.02)
+  }
+  /** The very front of a blow: a few thousandths of a second of nothing but edge. */
+  crack(vol: number, pan = 0, delay = 0, wet = 0) {
+    const ctx = this.ctx
+    if (!this.enabled || !ctx || vol <= 0) return
+    const t = ctx.currentTime + delay
+    const s = ctx.createBufferSource(),
+      f = ctx.createBiquadFilter(),
+      g = ctx.createGain()
+    s.buffer = this.noise(ctx)
+    f.type = 'highpass'
+    f.frequency.value = 2100
+    g.gain.setValueAtTime(vol, t)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.034)
+    s.connect(f)
+    f.connect(g)
+    this.send(g, pan, wet)
+    s.start(t, Math.random() * 0.4)
+    s.stop(t + 0.05)
+  }
+  private noise(ctx: AudioContext) {
+    if (!this.hiss) {
+      this.hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
+      const data = this.hiss.getChannelData(0)
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    }
+    return this.hiss
   }
   // Pull the music back for a moment. The silence sells the blow.
   duck(depth: number, hold = 0.09) {
@@ -464,11 +584,32 @@ export class AudioDesk {
     this.tone.frequency.setTargetAtTime(20000, t + hold, 0.42)
   }
   private get level() {
-    return this.state === 'pause' ? 0.16 : this.state === 'menu' ? 0.27 : 0.435
+    return this.state === 'pause' ? 0.16 : this.state === 'menu' ? 0.27 : 0.365
   }
   choose() {
-    this.beep(353, 713, 0.11)
-    this.beep(540, 1080, 0.088, 0.042)
+    this.crack(0.07)
+    this.thump(0.06)
+    this.beep(353, 713, 0.085)
+    this.beep(540, 1080, 0.07, 0.042)
+  }
+  /** One screen sliding over another. */
+  sweep() {
+    this.rush(0.15, 500, 3600, 0.3)
+    this.rush(0.1, 2600, 420, 0.34, 0.24)
+  }
+  // Her own pulse, once there's little enough left to hear it.
+  private beat = 0
+  heart(left: number) {
+    const ctx = this.ctx
+    if (!ctx || left <= 0 || left > 0.22 || ctx.currentTime < this.beat) return
+    this.beat = ctx.currentTime + 0.62 + 1.6 * left
+    this.drop(0.3, 62, 38, 0.17)
+    this.drop(0.2, 54, 34, 0.15, 0.19)
+  }
+  /** The last round is played a shade faster, and a shade higher. */
+  private urge(on: boolean) {
+    if (this.playing && this.ctx)
+      this.playing.source.playbackRate.setTargetAtTime(on ? 1.035 : 1, this.ctx.currentTime, 0.5)
   }
   /** The door. No sample has been fetched yet, so this one is made by hand: the
    * air goes, something very large lands, and a chord is left ringing. */
@@ -483,19 +624,14 @@ export class AudioDesk {
   }
   // Air, pushed from one pitch to another.
   private hiss?: AudioBuffer
-  rush(vol: number, from: number, to: number, length: number, delay = 0, pan = 0) {
+  rush(vol: number, from: number, to: number, length: number, delay = 0, pan = 0, wet = 0) {
     const ctx = this.ctx
     if (!this.enabled || !ctx) return
-    if (!this.hiss) {
-      this.hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
-      const data = this.hiss.getChannelData(0)
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-    }
     const t = ctx.currentTime + delay
     const s = ctx.createBufferSource(),
       f = ctx.createBiquadFilter(),
       g = ctx.createGain()
-    s.buffer = this.hiss
+    s.buffer = this.noise(ctx)
     f.type = 'bandpass'
     f.Q.value = 0.9
     f.frequency.setValueAtTime(from, t)
@@ -505,12 +641,7 @@ export class AudioDesk {
     g.gain.exponentialRampToValueAtTime(0.0001, t + length)
     s.connect(f)
     f.connect(g)
-    if (ctx.createStereoPanner && pan !== 0) {
-      const p = ctx.createStereoPanner()
-      p.pan.value = pan
-      g.connect(p)
-      p.connect(this.bus!)
-    } else g.connect(this.bus!)
+    this.send(g, pan, wet)
     s.start(t, Math.random() * 0.4)
     s.stop(t + length + 0.02)
   }
@@ -519,10 +650,12 @@ export class AudioDesk {
     this.silence()
     this.sample('swerve', 0.5, 0.62)
     this.sample('swerve', 0.42, 0.84, 0.3, 0.1)
-    this.sample('slam', 0.9, 0.86, 0, 0.3)
-    this.sample('burst', 0.62, 0.8, 0, 0.32)
-    this.sample('chime', 0.3, 0.5, 0, 0.34)
+    this.crack(0.3, 0, 0.3, 0.5)
+    this.sample('slam', 0.9, 0.86, 0, 0.3, 0.45)
+    this.sample('burst', 0.62, 0.8, 0, 0.32, 0.5)
+    this.sample('chime', 0.3, 0.5, 0, 0.34, 0.6)
     this.thump(1, 0, 0.3)
+    this.drop(0.42, 84, 27, 1.1, 0.31)
     this.duck(0.85, 0.5)
   }
   play(c: Cue, g: Fight) {
@@ -537,6 +670,7 @@ export class AudioDesk {
         this.speak(fighter.id, 'intro', 0.93, c.side)
         break
       case 'announce':
+        this.urge(g.round === 3)
         this.voice(g.round === 1 ? 'round1' : g.round === 2 ? 'round2' : 'finalround')
         break
       case 'salute':
@@ -545,25 +679,41 @@ export class AudioDesk {
       case 'tech':
       case 'perfect':
       case 'parry':
-        this.sample('chime', 0.84, c.event === 'parry' ? 0.86 : 1, pan)
+        this.crack(0.16, pan, 0, 0.5)
+        this.sample('chime', 0.84, c.event === 'parry' ? 0.86 : 1, pan, 0, 0.4)
         break
       case 'shatter':
-        this.sample('shatter', 0.95, 1, pan)
+        this.crack(0.34, pan, 0, 0.6)
+        this.sample('shatter', 0.95, 1, pan, 0, 0.5)
+        this.drop(0.4, 120, 34, 0.5)
+        this.duck(0.7, 0.28)
         break
       case 'grab':
         this.sample('knuckle', 0.42, 0.73, pan)
         break
       case 'ultimate':
-        this.sample('surge', 0.74)
+        // Everything else stops. Her line, a chord under it, and the air being
+        // drawn in until the cut.
+        this.signing = true
+        this.duck(1, 0.66)
+        this.crack(0.3, 0, 0, 0.7)
+        this.sample('surge', 0.74, 1, 0, 0, 0.3)
+        this.drop(0.5, 98, 29, 1)
+        this.starlight(0.06, 0.02, pitches[fighter.id] / 2, 1.5)
+        this.rush(0.2, 240, 5400, 0.62, 0.04, 0, 0.3)
+        this.crack(0.22, 0, 0.66, 0.5)
+        this.thump(0.7, 0, 0.66)
         this.speak(fighter.id, 'ult', 1.04, c.side)
         break
       case 'bell':
         this.lastCry = -1000
-        this.sample('bell', 0.6, 1.16)
+        this.signing = false
+        this.sample('bell', 0.6, 1.16, 0, 0, 0.3)
         break
       case 'fight':
         this.voice('fight')
-        this.sample('burst', 0.52, 1.12)
+        this.sample('burst', 0.52, 1.12, 0, 0, 0.4)
+        this.thump(0.6)
         break
       case 'jump':
         this.sample('swerve', 0.315, 1.21 * pitch, pan)
@@ -612,16 +762,38 @@ export class AudioDesk {
           this.cry(other.id, 'hurt', 0.48, pitch, -pan)
           this.lastCry = g.beat
         }
-        this.sample(
-          kick ? 'boot' : 'knuckle',
-          m?.special ? 1 : 0.84,
-          pitch * (m && m.power > 104 ? 0.908 : 1.13),
-          pan,
-        )
-        if (m?.special || c.counter) this.sample('burst', m?.special ? 0.9 : 0.37, m?.special ? 0.93 : 1.16)
-        // The same damage number that moves the health bar sets the weight.
-        this.thump(Math.min(1, Math.max(0, ((c.amount ?? 0) - 38) / 118)), pan)
-        if (c.counter || m?.special) this.duck(m?.special ? 0.72 : 0.5)
+        {
+          // The same damage number that moves the health bar sets the weight:
+          // an edge, the blow itself, a second body under the heavy ones, the
+          // chest, and as much of the room as it deserves.
+          const weight = Math.min(1, Math.max(0, ((c.amount ?? 0) - 38) / 118))
+          const wet = 0.06 + 0.34 * weight + (c.counter ? 0.16 : 0)
+          this.crack(0.13 + 0.36 * weight + (c.counter ? 0.2 : 0), pan, 0, wet)
+          this.sample(
+            kick ? 'boot' : 'knuckle',
+            m?.special ? 1 : 0.84,
+            pitch * (m && m.power > 104 ? 0.908 : 1.13),
+            pan,
+            0,
+            wet,
+          )
+          if (weight > 0.3) this.sample(kick ? 'slam' : 'boot', 0.5 * weight, 0.72 * pitch, pan, 0.006, wet)
+          this.thump(weight, pan)
+          if (this.signing && !g.sequence) {
+            // The last of a signature finale. It lands on the whole place.
+            this.signing = false
+            this.sample('slam', 1, 0.7, 0, 0, 0.8)
+            this.sample('burst', 0.95, 0.74, 0, 0, 0.8)
+            this.drop(0.72, 104, 25, 1.3)
+            this.rush(0.2, 5200, 260, 0.8, 0.05, 0, 0.5)
+            this.duck(1, 0.5)
+            break
+          }
+        }
+        if (m?.special || c.counter)
+          this.sample('burst', m?.special ? 0.9 : 0.42, m?.special ? 0.93 : 1.16, 0, 0, 0.4)
+        // The music gives way by as much as the blow weighs.
+        this.duck(m?.special ? 0.78 : c.counter ? 0.62 : 0.5 * Math.min(1, (c.amount ?? 0) / 130), 0.1)
         break
       case 'surge':
         this.sample('swerve', 0.56, 1.42, pan)
@@ -636,14 +808,14 @@ export class AudioDesk {
         this.duck(0.6, 0.16)
         break
       case 'crumple':
-        this.sample('boot', 0.9, 0.62, pan)
-        this.sample('land', 0.47, 0.71, -pan, 0.31)
+        this.sample('boot', 0.9, 0.62, pan, 0, 0.4)
+        this.sample('land', 0.47, 0.71, -pan, 0.31, 0.2)
         this.thump(1, pan)
         this.duck(0.84, 0.34)
         break
       case 'rim':
-        this.sample('slam', 0.83, 1.17, pan * 2)
-        this.sample('shatter', 0.34, 1.46, pan * 2)
+        this.sample('slam', 0.83, 1.17, pan * 2, 0, 0.55)
+        this.sample('shatter', 0.34, 1.46, pan * 2, 0, 0.4)
         this.beep(1460, 620, 0.07, 0.02)
         this.thump(0.84, pan)
         this.duck(0.62, 0.17)
@@ -678,16 +850,21 @@ export class AudioDesk {
         this.sample('parry', 0.71, pitch, pan)
         break
       case 'ko':
-        this.voice(fighter.health === 1000 ? 'perfect' : 'knockout')
-        this.sample('burst', 0.98, 0.69)
-        this.sample('bell', 0.269, 0.592, 0, 0.1)
+        // No music at all while it hangs there. The call comes once it has landed.
+        this.signing = false
+        this.voice(fighter.health === 1000 ? 'perfect' : 'knockout', 1, undefined, 0.3)
+        this.crack(0.42, 0, 0, 0.8)
+        this.sample('burst', 0.98, 0.69, 0, 0, 0.7)
+        this.sample('slam', 0.8, 0.58, 0, 0.012, 0.8)
+        this.sample('bell', 0.3, 0.592, 0, 0.1, 0.5)
         this.thump(1)
-        this.duck(0.9, 0.7)
-        this.muffle(1.5)
+        this.drop(0.78, 96, 24, 1.7, 0.02)
+        this.duck(1, 0.95)
+        this.muffle(1.6)
         break
       case 'fall':
-        this.sample('land', 0.75, pitch, pan)
-        this.thump(0.38, pan)
+        this.sample('land', 0.75, pitch, pan, 0, 0.24)
+        this.thump(0.42, pan)
         break
       case 'empty':
         this.beep(182, 102)
@@ -700,8 +877,8 @@ export class AudioDesk {
         this.voice(
           c.side === this.localSide || (g.options.mode === 'duel' && !this.network) ? 'victory' : 'defeat',
         )
-        this.sample('bell', 0.57, 1.42)
-        this.sample('burst', 0.56)
+        this.sample('bell', 0.57, 1.42, 0, 0, 0.5)
+        this.sample('burst', 0.56, 1, 0, 0, 0.5)
         break
     }
   }
