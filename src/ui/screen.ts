@@ -38,6 +38,7 @@ export type Settings = {
   quality: Quality
   input: 'auto' | 'on' | 'off'
   metrics: boolean
+  hints: boolean
   bot: Bot
   arena: Arena
 }
@@ -54,13 +55,14 @@ export const loadSettings = (): Settings => {
     quality: 'auto',
     input: 'auto',
     metrics: false,
+    hints: true,
     bot: 'idle',
     arena: 'panorama',
   }
   try {
     const s = JSON.parse(localStorage.getItem(preference) ?? '{}')
     if (s && typeof s === 'object') {
-      for (const k of ['audio', 'music', 'voices', 'motion', 'metrics'] as const)
+      for (const k of ['audio', 'music', 'voices', 'motion', 'metrics', 'hints'] as const)
         if (typeof s[k] === 'boolean') pref[k] = s[k]
       if (order.includes(s.hero)) pref.hero = s.hero
       pref.rival = order.includes(s.rival) ? s.rival : counterpart(pref.hero)
@@ -127,7 +129,7 @@ export function mount() {
       <button class="rivalPick" data-do="rivals" aria-label="Choose opponent"><i>VS</i><span id="rivalFace"></span><b id="rivalName"></b>${icon('switch')}</button></div>
       <div class="roster">${identities.map(select).join('')}</div>
     </section>
-    <div class="manual"><button data-do="guide">${icon('guide')} How to play</button><button data-do="demo">${icon('play')} Watch demo</button></div>
+    <div class="manual"><button data-do="lesson" id="learn">${icon('star')} Learn to fight</button><button data-do="guide">${icon('guide')} How to play</button><button data-do="demo">${icon('play')} Watch demo</button></div>
   </section>
   <section id="match" aria-label="Match" hidden>
     <div class="hud">${life(0)}${life(1)}
@@ -141,6 +143,8 @@ export function mount() {
     <span id="sessionInfo" hidden></span><div id="director" hidden><small id="signatureType"></small><b id="signatureName"></b></div>
     <div id="notify" role="status" hidden></div>
     <div id="hints"></div>
+    <section id="course" aria-label="Lesson" hidden></section>
+    <p id="tip" role="status" hidden></p>
     <section id="trainer" aria-label="Practice" hidden>
       <button data-do="route" class="lesson" title="Next combo"><b id="route"></b><div id="chain"></div>${icon('right')}</button>
       <button class="dummy" id="partner" data-do="bot" title="Change training partner"><span id="partnerLabel">Opponent</span><b id="bot"></b>${icon('switch')}</button>
@@ -251,10 +255,10 @@ export function panel(title: string, body: string, style = '', close = true, sub
    ${subtitle ? `<p class="caption">${subtitle}</p>` : ''}
    ${body}</div>`
 }
-export function pauseScreen(lab: boolean) {
+export function pauseScreen(lab: boolean, lesson = false) {
   return panel(
     'Paused',
-    `<div class="menuList">${item('resume', 'Resume', icon('play'))}${lab ? item('dojo', 'Training lab', icon('practice')) : ''}${item('guide', 'Moves & controls', icon('guide'))}${item('settings', 'Settings', icon('settings'))}${item('again', lab ? 'Restart practice' : 'Restart match', icon('reload'))}${item('home', 'Main menu', emblem)}</div>`,
+    `<div class="menuList">${item('resume', 'Resume', icon('play'))}${lab && !lesson ? item('dojo', 'Training lab', icon('practice')) : ''}${item('guide', 'Moves & controls', icon('guide'))}${item('settings', 'Settings', icon('settings'))}${item('again', lesson ? 'Restart lesson' : lab ? 'Restart practice' : 'Restart match', icon('reload'))}${item('home', 'Main menu', emblem)}</div>`,
     'paused',
     false,
   )
@@ -315,6 +319,7 @@ export function settingScreen(s: Settings, status: string, inMatch: boolean) {
     `<div class="menuList">
  ${row('quality', 'Graphics', qualityLabels[s.quality])}
  ${row('motion', 'Camera effects', s.motion)}
+ ${row('hints', 'Fight hints', s.hints)}
  ${row('metrics', 'Show FPS', s.metrics)}
  ${inMatch ? '' : item('test', 'Run FPS test', '<b>18 sec</b>' + icon('play'))}
  ${row('input', 'Touch controls', s.input)}

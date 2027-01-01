@@ -26,7 +26,10 @@ import { Fight, STEP } from './sim/fight'
 import type { Cue, Mode } from './sim/fight'
 import type { Stage } from './render/stage'
 import { dojo, presses } from './ui/dojo'
+import { graduation } from './ui/school'
 import { Practice, command, duration, signalFrame } from './training'
+import { Coach, Course, skills } from './lesson'
+import type { Skill } from './lesson'
 import { FrameRun } from './render/frames'
 import type { RunStats } from './render/frames'
 import { qualities } from './render/quality'
@@ -67,6 +70,7 @@ type Dialog =
   | 'settings'
   | 'guide'
   | 'result'
+  | 'graduate'
   | 'prepare'
   | 'rivals'
   | 'report'
@@ -87,6 +91,9 @@ export class Game {
   netResult?: { room: LobbyData | null; error: string }
   progress = new Progress()
   training = new Practice()
+  /** The guided first lesson, while one is running. */
+  course: Course | null = null
+  coach = new Coach()
   dressing?: Look
   wardrobeFrom: Dialog = 'circuit'
   snackTimer = 0
@@ -235,6 +242,7 @@ export class Game {
       if (next) this.action(next)
     })
     this.session = null
+    this.course = null
     this.exhibition = null
     this.testRun = null
     el('testGauge').hidden = true
@@ -275,6 +283,7 @@ export class Game {
     if (this.stage.scaler.mode !== s.quality) this.stage.setQuality(s.quality)
     showHero(s.hero, s.rival)
     el('level').textContent = s.difficulty
+    el('learn').classList.toggle('fresh', !this.progress.career.lesson)
     this.sound.enabled = s.audio
     this.sound.music = s.music
     this.sound.voices = s.voices
@@ -301,7 +310,7 @@ export class Game {
     if (this.session) this.hud.redraw(this.session)
     this.needsPaint = true
   }
-  start(mode: Mode, demo = false, test = false) {
+  start(mode: Mode, demo = false, test = false, guide: '' | 'lesson' | 'debut' = '') {
     const run = this.progress.run
     const slot = run ? bout(run) : null
     const favorite = test ? 'kaia' : this.config.hero
@@ -310,7 +319,7 @@ export class Game {
     if (!this.stage.ready(hero, rival)) {
       const source = this.scene
       void this.loadPair(hero, rival).then((ok) => {
-        if (ok && source === this.scene && run === this.progress.run) this.start(mode, demo, test)
+        if (ok && source === this.scene && run === this.progress.run) this.start(mode, demo, test, guide)
       })
       return
     }
@@ -335,6 +344,8 @@ export class Game {
     el('match').classList.remove('watching', 'online')
     this.progress.start()
     this.training.reset()
+    this.course = guide === 'lesson' ? new Course(hero, rival) : null
+    this.coach.start()
     el('stopWatch').hidden = true
     el('snack').hidden = true
     this.session = new Fight(
@@ -344,9 +355,10 @@ export class Game {
             hero,
             rival,
             mode,
-            difficulty: this.config.difficulty,
-            bot: this.config.bot,
-            rounds: showcase ? 1 : 2,
+            // The round after the lesson is a friendly one, whatever the title says.
+            difficulty: guide === 'debut' ? 'rookie' : this.config.difficulty,
+            bot: guide ? 'idle' : this.config.bot,
+            rounds: showcase || guide === 'debut' ? 1 : 2,
             entrance: !test && this.config.motion,
           },
     )
@@ -371,7 +383,7 @@ export class Game {
     front().hidden = true
     el('match').hidden = false
     el('stage').dataset.state = demo ? 'demo' : 'match'
-    this.hud.start(this.session, this.touch, this.controls.padActivity)
+    this.hud.start(this.session, this.touch, this.controls.padActivity, !!this.course)
     this.last = 0
     this.wipe()
     this.dismiss()
@@ -405,6 +417,7 @@ export class Game {
     this.stage.arrange(data.hero, sim.game.players[1].id)
     this.outfit(data.looks)
     this.training.reset()
+    this.course = null
     el('stopWatch').hidden = true
     el('snack').hidden = true
     this.dtAccum = 0
@@ -472,7 +485,13 @@ export class Game {
       box.innerHTML = wardrobeScreen(this.progress, id, look)
       this.orbit()
     }
-    if (which === 'pause') box.innerHTML = pauseScreen(!!game?.lab)
+    if (which === 'pause') box.innerHTML = pauseScreen(!!game?.lab, !!this.course)
+    if (which === 'graduate' && this.course) {
+      el('course').hidden = true
+      const earned = this.course.skipped < 5 && this.progress.learn()
+      box.innerHTML = graduation(this.course, this.progress.career, earned)
+      btn('debut', box)?.classList.add('primary-link')
+    }
     if (which === 'result' && game) {
       const tally = this.hud.tally
       const solo = game.options.mode === 'versus'
@@ -534,6 +553,7 @@ export class Game {
       pause: 'resume',
       prepare: 'start-duel',
       rivals: 'rival-' + this.config.rival,
+      graduate: 'debut',
       result: this.progress.run ? 'advance' : 'again',
       guide: 'key-' + this.device,
     }
@@ -635,7 +655,7 @@ export class Game {
       this.dialog('circuit')
       return
     }
-    if (this.scene === 'result') this.action('home')
+    if (this.scene === 'result' || this.scene === 'graduate') this.action('home')
     else if (this.scene === null && this.session) this.dialog('pause')
     else if (!this.session || this.scene === 'pause') this.dismiss()
     else this.dialog('pause')
@@ -651,6 +671,7 @@ export class Game {
       case 'voices':
       case 'motion':
       case 'metrics':
+      case 'hints':
       case 'audio':
         s[id] = !s[id]
         break
@@ -686,7 +707,7 @@ export class Game {
   }
   resetLab() {
     const g = this.session
-    if (!g?.lab) return
+    if (!g?.lab || this.course) return
     g.bot = this.config.bot
     g.resetLab()
     this.training.reset()
@@ -901,6 +922,18 @@ export class Game {
         }
         break
       }
+      case 'lesson':
+        this.start('lab', false, false, 'lesson')
+        break
+      case 'skip-step':
+        if (this.course && this.session && !this.scene) {
+          this.course.skip(this.session)
+          this.controls.clear()
+        }
+        break
+      case 'debut':
+        this.start('versus', false, false, 'debut')
+        break
       case 'rivals':
         this.rivalFromDuel = this.scene === 'prepare'
         this.dialog('rivals')
@@ -941,7 +974,7 @@ export class Game {
         this.dismiss()
         break
       case 'again':
-        if (this.session) this.start(this.session.options.mode)
+        if (this.session) this.start(this.session.options.mode, false, false, this.course ? 'lesson' : '')
         break
       case 'screen':
         void this.fullscreen()
@@ -1180,6 +1213,21 @@ export class Game {
     this.needsPaint = true
     this.applyInput()
   }
+  // One tick of the first lesson, with a chime when a step is done.
+  private study(g: Fight, course: Course) {
+    const had = course.praise
+    const step = course.step.id
+    course.run(g, this.controls.take(0))
+    if (course.praise && !had) {
+      this.sound.beep(523, 787, 0.1)
+      this.sound.beep(787, 1180, 0.085, 0.09)
+      if (skills.includes(step as Skill)) this.coach.did(step as Skill)
+    }
+    if (course.moved) {
+      course.moved = false
+      this.wipe()
+    }
+  }
   // The renderer samples two adjacent simulation states. 60 Hz combat
   // doesn't impose a 60 fps presentation cap on a high-refresh display.
   tick(dt: number, raw = dt) {
@@ -1207,7 +1255,7 @@ export class Game {
         const fps = this.testRun.frame(raw, st.resolution)
         if (fps !== undefined) el('testGauge').textContent = 'Testing · ' + fps.toFixed(1) + ' FPS'
       }
-      this.dtAccum += dt * g.rate * (g.lab ? this.training.speed : 1)
+      this.dtAccum += dt * g.rate * (this.course?.pace ?? (g.lab ? this.training.speed : 1))
       if (this.connection && this.dtAccum >= STEP) this.dtAccum += this.connection.catchUp * STEP
       let steps = 0
       while (this.dtAccum + 1e-9 >= STEP && steps++ < 12) {
@@ -1247,6 +1295,8 @@ export class Game {
             }
             return
           }
+        } else if (this.course) {
+          this.study(g, this.course)
         } else if (g.lab) {
           const lab = this.training
           const timed = this.hud.lesson.route === 'X'
@@ -1298,8 +1348,15 @@ export class Game {
       for (const c of cues) this.sound.play(c, g)
       if (g.options.mode === 'versus') this.progress.tally(g, cues)
       this.hud.update(g, cues)
-      if (g.lab) this.hud.timing(g, this.training)
-      if (g.lab && !this.training.demo) {
+      if (this.course) {
+        this.hud.school(g, this.course)
+        if (this.course.done) this.dialog('graduate')
+      } else if (g.options.mode === 'versus' && !this.connection) {
+        if (this.config.hints) this.coach.watch(g, cues)
+        this.hud.tip(this.config.hints ? this.coach.text(g.players[1].id) : '', g.players[0].id)
+      }
+      if (g.lab && !this.course) this.hud.timing(g, this.training)
+      if (g.lab && !this.course && !this.training.demo) {
         const { route, count } = this.hud.lesson
         if (count === route.length && this.progress.drill(g.players[0].id, route)) {
           const earned = this.progress.rewards

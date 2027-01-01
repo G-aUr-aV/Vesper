@@ -5,6 +5,9 @@ import { HP, HALF } from '../sim/fight'
 import type { Fight, Cue, Combatant } from '../sim/fight'
 import { drills, lessons } from '../training'
 import type { Practice } from '../training'
+import type { Identity } from '../sim/moves'
+import type { Course } from '../lesson'
+import { lessonCard, plain, spell } from './school'
 import { Tally } from '../tally'
 import { pad, keys } from '../controls'
 function set(id: string, t: string) {
@@ -57,7 +60,13 @@ export class HUD {
   hintsKey = ''
   tally = new Tally()
   finisher = ''
-  start(g: Fight, touch: boolean, usingPad: boolean) {
+  card = ''
+  asked = ''
+  lessonOn = false
+  get device() {
+    return this.touch ? 'touch' : this.usingPad ? 'pad' : 'keyboard'
+  }
+  start(g: Fight, touch: boolean, usingPad: boolean, lesson = false) {
     this.which = 0
     this.opening = true
     this.call = ''
@@ -65,12 +74,19 @@ export class HUD {
     this.noteUntil = 0
     this.feedback = ['', '']
     this.ends = [0, 0]
-    this.hintsKey = ''
+    this.hintsKey = this.card = this.asked = ''
+    el('tip').hidden = true
+    el('match').classList.remove('tipped')
+    delete el('match').dataset.ask
     this.tally.reset()
     this.finisher = ''
     this.touch = touch
     this.usingPad = usingPad
     identity(g.players[0].id, g.players[1].id, g.options.mode, this.seat)
+    el('match').classList.toggle('lesson', lesson)
+    this.lessonOn = lesson
+    el('course').hidden = !lesson
+    if (lesson) el('trainer').hidden = el('labLink').hidden = true
     this.lesson = { name: '', route: '', count: 0, last: 0 }
     this.redraw(g)
     this.update(g, [], true)
@@ -113,6 +129,33 @@ export class HUD {
       l.count,
     )
     el('chain').parentElement?.classList.toggle('complete', l.count === route.length)
+  }
+  // The lesson card, and the touch buttons it is talking about.
+  school(g: Fight, c: Course) {
+    const key = [c.at, c.count, c.praise > 0, c.text, this.device].join('|')
+    if (this.card !== key) {
+      const fresh = !this.card.startsWith(c.at + '|')
+      this.card = key
+      const node = el('course')
+      node.innerHTML = lessonCard(c, this.device)
+      node.classList.toggle('well', c.praise > 0)
+      node.classList.toggle('slip', c.slipping)
+      if (fresh || c.slipping) announce(c.step.title + '. ' + plain(c.text, this.device, c.hero))
+    }
+    const ask = c.ask(g).join(' ')
+    if (this.asked !== ask) {
+      this.asked = ask
+      el('match').dataset.ask = ask
+    }
+  }
+  tip(text: string, hero: Identity) {
+    const key = text && text + this.device
+    if (this.card === key) return
+    this.card = key
+    const node = el('tip')
+    node.hidden = !text
+    if (text) node.innerHTML = spell(text, this.device, hero)
+    el('match').classList.toggle('tipped', !!text)
   }
   timing(g: Fight, lab: Practice) {
     const l = this.lesson
@@ -337,7 +380,7 @@ export class HUD {
     const timer = g.lab ? '∞' : String(g.seconds).padStart(2, '0')
     set('seconds', timer)
     el('seconds').classList.toggle('urgent', !g.lab && g.seconds < 11)
-    set('round', g.lab ? 'Practice' : 'Round ' + g.round)
+    set('round', this.lessonOn ? 'Lesson' : g.lab ? 'Practice' : 'Round ' + g.round)
     if (g.elapsed < 1 || jump || cues.some((c) => spends.has(c.event))) {
       for (const [i, p] of g.players.entries()) {
         scale('hp' + i, p.health / HP, jump)
