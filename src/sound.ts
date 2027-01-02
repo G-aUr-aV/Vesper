@@ -114,6 +114,8 @@ export class AudioDesk {
   private playing?: { venue: Arena; source: AudioBufferSourceNode; gain: GainNode }
   private loading?: Arena
   private absent = new Set<Arena>()
+  private readonly rooftopOnly =
+    typeof document !== 'undefined' && document.documentElement.hasAttribute('data-rooftop-music')
   // The place itself, under the music: one bed for the arena, and its train.
   private place?: GainNode
   // The room they fight in, and what of a sound goes round it.
@@ -304,7 +306,7 @@ export class AudioDesk {
   }
   // A small hosted build carries the rooftop theme alone. It plays everywhere.
   private tune(): Arena {
-    return this.absent.has(this.venue) ? 'panorama' : this.venue
+    return this.rooftopOnly || this.absent.has(this.venue) ? 'panorama' : this.venue
   }
   private async theme() {
     const ctx = this.ctx,

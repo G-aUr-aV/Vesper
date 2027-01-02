@@ -86,7 +86,11 @@ try {
     assert.equal(res.status, 200, file)
     assert.ok(res.headers.has('content-type'), file)
     const body = Buffer.from(await res.arrayBuffer())
-    if (/(-face|mat)\.webp$/.test(file)) {
+    if (file === 'index.html') {
+      const full = readFileSync(p, 'utf8')
+      assert.ok(!full.includes('data-rooftop-music'))
+      assert.equal(body.toString(), full.replace('<html ', '<html data-rooftop-music '))
+    } else if (/(-face|mat)\.webp$/.test(file)) {
       // A lighter encoding of the same picture.
       assert.equal(body.toString('latin1', 8, 12), 'WEBP', file)
       assert.ok(body.length < readFileSync(p).length, file)

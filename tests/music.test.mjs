@@ -138,6 +138,17 @@ test('music that is switched off is not downloaded, and a pause muffles it', asy
   assert.ok(desk.tone.frequency.value < open / 10)
 })
 
+test('the reduced Worker requests only its bundled theme across all arenas', async () => {
+  const { desk, start, arrive, heard, waits } = studio()
+  desk.rooftopOnly = true
+  desk.travel('neon')
+  start()
+  await arrive('midnight')
+  for (const venue of Object.keys(themes)) desk.travel(venue)
+  assert.deepEqual(Object.keys(waits), ['midnight'])
+  assert.deepEqual(heard(), ['midnight'])
+})
+
 test('an arena whose theme was left out of the build borrows the rooftop theme', async () => {
   const { desk, start, arrive, heard, sources } = studio()
   start()

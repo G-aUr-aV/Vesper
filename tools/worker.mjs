@@ -30,6 +30,12 @@ const types = {
   webmanifest: 'application/manifest+json',
 }
 const etagOf = (data) => '"' + createHash('sha256').update(data).digest('hex').slice(0, 20) + '"'
+function resource(type, data) {
+  const gz = gzipSync(data, { level: 9 })
+  const zip = gz.byteLength < data.byteLength * 0.9
+  const etag = etagOf(data)
+  return [type, zip, etag, (zip ? gz : data).toString('base64')]
+}
 const files = {}
 for (const file of fs.readdirSync('dist', { recursive: true }).sort()) {
   const abs = path.join('dist', file)
@@ -42,10 +48,7 @@ for (const file of fs.readdirSync('dist', { recursive: true }).sort()) {
   const type = types[path.extname(file).slice(1)]
   assert.ok(type, 'Unknown content type for ' + file)
   const data = fs.readFileSync(abs)
-  const gz = gzipSync(data, { level: 9 })
-  const zip = gz.byteLength < data.byteLength * 0.9
-  const etag = etagOf(data)
-  files['/' + file.split(path.sep).join('/')] = [type, zip, etag, (zip ? gz : data).toString('base64')]
+  files['/' + file.split(path.sep).join('/')] = resource(type, data)
 }
 assert.ok(files['/index.html'] && files['/credits.txt'])
 for (const hero of identities) {
@@ -80,6 +83,11 @@ const {
 // no such limit and gets the whole game.
 const lan = path.resolve('.temp/lan-arena.mjs')
 fs.writeFileSync(lan, 'const RESOURCE_FILES=' + JSON.stringify(files) + ';\n' + worker.text)
+// Tell only the reduced build to use Midnight from the start. Probing for
+// the omitted tracks would otherwise cause a 404 on every new arena.
+const html = fs.readFileSync('dist/index.html', 'utf8').replace('<html ', '<html data-rooftop-music ')
+assert.ok(html.includes('<html data-rooftop-music '))
+files['/index.html'] = resource(types.html, Buffer.from(html))
 for (const [venue, { clip }] of Object.entries(themes)) {
   const url = '/art/' + clip + '.mp3'
   assert.ok(files[url], 'Missing ' + url)
