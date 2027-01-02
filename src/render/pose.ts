@@ -319,7 +319,10 @@ function impact(p: Shape, state: StagePose) {
   const late = state.dazed ? ramp(0.3 * span, span, t) : 0
   // Each blow of a run finds her looser than the one before it did.
   const run = state.strung ?? 0
-  const a = max(shock, 0.56 * late) * (0.64 + 0.52 * w + 0.15 * run)
+  // It doesn't wait there. Half of the bend is gone by the middle of it, and what
+  // carries on past upright is her own weight.
+  const ebb = last || state.dazed ? 0 : ramp(0.12 * span, 0.56 * span, t)
+  const a = max(shock * (1 - 0.56 * ebb), 0.56 * late) * (0.64 + 0.52 * w + 0.15 * run)
   // A whipped head lags the ribs by a beat on the way back.
   const neck = a + (1 - ramp(0.44 * span, span, t) - shock) * 0.4 * w
   const reaction = state.reaction ?? (state.lowHit ? 'legs' : 'head')
@@ -387,6 +390,14 @@ function impact(p: Shape, state: StagePose) {
     move(folded, a, 0.22 * s, 1.14, 0)
     move(loose, neck, -0.437 * s, 0.867, -0.07)
   }
+  if (!last && !state.dazed) {
+    const reel = bell(0.3 * span, 1.04 * span, t) * (0.4 + 0.6 * w),
+      loll = bell(0.42 * span, 1.1 * span, t) * (0.4 + 0.6 * w)
+    add(p.hip, reel, 0.02 * sign, -0.05, 0.04)
+    add(p.chest, reel, reaction === 'body' ? -9 : 30, -6 * sign, 5 * sign)
+    add(p.head, loll, reaction === 'body' ? 13 : 31, -9 * sign, -8 * sign)
+    add(loose, loll, 0, -0.13, 0.05)
+  }
   if (late) {
     // Her hands are still up in her head. In the ring they have gone.
     const sway = sin(t * 0.19)
@@ -395,6 +406,15 @@ function impact(p: Shape, state: StagePose) {
     add(p.hip, late, 0.03 * sway, -0.03, 0)
     add(p.chest, late, 5, 0, 5 * sway)
     add(p.head, late, 12, 0, 9 * sway)
+  }
+  // Rocked back on her heels, not sat down. The front leg goes long under her,
+  // toes off the boards, and how low her school stands stops mattering.
+  if (reaction !== 'crown') {
+    const tall = clamp((a - 0.44) * 1.75) * clamp(0.35 + 0.8 * w) * (1 - 0.5 * ebb)
+    const room = max(0, 0.865 - p.hip.y)
+    add(p.hip, tall, 0, room, -0.02)
+    add(p.legL, tall, 0, 0.012, 0.05)
+    add(p.ankleL, tall, -19, 0, 0)
   }
   // Every blow costs her the back foot. Heavy contact knocks it out from under
   // the stance, and the front one has to hurry after it.
@@ -929,6 +949,7 @@ function defense(p: Shape, s: StagePose, falling = false) {
     }
   } else {
     if (s.felled) return floored(p, s)
+    if (falling && flight(s.reaction) === 'knife') return kneel(p, t)
     // Fall on one hip, post with a palm and gather the near leg to rise.
     // A body already in the air or on its knees only has to finish the drop.
     const settle = ramp(-1, falling ? 6 : 11, t) * (1 - ramp(11, 18, t)),
@@ -1154,9 +1175,11 @@ function fold(p: Shape, t: number, slam: number, d: number) {
   add(p.legL, bell(2, 10, after), 0, 0.1, 0)
   add(p.legR, bell(3, 12, after), 0, 0.16, 0)
 }
-// How far a falling body has turned about its own spine.
+// How far a body in the air has turned about its own spine.
 const corkscrew = (s: StagePose, slam: number) =>
   s.reaction === 'spin' ? 2 * PI * ramp(0, 0.95, s.tick / slam) * (s.variation ? -1 : 1) : 0
+// The same turn in the middle of a juggle, which has no floor to be in time for.
+const JUGGLED = 21
 // A hard landing costs more time than a trip. Lie there, roll to one hip,
 // post a hand, and find the feet again.
 function floored(p: Shape, s: StagePose) {
@@ -1184,6 +1207,28 @@ function floored(p: Shape, s: StagePose) {
   add(p.chest, bell(27, 40, t), 31, 0, 0)
   copyShape(p, laid, up)
 }
+// Down on her knees and both hands, head hanging, and up off the front foot.
+function kneel(p: Shape, t: number) {
+  const settle = ramp(-1, 5, t) * (1 - ramp(10, 18, t)),
+    sag = bell(1, 11, t)
+  move(p.hip, settle, 0, 0.45, -0.37)
+  move(p.pel, settle, 21, -4, 2)
+  move(p.chest, settle, 71, -6, 4)
+  move(p.head, settle, 62, -10, 7)
+  move(p.legL, settle, 0.166, 0.118, -0.71)
+  move(p.legR, settle, -0.151, 0.118, -0.77)
+  move(p.kneeL, settle, 0.32, -0.5, 1)
+  move(p.kneeR, settle, -0.32, -0.5, 1)
+  move(p.ankleL, settle, 66, 5, 0)
+  move(p.ankleR, settle, 68, -6, 0)
+  move(p.armL, settle, 0.27, 0.06, 0.2)
+  move(p.armR, settle, -0.24, 0.06, 0.13)
+  move(p.poleL, settle, 1, 0.1, -0.4)
+  move(p.poleR, settle, -1, 0.1, -0.4)
+  add(p.chest, sag, 9, 0, 0)
+  add(p.head, sag, 17, 0, 0)
+  add(p.hip, sag, 0, -0.03, 0)
+}
 function touchedDown(p: Shape, state: StagePose) {
   const compress = (0.7 + 0.3 * ramp(0, 1.4, state.tick)) * (1 - ramp(1, 6, state.tick))
   add(p.hip, compress, 0, -0.126, 0.044)
@@ -1191,59 +1236,94 @@ function touchedDown(p: Shape, state: StagePose) {
   add(p.armL, compress, 0.147, -0.157, -0.083)
   add(p.armR, compress, -0.11, -0.192, -0.046)
 }
+// How a blow sends a body through the air. Under the ribs it folds her, a blow
+// that comes round wrings her, and everything else bends her back like a bow.
+export type Flight = 'bow' | 'knife' | 'screw'
+export const flight = (r?: Reaction): Flight => (facesDown(r) ? 'knife' : r === 'spin' ? 'screw' : 'bow')
 // Launched. The stop belongs to the blow that did it, so her feet are still on
 // the boards while her chin goes up, and only then does the rest of her follow.
-// Nothing in the air is ever still: she opens on the way up, turns over the top
-// with her knees coming after her, and every further blow bends her its own way.
+// Nobody sits down in the air: the hips are always the far end of the bend, the
+// legs hang off them long, and the whole of her tips over as she goes.
 function thrown(p: Shape, state: StagePose) {
   const { tick: t, height = 0.45, juggle = 1 } = state
   const flip = state.variation ? 1 : -1
-  const aloft = max(ramp(0, 7, t), ramp(0.08, 0.42, height))
+  const aloft = max(ramp(0, 6, t), ramp(0.08, 0.42, height))
   if (aloft < 1) impact(p, { ...state, action: 'hurt', damage: 1000, impact: max(0.85, state.impact ?? 0) })
-  const a = aloft * (1 - 0.58 * ramp(0.37, 0.014, height) * ramp(6, 14, t))
-  // How far over she has gone. A second launch starts from where the first left her.
-  const over = juggle > 1 ? 0.45 + 0.55 * ramp(4, 24, t) : ramp(5, 27, t)
-  const drift = sin(t * 0.26 + state.clock * 1.7) * 0.03
-  move(p.hip, a, 0, 0.7 + 0.03 * over, -0.11)
-  move(p.pel, a, -19 - 33 * over, (17 + 9 * over) * flip, 9)
-  move(p.chest, a, -52 - 11 * over, (15 + 14 * over) * flip, 9 * flip)
-  move(p.head, a, -58 + 33 * over, 14 * flip, 7 * flip)
-  // One leg is flung out ahead of her and the other trails underneath, bent, so
-  // neither boot lies along whoever is standing in front of her.
-  move(p.legL, a, 0.23, 0.28 + 0.46 * over, 0.44 + 0.02 * over + drift)
-  move(p.kneeL, a, 0.24, 0.72 + 0.4 * over, 0.9 - 0.3 * over)
-  move(p.legR, a, -0.2, 0.2 + 0.14 * over, -0.2 + 0.24 * over - drift)
-  move(p.kneeR, a, -0.4, 0.4 + 0.3 * over, 0.9 - 0.2 * over)
-  move(p.armL, a, 0.56, 1.2 - 0.28 * over, -0.14 - 0.26 * over - drift)
-  move(p.armR, a, -0.5, 1.34 - 0.12 * over, -0.02 - 0.3 * over + drift)
-  move(p.ankleL, a, 24 - 40 * over, 5, -4)
-  move(p.ankleR, a, 38 - 46 * over, -21, -6)
-  // Hit again on the way down. Under the ribs she closes round it like a knife.
-  // Anywhere else the blow opens her up and wrings her at the waist.
-  if (juggle < 2) return
-  const jolt = aloft * (state.stopped || t < 1 ? ramp(0, 0.055, state.held ?? 0) : 1) * (1 - ramp(3, 15, t))
-  const shut = facesDown(state.reaction) || (state.reaction !== 'chin' && juggle % 2 === 0)
-  if (shut) {
-    move(p.hip, jolt, 0, 0.83, -0.3)
-    move(p.pel, jolt, -12, 12 * flip, 4)
-    move(p.chest, jolt, 41, 16 * flip, 12 * flip)
-    move(p.head, jolt, 52, 9 * flip, 13 * flip)
-    move(p.legL, jolt, 0.17, 0.52, 0.24)
-    move(p.legR, jolt, -0.19, 0.38, 0.15)
-    move(p.armL, jolt, 0.33, 0.93, 0.34)
-    move(p.armR, jolt, -0.31, 1.08, 0.39)
-    move(p.ankleL, jolt, 34, 0, 0)
-    move(p.ankleR, jolt, 41, -8, 0)
-  } else {
-    move(p.hip, jolt, 0, 0.8, -0.24)
-    move(p.pel, jolt, -24, -24 * flip, -10)
-    move(p.chest, jolt, -83, 43 * flip, 17 * flip)
-    move(p.head, jolt, -92, 31 * flip, 20 * flip)
-    move(p.legL, jolt, 0.27, 0.46, 0.16)
-    move(p.legR, jolt, -0.27, 0.27, -0.08)
-    move(p.armL, jolt, 0.69, 1.14, -0.5)
-    move(p.armR, jolt, -0.62, 1.37, -0.42)
+  const a = aloft
+  const way = flight(state.reaction)
+  // A second launch starts from where the first left her, so it tips sooner.
+  const over = juggle > 1 ? ramp(3, 16, t) : ramp(7, 23, t)
+  const fresh = state.stopped || t < 1 ? ramp(0, 0.055, state.held ?? 0) : 1
+  const snap = juggle > 1 ? aloft * fresh * (1 - ramp(3, 13, t)) : 0
+  const sway = sin(t * 0.31 + state.clock * 1.7) * 0.035
+  // How near the boards are, on the way down.
+  const near = ramp(0.4, 0.03, height) * ramp(juggle > 1 ? 7 : 13, juggle > 1 ? 14 : 20, t)
+  if (way === 'knife') {
+    // Shut round it. Hips high and behind, hands and feet left where she was.
+    move(p.hip, a, 0, 1.0 - 0.07 * over, -0.42)
+    move(p.pel, a, 44 + 12 * over, 9 * flip, 4 * flip)
+    move(p.chest, a, 86 + 12 * over, 13 * flip, 9 * flip)
+    move(p.head, a, 96 + 14 * over, 9 * flip, 13 * flip)
+    move(p.legL, a, 0.16, 0.3 + 0.03 * over, 0.02 - 0.36 * over + sway)
+    move(p.legR, a, -0.17, 0.22 + 0.19 * over, -0.19 - 0.39 * over - sway)
+    move(p.kneeL, a, 0.3, -0.25, 0.95)
+    move(p.kneeR, a, -0.34, -0.25, 0.9)
+    move(p.armL, a, 0.27, 0.57 + 0.05 * over, 0.28 + sway)
+    move(p.armR, a, -0.25, 0.5 + 0.13 * over, 0.11 + 0.14 * over - sway)
+    move(p.poleL, a, 0.9, 0.2, -0.5)
+    move(p.poleR, a, -0.9, 0.2, -0.5)
+    move(p.ankleL, a, 52, 4, 0)
+    move(p.ankleR, a, 64, -8, 0)
+    // Her knees get to the floor first, and then her hands.
+    move(p.hip, near, 0, 0.56, -0.36)
+    move(p.pel, near, 26, -4, 3 * flip)
+    move(p.chest, near, 69, 4 * flip, 6 * flip)
+    move(p.head, near, 47, 8 * flip, 8 * flip)
+    move(p.legL, near, 0.16, 0.17, -0.62)
+    move(p.legR, near, -0.16, 0.2, -0.69)
+    move(p.armL, near, 0.27, 0.3, 0.16)
+    move(p.armR, near, -0.24, 0.36, 0.1)
+    return
   }
+  // Chest to the sky. The knees trail under her on the way up, and swing long
+  // over the top when her shoulders have gone.
+  move(p.hip, a, 0, 0.86 - 0.05 * over, -0.07)
+  move(p.pel, a, -34 - 42 * over, (13 - 4 * over) * flip, 7 * flip)
+  move(p.chest, a, -82 - 17 * over, (19 + 3 * over) * flip, 11 * flip)
+  move(p.head, a, -108 - 6 * over, 15 * flip, 9 * flip)
+  move(p.legL, a, 0.17, 0.2 + 0.72 * over, -0.19 + 0.8 * over + sway)
+  move(p.kneeL, a, 0.24, 0.3 + 0.55 * over, 1 - 0.55 * over)
+  move(p.legR, a, -0.2, 0.33 + 0.2 * over, -0.42 + 1.03 * over - sway)
+  move(p.kneeR, a, -0.34, 0.25 + 0.6 * over, 1 - 0.5 * over)
+  move(p.armL, a, 0.52, 1.36 - 0.09 * over, -0.31 - 0.24 * over - sway)
+  move(p.armR, a, -0.5, 0.86 + 0.26 * over, -0.66 - 0.13 * over + sway)
+  move(p.poleL, a, 1, -0.2, -0.35)
+  move(p.poleR, a, -1, -0.1, 0.25)
+  move(p.ankleL, a, 62 - 88 * over, 6, 0)
+  move(p.ankleR, a, 71 - 60 * over, -12, 0)
+  if (snap) {
+    // Hit again in the air. It opens her further than she should go, one leg
+    // kicked out long from under her and the other thrown behind.
+    move(p.hip, snap, 0, 0.93, -0.12)
+    move(p.pel, snap, -47, -22 * flip, -9 * flip)
+    move(p.chest, snap, -104, 38 * flip, 16 * flip)
+    move(p.head, snap, -122, 27 * flip, 19 * flip)
+    const long = flip > 0 ? p.legL : p.legR,
+      back = flip > 0 ? p.legR : p.legL
+    move(long, snap, 0.25 * flip, 0.3, 0.4)
+    move(back, snap, -0.26 * flip, 0.36, -0.46)
+    move(p.armL, snap, 0.68, 1.3, -0.37)
+    move(p.armR, snap, -0.64, 1.08, -0.67)
+  }
+  // Flat to the boards, so that what lands is her back and not her feet.
+  move(p.hip, near, 0, 0.44, -0.14)
+  move(p.pel, near, -69, -8, 6 * flip)
+  move(p.chest, near, -76, -6, 10 * flip)
+  move(p.head, near, -49, 4, 8 * flip)
+  move(p.legL, near, 0.19, 0.36, 0.53)
+  move(p.legR, near, -0.19, 0.25, 0.37)
+  move(p.armL, near, 0.49, 0.62, -0.31)
+  move(p.armR, near, -0.42, 0.32, -0.49)
 }
 function showcase(p: Shape, state: StagePose, k: boolean) {
   const u = state.clock * 2.9,
@@ -1486,6 +1566,9 @@ export class Animator {
   turned = 0
   slack = 0
   turning = ''
+  // The same for a body wrung round in the air.
+  wrung = 0
+  coil = 0
   falling = false
   talking = false
   facing = new Q()
@@ -1618,6 +1701,7 @@ export class Animator {
     const k = actor.id === 'kaia',
       { action, clock, tick } = state
     const stateKey = action === 'guard' && state.guardLow ? 'duck' : (state.gesture ?? action)
+    let cut = false
     if (
       this.lastState !== stateKey ||
       (tick < this.lastTick - 0.5 &&
@@ -1629,6 +1713,7 @@ export class Animator {
       this.talking = !!state.gesture
       this.blend = this.blendDuration
       this.held = 0
+      cut = true
       this.falling = this.lastState === 'tumble' || this.lastState === 'crumple'
       this.lastState = stateKey
     }
@@ -1814,21 +1899,32 @@ export class Animator {
       figure.quaternion.multiply(q)
       this.settle(tucked)
     }
-    if (slam) {
-      const spin = corkscrew(state, slam)
-      if (spin) {
-        // About the spine and through the hips, so the head stays on its arc.
-        const axis = v(0, 1, 0).applyQuaternion(b.Hips.quaternion)
-        axis.x *= sc.x
-        const q = new Q().setFromAxisAngle(axis, spin * sc.x)
-        const pivot = p.hip.clone()
-        pivot.x *= sc.x
-        const shift = pivot.clone().sub(pivot.applyQuaternion(q))
-        figure.position.add(shift.applyQuaternion(figure.quaternion))
-        figure.quaternion.multiply(q)
-      }
-      this.settle(facesDown(state.reaction, action === 'fall') ? facedown : laidOut)
+    // About the spine and through the hips, so the head stays on its arc. A turn
+    // that the next blow or the floor cuts short still has to come round.
+    const wrung =
+      slam || (action === 'tumble' && flight(state.reaction) === 'screw')
+        ? corkscrew(state, slam || JUGGLED)
+        : 0
+    if (instant || this.first) this.coil = 0
+    else {
+      if (cut) this.coil += this.wrung - wrung
+      const left = Math.atan2(sin(this.coil), cos(this.coil))
+      this.coil = left - clamp(left * (1 - Math.exp(-19 * dt)), -22 * dt, 22 * dt)
     }
+    this.wrung = wrung
+    const spin = wrung + this.coil
+    if (abs(spin) > 0.001) {
+      const axis = v(0, 1, 0).applyQuaternion(b.Hips.quaternion)
+      axis.x *= sc.x
+      const q = new Q().setFromAxisAngle(axis, spin * sc.x)
+      const pivot = p.hip.clone()
+      pivot.x *= sc.x
+      const shift = pivot.clone().sub(pivot.applyQuaternion(q))
+      figure.position.add(shift.applyQuaternion(figure.quaternion))
+      figure.quaternion.multiply(q)
+      if (!slam) this.settle(laidOut)
+    }
+    if (slam) this.settle(facesDown(state.reaction, action === 'fall') ? facedown : laidOut)
     figure.updateMatrixWorld(true)
     for (const strand of this.strands) strand.step(dt, clock, instant || this.first, this.wind)
     this.first = false

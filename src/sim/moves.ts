@@ -368,8 +368,8 @@ export const roster = {
     },
     routes: [
       ['Ignition', 'AAB'],
-      ['Flare kick', 'ABD'],
-      ['Switchback', 'ABC'],
+      ['Backdraft', 'BAD'],
+      ['Switchback', 'CBA'],
       ['Overdrive', 'ABDX'],
       ['Afterburn', 'AADAB'],
       ['Supernova', 'AADABX'],

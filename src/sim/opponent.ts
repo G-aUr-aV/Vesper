@@ -8,7 +8,8 @@ import type { Fight, Input, Difficulty, Side } from './fight.ts'
 // by guessing well and not by seeing first. Wary is how readily she guards when
 // it isn't her turn, and memory how surely a string she has met twice is met a
 // third time. Once she has done that much damage without an answer she takes a
-// breather.
+// breather. Cut is how often she jabs between two blows of a string that she has
+// guarded.
 const style = {
   rookie: {
     delay: 20,
@@ -22,11 +23,12 @@ const style = {
     memory: 0.25,
     lead: 230,
     breather: 92,
+    cut: 0,
   },
   rival: {
     delay: 21,
     think: 28,
-    aggression: 0.38,
+    aggression: 0.34,
     defend: 0.26,
     spacing: 0.9,
     combo: 0.16,
@@ -35,11 +37,12 @@ const style = {
     memory: 0.95,
     lead: 110,
     breather: 120,
+    cut: 0.2,
   },
   veteran: {
     delay: 19,
     think: 24,
-    aggression: 0.45,
+    aggression: 0.42,
     defend: 0.32,
     spacing: 0.93,
     combo: 0.24,
@@ -47,7 +50,8 @@ const style = {
     wary: 0.42,
     memory: 0.85,
     lead: 140,
-    breather: 96,
+    breather: 64,
+    cut: 0.4,
   },
   ace: {
     delay: 13,
@@ -61,6 +65,7 @@ const style = {
     memory: 1,
     lead: Infinity,
     breather: 0,
+    cut: 0.32,
   },
 }
 // What an edge leans an Ace towards. Nobody plays at this level outright: only
@@ -74,6 +79,7 @@ const summit: typeof style.ace = {
   combo: 0.86,
   nerve: 0.8,
   wary: 0.86,
+  cut: 0.5,
 }
 // Some schools take longer to learn than others. Whoever picks one of those
 // gets a little more room between attacks, and a strong start gets a little
@@ -119,7 +125,7 @@ const manner: Record<
     grab: 0.1,
     flow: [1.3, 1.25, 1.1, 1.2],
     zeal: [1.2, 1, 0.9, 1],
-    lead: [1, 1.5, 1.5, 1],
+    lead: [1, 1.7, 1.5, 1],
   },
   elara: {
     gap: 1.24,
@@ -127,8 +133,8 @@ const manner: Record<
     bait: 0.24,
     grab: 0.06,
     flow: [1.3, 1.5, 1.2, 1.3],
-    zeal: [1.2, 1.15, 1, 1.05],
-    lead: [1, 1.8, 2.2, 1],
+    zeal: [1.2, 1.15, 1.08, 1],
+    lead: [1, 1.8, 2.6, 1],
   },
   rumi: {
     gap: 0.98,
@@ -146,7 +152,7 @@ const manner: Record<
     grab: 0.07,
     flow: [0.3, 0.7, 1.45, 1.8],
     zeal: [0.75, 1, 1, 0.95],
-    lead: [1, 0.8, 0.7, 1],
+    lead: [1, 0.7, 0.7, 1],
   },
   veyra: {
     gap: 0.95,
@@ -154,8 +160,8 @@ const manner: Record<
     bait: 0.18,
     grab: 0.1,
     flow: [0.6, 0.3, 0.15, 0.25],
-    zeal: [1, 0.68, 0.65, 0.8],
-    lead: [1, 0.6, 0.75, 1],
+    zeal: [1, 0.68, 0.58, 0.8],
+    lead: [1, 0.6, 0.62, 1],
     late: 4,
   },
   tara: {
@@ -164,8 +170,8 @@ const manner: Record<
     bait: 0.04,
     grab: 0.22,
     flow: [1.3, 2.1, 2, 1.7],
-    zeal: [1.1, 1.4, 1.4, 1.05],
-    lead: [1, 3, 2.8, 1],
+    zeal: [1.1, 1.4, 1.4, 1.12],
+    lead: [1, 3.4, 2.8, 1],
   },
   vesper: {
     gap: 1.28,
@@ -236,6 +242,15 @@ export class Corner {
   swungAt = 0
   stopped = false
   hurt = 0
+  // Whether she means to jab before the next blow of the string on her guard.
+  cut = false
+  // How often the other one goes on with a string that is being guarded, from
+  // 0 to 1, and the last of those blows.
+  press = 0.4
+  met = -1
+  // The blow she expects, when she means to have a guard up for it.
+  hunch: Strike | null = null
+  hunchAt = 0
   // When a blow last got through on either side.
   landed = 0
   tally = 0
@@ -297,7 +312,9 @@ export class Corner {
     this.string = this.follow = this.line = this.script = ''
     this.shift = this.truce = this.mark = this.leapAt = this.landed = this.tally = this.hurt = 0
     this.fled = this.driftX = this.driftZ = 0
-    this.swung = null
+    this.swung = this.hunch = null
+    this.met = -1
+    this.cut = false
     this.stepped = -1000
     this.wideAt = 0
     this.answering = false
@@ -319,12 +336,17 @@ export class Corner {
     const next = after.length > 1 && after[0] === after[1] ? after[0] : null
     this.expect = !sure ? null : (next ?? (streak || familiar ? move : null))
   }
-  // Two of the last three strings alike, and the next one is expected. One
+  // Two of the last three strings alike, and the next one is expected. So is
+  // the next one of a few strings that keep coming round in the same order. One
   // that was cut short still counts as the string it set out to be.
   get habit() {
-    const [a, b, c] = this.lines
     const both = (x?: string, y?: string) =>
       x && y ? (x.startsWith(y) ? x : y.startsWith(x) ? y : '') : ''
+    const all = this.lines,
+      n = all.length
+    for (let turn = 2; turn <= 4; turn++)
+      if (both(all[n - 1], all[n - 1 - turn]) && both(all[n - 2], all[n - 2 - turn])) return all[n - turn]
+    const [a, b, c] = all.slice(-3)
     return both(c, b) || both(c, a) || both(b, a)
   }
   private finishLine(full: boolean) {
@@ -333,7 +355,7 @@ export class Corner {
       if (this.line.endsWith('X')) this.signed = true
       else if (full) this.signed = false
       this.lines.push(this.line.replace(/X$/, ''))
-      if (this.lines.length > 3) this.lines.shift()
+      if (this.lines.length > 6) this.lines.shift()
       this.wise = false
     }
     this.line = ''
@@ -483,12 +505,19 @@ export class Corner {
     // Observe the public pose only. Never inspect the other player's inputs,
     // buffer, or chosen follow-up. A pattern can inform the *next* read.
     const before = this.line
-    if (!opponent.chain) this.finishLine(opponent.power === 100)
+    if (!opponent.chain) {
+      this.finishLine(opponent.power === 100)
+      // She let the string go once it was guarded.
+      if (this.met >= 0) this.press -= this.press * 0.3
+      this.met = -1
+    }
     if (before && !this.line) this.wise = r() < p.memory
     if (isAttack(opponent.action) && this.seen !== opponent.count) {
       this.seen = opponent.count
       const move = moves[opponent.action]
       const low = move.level === 'low'
+      if (this.met === opponent.count - 1 && opponent.chain.length > 1) this.press += (1 - this.press) * 0.3
+      this.met = -1
       this.lows += ((low ? 0.85 : 0.08) - this.lows) * 0.12
       if (opponent.chain.length < 2) {
         this.finishLine(opponent.power === 100)
@@ -518,15 +547,15 @@ export class Corner {
         (opponent.action === 'sunder' || self.guardAtRisk) &&
         (known || r() < defend + 0.15)
       if (breaker) this.until = t
-      const repeat = this.expect === opponent.action && !rookie
-      const likely =
-        d < move.range + move.travel + 0.25 &&
-        (known || breaker || r() < defend + (move.special ? 0.15 : 0) + (repeat ? 0.21 : 0))
+      const near = d < move.range + move.travel + 0.25
+      const likely = near && (known || breaker || r() < defend + (move.special ? 0.15 : 0))
       this.answerAt = likely
-        ? t +
-          (breaker ? Math.max(delay * 0.6, move.start - 11) : known || repeat ? 3 : delay) +
-          Math.floor(r() * 4)
+        ? t + (breaker ? Math.max(delay * 0.6, move.start - 11) : known ? 3 : delay) + Math.floor(r() * 4)
         : 0
+      // What she expects she meets sooner, and before she can have seen whether
+      // it is the blow she had in mind. A change of height still gets through.
+      this.hunch = near && !known && !breaker && !rookie && r() < defend + 0.21 ? this.expect : null
+      this.hunchAt = this.hunch ? t + 3 + Math.floor(r() * 4) : 0
       this.ambushAt = self.power === 100 && !rookie && r() < (ace ? 0.2 : 0.16) ? t + 9 : 0
       this.reaction =
         move.level === 'low' || opponent.action === 'clinch'
@@ -707,6 +736,16 @@ export class Corner {
     }
     if (self.action === 'block') {
       if (self.tick === 0) {
+        // Every string leaves a gap on guard, and a jab fits into it. Somebody
+        // who goes on regardless meets one more and more often. One who stops
+        // and waits for it does not.
+        const begun = opponent.chain
+        const more =
+          isAttack(opponent.action) &&
+          !opponent.airborne &&
+          Object.keys(roster[opponent.id].chain).some((s) => s.length > begun.length && s.startsWith(begun))
+        this.met = more ? opponent.count : -1
+        this.cut = more && d < 1.3 && r() < p.cut * (0.25 + 1.5 * this.press)
         if (read && read === this.highFollow && opponent.action === read && opponent.chain.length === 1) {
           // After seeing a double tap, anticipate its follow-up instead of
           // swinging into the second kick. A change of height still wins.
@@ -729,6 +768,17 @@ export class Corner {
       if (this.shift && t >= this.shift) {
         this.shift = 0
         set(this.shiftLow ? 'low' : 'hold', 12)
+      }
+      if (this.cut && self.damage - self.tick <= 2) {
+        if (self.buffer.length) return io
+        this.string =
+          r() < 0.3 + combo
+            ? pick(school.routes.map(([, s]) => s).filter((s) => s[0] === 'A' && !s.includes('X'))).slice(1)
+            : ''
+        io.buttons.push('A')
+        this.counterUntil = 0
+        set('wait', p.think)
+        return io
       }
       io.block = true
       io.z = (this.intent === 'low' && this.until > t) || (self.guardLow && this.intent !== 'hold') ? -1 : 0
@@ -767,6 +817,18 @@ export class Corner {
       this.ambushAt = 0
       if (ambush(1)) return send('X', 0, r() < 0.61)
     }
+    if (this.hunch && t >= this.hunchAt) {
+      const down = moves[this.hunch].level === 'low' || this.hunch === 'clinch'
+      this.hunch = null
+      if (danger) {
+        // A parry needs a moment to open, and a wrong one leaves her standing.
+        if (ace && r() < 0.3) {
+          io.z = down ? -1 : 0
+          return send('B', 0, true)
+        }
+        set(down ? 'low' : 'hold', delay + 6)
+      }
+    }
     if (this.answerAt && t >= this.answerAt) {
       this.answerAt = 0
       if (danger && isAttack(opponent.action)) {
@@ -791,7 +853,7 @@ export class Corner {
           // A parry needs a moment to open. Any later and it's only a mistake.
           remaining >= 5 &&
           remaining <= 9 &&
-          r() < (read === opponent.action ? 0.4 : trap ? 0.24 : 0.12)
+          r() < (trap ? 0.24 : 0.12)
         ) {
           io.z = moves[opponent.action].level === 'low' ? -1 : 0
           return send('B', 0, true)
