@@ -237,6 +237,10 @@ export function finish(samples: number, steps: number) {
     c.mulAssign(mix(shadow, sun, smoothstep(0.08, 0.78, l)))
     c.assign(c.clamp(0, 1))
     c.assign(mix(c, c.mul(c).mul(c.mul(-2).add(3)), contrast))
+    // Only the page itself is paper. Skin and white cloth print as solid as the rest.
+    If(ink.greaterThan(0), () => {
+      c.assign(mix(c, mix(dark, pale, smoothstep(0.86, 0.94, shine(c as any))), ink))
+    })
     const corner = at.sub(0.5).mul(vec2(1, 0.94)).length()
     c.mulAssign(
       mix(
@@ -245,10 +249,6 @@ export function finish(samples: number, steps: number) {
         smoothstep(float(0.4).sub(iris.mul(0.2)), 0.82, corner),
       ),
     )
-    If(ink.greaterThan(0), () => {
-      const edge = smoothstep(0.52, 0.58, shine(c as any).add(c.r.mul(0.12)))
-      c.assign(mix(c, mix(dark, pale, edge), ink))
-    })
     // A little unevenness, finer than one step of the screen, hides the steps.
     return vec4(c.add(grit.sub(0.5).div(255)), 1)
   })

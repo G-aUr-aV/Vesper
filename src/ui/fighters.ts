@@ -60,7 +60,7 @@ export const fighterFiles: Record<
       'At sunrise Tara opens the gate. Veyra is already waiting, book in her bag. For the first time in years, the school has two students.',
     gear: 'Dawn crown',
     color: '#ffae36',
-    role: 'Guard break',
+    role: 'Breaker',
     habit: 'walks in close and grabs. Hit her on the way in.',
   },
   vesper: {

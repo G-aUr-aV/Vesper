@@ -74,6 +74,8 @@ export const light = {
   flashColor: uniform(new T.Color(0, 0, 0)),
   // Where shadows fall, as metres along the floor for each metre of height.
   cast: uniform(new T.Vector2()),
+  // Which way round the printed floor is laid, as a cosine and a sine.
+  laid: uniform(new T.Vector2(1, 0)),
   gloss: uniform(0),
   // The sky and the boards go dark for the blows that decide a round, and the
   // fighters do not.

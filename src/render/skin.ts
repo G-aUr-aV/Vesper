@@ -156,7 +156,10 @@ export function skin(
       .toVar()
     // Folds, collars and the gaps between layers hold the arena's shade.
     const fold = smoothstep(0.02, 0.62, ink.a).toVar()
-    const facing = raw.dot(cameraPosition.sub(place).normalize()).toVar()
+    const look = cameraPosition.sub(place).normalize().toVar()
+    const facing = raw.dot(look).toVar()
+    // A light straight behind her spills round every edge, not only the top one.
+    const spill = light.sun.dot(look).negate().max(0).mul(0.3).toVar()
     // Cloth is a single sheet. Seen from behind, its relief points away.
     const n = raw.mul(facing.lessThan(-0.12).select(float(-1), float(1))).toVar()
     const tone = mix(light.shade.mul(0.74), vec3(1), mix(fold, fold.mul(0.55).add(0.45), skull)).toVar()
@@ -171,7 +174,7 @@ export function skin(
     blow.assign(struck.mul(0.2))
     trim.assign(
       light.sunColor
-        .mul(smoothstep(-0.12, 0.5, n.dot(light.sun)))
+        .mul(smoothstep(-0.12, 0.5, n.dot(light.sun).add(spill)))
         .add(light.glowColor.mul(smoothstep(0.02, 0.62, n.dot(light.glow))))
         .mul(fold)
         .mul(mix(float(0.95), float(0.55), skull)),
@@ -196,10 +199,24 @@ export function skin(
     face?.paint(paint)
     // White cloth has nowhere left to go when the light finds it, and turns into
     // a hole in the picture. Keep some of it back, so a fold still has a shape.
-    const white = smoothstep(0.58, 0.94, paint.r.min(paint.g).min(paint.b)).mul(edge.z.oneMinus()).toVar()
+    // Most of her colour is in the cloth itself and not in the sheet over it.
+    const dye = paint.mul(cast).toVar()
+    const white = smoothstep(0.5, 0.86, dye.r.min(dye.g).min(dye.b)).mul(edge.z.oneMinus()).toVar()
     paint.mulAssign(white.mul(-0.13).add(1))
+    // Black cloth gives back nothing but its edge, so its edge has to be drawn
+    // for it, or the night takes the leg.
+    const dark = smoothstep(0.08, 0.3, dye.r.max(dye.g).max(dye.b))
+      .oneMinus()
+      .mul(edge.z.oneMinus())
+      .toVar()
     const rim = trim
-      .mul(smoothstep(0.38, 0.72, float(1).sub(edge.x.abs())))
+      .mul(
+        smoothstep(
+          float(0.38).sub(dark.mul(0.14)),
+          float(0.72).sub(dark.mul(0.1)),
+          float(1).sub(edge.x.abs()),
+        ),
+      )
       .mul(white.mul(-0.42).add(1))
       .toVar()
     // Two tones with a quick step between them, as it is painted. A face keeps a
@@ -219,7 +236,8 @@ export function skin(
       .toVar()
     return vec4(
       (veiled ? weave(paint, veil, side, glow) : paint.mul(side))
-        .add(rim.mul(paint.mul(0.55).add(0.45)))
+        .add(rim.mul(paint.mul(0.3).add(0.4).add(dark.mul(0.4))))
+        .add(light.shade.mul(dark.mul(0.085)))
         .add(blow),
       1,
     )
@@ -293,7 +311,9 @@ export function shadow(body: T.SkinnedMesh, { world }: Skin, floor: T.Texture, r
     const flat = p.xz.add(light.cast.mul(p.y.max(0))).toVar()
     // Stop at the rim here, so that no pixel has to be thrown away later.
     flat.mulAssign(float(radius).div(flat.length().max(radius)))
-    spot.assign(vec2(flat.x.div(radius).mul(0.5).add(0.5), float(0.5).sub(flat.y.div(radius).mul(0.5))))
+    const [c, s] = [light.laid.x, light.laid.y]
+    const print = vec2(flat.x.mul(c).sub(flat.y.mul(s)), flat.x.mul(s).add(flat.y.mul(c))).div(radius)
+    spot.assign(vec2(print.x.mul(0.5).add(0.5), float(0.5).sub(print.y.mul(0.5))))
     dark.assign(mix(vec3(0.46, 0.4, 0.58), vec3(1), smoothstep(0.35, 1.75, flat.sub(centre).length())))
     return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(flat.x, 0.0042, flat.y, 1))
   })()

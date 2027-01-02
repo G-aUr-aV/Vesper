@@ -507,7 +507,8 @@ export function graphic() {
                 ? 0.27 + 0.13 * raise
                 : 0.19
               : held
-                ? 0.16
+                ? // As high as it goes. She stands in front of it, and it's still her name.
+                  0.4 + 0.075 * raise - size * (0.5 + 0.035 * shout.length.value)
                 : 0.13,
           size * land * 1.16 * (1 - 0.8 * go),
           size * land * shout.length.value * 1.06 * (1 + 0.35 * go),
