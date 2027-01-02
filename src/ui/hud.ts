@@ -54,6 +54,8 @@ export class HUD {
   ends = [0, 0]
   call = ''
   noteUntil = 0
+  // A word is on its way into the sky, then there, and then it's gone.
+  private hush: 'coming' | 'up' | null = null
   touch = false
   usingPad = false
   /** Whether the keys are spelled out along the foot of the screen as a match starts. */
@@ -65,7 +67,7 @@ export class HUD {
   tally = new Tally()
   finisher = ''
   /** The picture behind all this. A knockout it has spelled out isn't said twice. */
-  film = { burst: false, spelled: false, reduced: true }
+  film = { burst: false, spelled: false, calling: false, reduced: true }
   card = ''
   asked = ''
   lessonOn = false
@@ -79,6 +81,7 @@ export class HUD {
     this.noteUntil = 0
     this.feedback = ['', '']
     this.ends = [0, 0]
+    this.hush = null
     this.hintsKey = this.card = this.asked = ''
     el('tip').hidden = true
     el('match').classList.remove('tipped')
@@ -210,7 +213,10 @@ export class HUD {
   // A word the picture has already put up, as tall as they are, needs no label.
   private turned(g: Fight, cue: Cue, word: string, side: number) {
     if (this.film.reduced || !shouted(cue, g)) this.note(g, word, 36, side)
-    else announce(word)
+    else {
+      announce(word)
+      this.hush = 'coming'
+    }
   }
   lessonHit(g: Fight, cue: Cue) {
     if (!g.lab || cue.side) return
@@ -285,10 +291,12 @@ export class HUD {
           set('damage' + i, p.total + ' damage')
           const heat = String(Math.min(3, Math.floor(n / 2.5)))
           if (el('combo' + i).dataset.heat !== heat) el('combo' + i).dataset.heat = heat
+          // The word goes up first, and the sum follows in the same place.
+          if (!this.film.reduced && shouted(cue, g)) this.hush = 'coming'
           this.ends[i] = g.beat + 63
           this.ends[1 - i] = 0
           const node = el('combo' + i)
-          toggle('combo' + i, true)
+          toggle('combo' + i, !this.hush)
           node.classList.add('pop')
           for (const anim of node.getAnimations()) {
             anim.cancel()
@@ -362,6 +370,7 @@ export class HUD {
         break
       case 'bell':
         this.ends = [0, 0]
+        this.hush = null
         this.noteUntil = 0
         break
       case 'evade':
@@ -406,6 +415,7 @@ export class HUD {
   /** Somebody has gone to another moment of a replay. Forget what was being said. */
   rewind(g: Fight) {
     this.ends = [0, 0]
+    this.hush = null
     this.noteUntil = 0
     this.shout('')
     this.update(g, [], true)
@@ -446,7 +456,13 @@ export class HUD {
         mark.classList.toggle('warning', p.guardAtRisk)
       }
     }
-    for (let i = 0; i < 2; i++) toggle('combo' + i, this.ends[i] > g.beat && g.phase === 'fight')
+    if (this.film.calling) this.hush = 'up'
+    else if (this.hush === 'up') {
+      this.hush = null
+      this.ends = this.ends.map((end) => end && Math.max(end, g.beat + 40))
+    }
+    for (let i = 0; i < 2; i++)
+      toggle('combo' + i, this.ends[i] > g.beat && !this.hush && g.phase === 'fight')
     if (g.lab) {
       // Focus and vitality refill automatically between drills.
       for (const p of g.players) {
@@ -505,7 +521,7 @@ export class HUD {
       const clean = g.result !== null && g.players[g.result].health === HP
       el('callout').dataset.over = g.result === 1 ? '0' : '1'
       // She goes down first. Nothing is stamped across a body in the air.
-      const down = !this.film.burst && elapsed >= SLAM.fall - 7
+      const down = !this.film.burst && elapsed >= SLAM.fall + 4
       this.shout(
         down ? (clean ? 'Flawless' : this.finisher) : '',
         'finisher',

@@ -155,10 +155,10 @@ export const moves: Record<Strike, Move> = {
   scissor: attack('Starfall', 10, 8, 26, 1.34, 150, 0.0, 'mid', 0.49, 23),
   // Rumi · tight inside punching. Even C and D stay on the gloves.
   flick: attack('Flicker', 7, 3, 19, 1.07, 51, 0.2, 'high', 0.22, 14),
-  straight: attack('Piston', 10, 3, 25, 1.14, 70, 0.28, 'high', 0.25, 17),
+  straight: attack('Piston', 10, 3, 25, 1.17, 76, 0.28, 'high', 0.25, 17),
   shovel: attack('Rib dig', 14, 4, 28, 1.1, 74, 0.26, 'low', 0.33, 17),
   overhand: attack('Overhand', 13, 4, 36, 1.17, 118, 0.46, 'mid', 0.28, 24),
-  gazelle: attack('Gazelle hook', 12, 4, 29, 1.053, 74, 0.354, 'high', 0.49, 19),
+  gazelle: attack('Gazelle hook', 12, 4, 29, 1.09, 80, 0.354, 'high', 0.49, 19),
   corkscrew: attack('Corkscrew', 12, 4, 33, 1.052, 80, 0.3, 'mid', 0.28, 24),
   dive: attack('Comet fist', 8, 9, 25, 1.112, 129, 0, 'mid', 0.39, 24),
   // Zuri · ginga, rising spins, and inverted kicks.
@@ -171,12 +171,12 @@ export const moves: Record<Strike, Move> = {
   crescent: attack('Queixada', 11, 4, 31, 1.256, 94, 0.321, 'high', 0.45, 21),
   // Veyra · open-palm traps and circular steps.
   chop: attack('Silk cut', 7, 3, 20, 1.064, 53, 0.17, 'high', 0.32, 15),
-  palm: attack('Orchid palm', 10, 4, 25, 1.131, 92, 0.23, 'mid', 0.29, 18),
+  palm: attack('Orchid palm', 10, 4, 25, 1.131, 86, 0.23, 'mid', 0.29, 18),
   silk: attack('Thread needle', 11, 4, 31, 1.098, 99, 0.283, 'high', 0.24, 19),
   fan: attack('Fan rise', 13, 4, 34, 1.131, 104, 0.242, 'mid', 0.36, 24),
   mirror: attack('Glass reversal', 19, 4, 46, 1.161, 164, 0.52, 'mid', 0.33, 31, true),
   thorn: attack('Falling thorn', 9, 8, 25, 1.157, 108, 0, 'mid', 0.4, 24),
-  lotus: attack('Lotus rake', 11, 5, 28, 1.199, 88, 0.196, 'low', 0.47, 17),
+  lotus: attack('Lotus rake', 11, 5, 28, 1.199, 82, 0.196, 'low', 0.47, 17),
   willow: attack('Willow heel', 12, 5, 32, 1.267, 114, 0.308, 'mid', 0.44, 23),
   reel: attack('Silk reel', 15, 4, 38, 1.243, 119, 0.24, 'low', 0.52, 22),
   iris: attack('Iris split', 13, 4, 32, 1.29, 116, 0.279, 'high', 0.4, 22),
@@ -206,7 +206,7 @@ export const moves: Record<Strike, Move> = {
   // the boards, and the palm that lifts.
   nightfall: attack('Nightfall', 25, 6, 58, 1.6, 196, 0.34, 'mid', 1.3, 33, true),
   comet: attack('Comet', 17, 6, 42, 1.4, 124, 0.94, 'mid', 0.3, 25),
-  eventide: attack('Eventide', 15, 5, 37, 1.42, 82, 0.2, 'low', 0.66, 19),
+  eventide: attack('Eventide', 13, 5, 31, 1.42, 84, 0.2, 'low', 0.66, 19),
   moonrise: attack('Moonrise', 14, 5, 37, 1.17, 104, 0.25, 'mid', 0.4, 24),
 }
 // Where a clean strike lands decides how the body takes it. The renderer
@@ -292,6 +292,8 @@ const crushers = new Set<Strike>([
   'ram',
 ])
 export const crushes = (s: State) => crushers.has(s as Strike)
+// A clean one of these puts her on the floor.
+export const fells = (s: Strike) => moves[s].special || s === 'sweep' || s === 'reel'
 // Tara walks through one blow while these wind up. See Fight.absorbs.
 export const armored = (s: State) =>
   s === 'elbow' || s === 'maul' || s === 'tusk' || s === 'ram' || s === 'sunder'
@@ -418,7 +420,7 @@ export const roster = {
     title: 'The Candy Comet',
     special: 'Heartbreaker',
     ultimate: 'Sugar Crash',
-    throwName: 'Ring out',
+    throwName: 'Corner lift',
     airKick: 'dive',
     launcher: 'corkscrew',
     forward: 'gazelle',

@@ -30,7 +30,7 @@ So a full bar is one ultimate, or a signature with a Surge or a Break still in y
 
 A few situations also pay off without any meter.
 
-- **Crumple:** catch a rival in the middle of an attack with one of the heavier strikes and they fold to their knees. Walk in and take a full combo.
+- **Crumple:** catch a rival in the middle of an attack with a crushing strike and they fold to their knees. Every school has one to three, and the training lab marks them. Walk in and take a full combo.
 - **Ring light:** a heavy blow near the edge throws a rival into the light fence and leaves them stunned. Each combo can use the fence once.
 - **Rush strike:** dash toward your rival and press the heavy attack. Every school has its own way to cross open space.
 - **Hard fall:** a signature or an ultimate keeps a rival on the floor for a third of a second longer, and a throw for half of that. Use it to choose where the next exchange starts.

@@ -12,6 +12,7 @@ import {
   armored,
   closes,
   crushes,
+  fells,
   heavy,
   reaction,
   SLAM,
@@ -139,7 +140,7 @@ export type Options = {
   rival?: Identity
   mode: Mode
   difficulty: Difficulty
-  /** How far the opponent leans towards the next level, from 0 to 1. */
+  /** How far the opponent leans towards the next level, or the one below. */
   edge?: number
   seed?: number
   bot?: Bot
@@ -1453,7 +1454,7 @@ export class Fight {
       q.strain = 0
       q.damage = 43
       q.buffer.length = 0
-    } else if (!blocked && !cinema && (m.special || move === 'sweep' || move === 'reel')) {
+    } else if (!blocked && !cinema && fells(move)) {
       q.enter('down')
       q.felled = !!m.special
     } else q.enter(blocked ? 'block' : 'hurt')

@@ -127,12 +127,16 @@ export class Stage {
   // How bright the star is that follows the Arcade from place to place.
   watched = 0
   private cut = 0
+  // Whose word is up, and on which half of the picture.
+  private speaker: 0 | 1 = 0
+  private way = 1
   /** Seconds into the card that comes before a match, while it's up. */
   card: number | null = null
   /** Somebody else's hand on the camera. It is shown the shot the game would take. */
   rig: ((shot: Readonly<Shot>, snap: boolean) => Shot | null) | null = null
   focus: Shot = { x: 0, z: 0, bearing: 0, height: 2.38, center: 0.945, elevation: 0.298 }
   target = new T.Vector3()
+  private spot = new T.Vector3()
   lean = 0
   zoom = 0
   heave = 0
@@ -561,6 +565,10 @@ export class Stage {
     this.env.update(this.pair, this.scaler.tier, dt, this.reduced)
     this.fx.update(this.pair, this.cam, dt, this.scaler.tier > 0, null, this.reduced)
   }
+  /** A remark is up in the sky beside one of them. */
+  get calling() {
+    return this.env.drawing.calling
+  }
   /** Whether the last blow is still hanging in the air, with nothing behind it but lines. */
   get burst() {
     return this.blow >= 0
@@ -690,6 +698,25 @@ export class Stage {
     drawing.aim(this.cam, dt, back - (upright ? 0.5 : 0.2))
     this.env.update(this.pair, this.scaler.tier, dt, this.reduced)
     this.fx.update(this.pair, this.cam, dt, this.scaler.tier > 0, null, this.reduced)
+  }
+  // How far out and how high her head and hair reach, for a word that has to
+  // find a place beside them.
+  private spoken() {
+    const at = this.spot
+    const { bones } = this.pair[this.speaker]
+    let out = 0,
+      top = 0
+    for (const name of ['Head', 'Tail0', 'Tail1', 'Tail2']) {
+      if (!bones[name]) continue
+      at.setFromMatrixPosition(bones[name].matrixWorld)
+      if (name === 'Head') at.y += 0.12
+      const wide = name === 'Head' ? 0.13 : 0.06
+      const scale = this.cam.projectionMatrix.elements[5] / 2 / at.distanceTo(this.cam.position)
+      at.project(this.cam)
+      out = max(out, (this.way * at.x * this.cam.aspect) / 2 + wide * scale)
+      top = max(top, at.y / 2 + wide * scale)
+    }
+    return { out, top }
   }
   position(p: Combatant, alpha: number, g: Fight, dt: number) {
     const s = drawn(p, g.freeze, alpha)
@@ -1108,6 +1135,24 @@ export class Stage {
     }
     this.lens(held ?? frame, held || this.reduced ? 0 : this.fx.intensity)
   }
+  // Keeps both of them between the sides of the picture, `margin` meters from them.
+  private fit(target: Shot, margin: number) {
+    const [c, n] = [cos(target.bearing), sin(target.bearing)]
+    const across = this.pair.flatMap(({ bones }) =>
+      (['Head', 'Hips'] as const).map((part) => {
+        const e = bones[part].matrixWorld.elements
+        return e[12] * c + e[14] * n
+      }),
+    )
+    const [left, right] = [min(...across), max(...across)]
+    target.height = max(target.height, (right - left + margin) / this.aspect)
+    // Only as far as it has to go, unless there is nothing to spare.
+    const half = (target.height * this.aspect - margin) / 2
+    const at = target.x * c + target.z * n
+    const shift = this.aspect < 0.93 ? (left + right) / 2 - at : clamp(at, right - half, left + half) - at
+    target.x += shift * c
+    target.z += shift * n
+  }
   // Somebody means to end it, and the match turns into a film of itself: her
   // eyes, then all of her against her own colour, then a cut for every blow.
   // The one that lands last is a drawing for a few frames, then a burst of
@@ -1231,11 +1276,12 @@ export class Stage {
           target.elevation = -0.5
           target.bearing = base - dir * past(0.62 - 0.34 * k)
           target.roll = dir * (0.1 - 0.05 * k)
-        } else if (seq.stage % 2) {
+        } else if (seq.stage % 2 || p.id === 'zuri') {
           // Over her shoulder, at what's about to be hit.
           // A turning coat hides whoever is behind it, and so does a leg held straight up.
-          // Those kicks are seen from nearer the side.
-          const open = p.action === 'iris' ? 0.34 : p.action === 'axe' ? 0.46 : 0
+          // Those kicks are seen from nearer the side. Zuri spends most of hers below the
+          // rival's shoulder, so nobody's back is allowed in front of her.
+          const open = p.action === 'iris' ? 0.34 : p.action === 'axe' ? (portrait ? 0.76 : 0.46) : 0
           target.height = (portrait ? 2.74 + open : 1.86) + tall - 0.12 * k
           target.center = 1.1 + tall * 0.34
           target.elevation = 0.26
@@ -1251,20 +1297,7 @@ export class Stage {
         }
         // Upright, both of them still have to fit between the edges, however far
         // a blow has thrown one of them back.
-        if (portrait) {
-          const [c, n] = [cos(target.bearing), sin(target.bearing)]
-          const across = this.pair.flatMap(({ bones }) =>
-            (['Head', 'Hips'] as const).map((part) => {
-              const e = bones[part].matrixWorld.elements
-              return e[12] * c + e[14] * n
-            }),
-          )
-          const [left, right] = [min(...across), max(...across)]
-          const shift = (left + right) / 2 - (x * c + z * n)
-          target.x += shift * c
-          target.z += shift * n
-          target.height = max(target.height, (right - left + 0.62 + 0.1 * tall) / this.aspect)
-        }
+        if (portrait) this.fit(target, 0.62 + 0.1 * tall)
       }
     } else {
       this.blow += dt
@@ -1295,6 +1328,7 @@ export class Stage {
         clamp((far + 0.5) / this.aspect, target.height, portrait ? 6.6 : 3.2),
         after,
       )
+      this.fit(target, 0.8)
       drawing.show('rush')
       const spot = this.target.set(x, 1.12, z).project(this.cam)
       // An upright screen has no room for the whole name to run past, so there
@@ -1403,13 +1437,13 @@ export class Stage {
         }
         // The one who was thrown into the ropes didn't land anything.
         if (said) {
-          const her = c.event === 'rim' ? 1 - c.side : c.side
+          const her = (this.speaker = c.event === 'rim' ? ((1 - c.side) as 0 | 1) : c.side)
           const over = this.pair[her].figure.position.clone().project(this.cam).x
           this.env.drawing.cry(
             said.toUpperCase(),
             fighterFiles[game.players[her].id].color,
             false,
-            over < 0 ? -1 : 1,
+            (this.way = over < 0 ? -1 : 1),
           )
         }
         if (c.event === 'hit' || c.event === 'clash') {
@@ -1475,7 +1509,7 @@ export class Stage {
       this.env.drawing.lift(ease(0, 0.7, this.outro))
       // Behind the farther of them, and in front of everything else.
       const near = Math.hypot(this.cam.position.x - x, this.cam.position.z - z)
-      this.env.drawing.aim(this.cam, dt, game ? near + 0.9 : height)
+      this.env.drawing.aim(this.cam, dt, game ? near + 0.9 : height, this.spoken())
     }
     // The sparks of the blow before belong to the evening, and she has left it.
     if (lensing.ink.value || this.alone) this.fx.hide(this.pair, lensing.ink.value > 0)

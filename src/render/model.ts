@@ -6,6 +6,7 @@ import { rim } from './district'
 import type { Look } from '../progress'
 import { art } from '../assets'
 import * as T from 'three/webgpu'
+import { uniform } from 'three/tsl'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { MeshoptDecoder as portableDecoder } from 'meshopt-js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
@@ -142,6 +143,13 @@ export async function loadRole(id: Who) {
       layers.push(parent)
     })
   }
+  // What takes a dye is marked by the sign of a number that is never negative.
+  const relief = geo.getAttribute('relief') as T.BufferAttribute
+  const mark = (v: number) => relief.setW(v, -Math.max(1 / 127, Math.abs(relief.getW(v))))
+  for (const [from, to] of pattern.color) for (let v = from; v < to; v++) mark(v)
+  // Her badges are all in the right half of the sheet, on plain white points.
+  const { color, uv } = geo.attributes
+  for (let v = 0; v < color.count; v++) if (uv.getX(v) >= 0.5 && color.getY(v) === 1) mark(v)
   indices.push(geo.index!)
   const paints = Uint8Array.from((geo.getAttribute('color') as T.BufferAttribute).array)
   return rig(id, figure, material, indices, paints, layers, await faces)
@@ -163,9 +171,10 @@ function rig(
   body.material = material
   const face = sheet && mask(id, sheet)
   const veiled = id === star
-  const rigged = skin(body, material, face, veiled)
+  const tint = uniform(new T.Vector4())
+  const rigged = skin(body, material, face, tint, veiled)
   const ground = shadow(body, rigged, material.map!, rim)
-  const mirrored = reflection(body, rigged, material.map!, rim, veiled)
+  const mirrored = reflection(body, rigged, material.map!, rim, tint, veiled)
   for (const { mesh } of [ground, mirrored]) {
     for (const [key, value] of Object.entries(geo.attributes)) mesh.geometry.setAttribute(key, value)
     // Both follow the body exactly, so they can share its place in the world.
@@ -262,6 +271,7 @@ function rig(
       [1.42, 0.66, 0.72],
       [0.74, 0.98, 1.36],
     ][which]
+    tint.value.set(accent[0], accent[1], accent[2], dye ? 1 : 0)
     for (const [a, b] of pattern.color)
       for (let j = a * 4; j < b * 4; j += 4) {
         const r = ink[j],
