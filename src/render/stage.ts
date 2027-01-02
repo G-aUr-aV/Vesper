@@ -1268,7 +1268,8 @@ export class Stage {
         if (eyes) {
           target.x = at[12] + at[4] * 0.06
           target.z = at[14] + at[6] * 0.06
-          target.center = at[13] + at[5] * 0.075
+          // The name of hers that is written across the foot of it is a long one.
+          target.center = at[13] + at[5] * (p.id === star ? 0.045 : 0.075)
           // Closer in one step as her eyes open.
           const open = ease(0.3, 0.42, this.held)
           target.height =
