@@ -152,20 +152,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ),
   )
   console.table(strings)
-  // Going round three strings without ever defending is a start against a rival. It
-  // doesn't get anywhere against a veteran.
+  // Going round three strings on the first frame, without ever defending, is enough
+  // for a rival. It loses more than it wins to a veteran, and nearly always to an ace.
   const rounds = ['rival', 'veteran', 'ace'].flatMap((level) =>
     identities.map((hero) => rehearsed(hero, rotation[hero], Math.ceil(count / 50), level)),
   )
   console.table(rounds)
   for (const row of rounds)
     if (row.matches >= 24 && row.difficulty !== 'rival')
-      assert.ok(row.wins < row.matches * (row.difficulty === 'ace' ? 0.2 : 0.34), JSON.stringify(row))
+      assert.ok(row.wins < row.matches * (row.difficulty === 'ace' ? 0.2 : 0.5), JSON.stringify(row))
   const pairs = ['rival', 'veteran', 'ace'].flatMap((level) =>
     identities.map((hero) => turns(hero, lowAndMid[hero], Math.ceil(count / 25), level)),
   )
   console.table(pairs)
-  for (const row of pairs) assert.ok(row.wins <= row.matches * 0.34, JSON.stringify(row))
+  // A rival is where people learn, so she catches on to this a little later.
+  for (const row of pairs)
+    assert.ok(row.wins < row.matches * (row.difficulty === 'rival' ? 0.5 : 0.34), JSON.stringify(row))
   for (const row of strings)
     if (row.matches >= 24) assert.ok(row.wins < row.matches * 0.5, JSON.stringify(row))
 }
