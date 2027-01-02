@@ -39,7 +39,7 @@ export function dojo(g: Fight, lab: Practice, which: number, device: Device, don
   ${item('trace', 'Live input history', '<b>' + (lab.show ? 'On' : 'Off') + '</b>')}</div>
   <div class="trophyHead"><h3>${f.name} · Challenges</h3><b>${count}/${list.length}</b></div>
   <div class="exercises">${list.map(([label, code], i) => `<button aria-pressed="${i === which}" data-do="drill-${i}">${done.includes(hero + ':' + code) ? icon('check') : ''} ${label}</button>`).join('')}</div>
-  <p class="detail">Each new drill earns 15 XP. Watch resets positions and does not award credit.</p>
+  <p class="detail">Each new drill earns 15 XP. Watching one earns none.</p>
   </section>
   <section>
   <div class="statsRow">${[

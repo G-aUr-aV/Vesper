@@ -34,7 +34,7 @@ const style = {
     combo: 0.16,
     nerve: 0.05,
     wary: 0.3,
-    memory: 0.95,
+    memory: 0.7,
     lead: 110,
     breather: 120,
     cut: 0.2,
@@ -86,12 +86,12 @@ const summit: typeof style.ace = {
 // less. It never changes what the computer sees or remembers, and an Ace
 // makes no allowances.
 const allowance: Record<Identity, number> = {
-  kaia: 0.42,
-  elara: 0.28,
+  kaia: 0.3,
+  elara: 0.3,
   rumi: 0.36,
-  zuri: 0.02,
-  veyra: -0.15,
-  tara: 0,
+  zuri: 0.5,
+  veyra: 0.3,
+  tara: 0.5,
   vesper: 0,
 }
 // Nobody swings the moment the bell goes.
@@ -125,7 +125,7 @@ const manner: Record<
     grab: 0.1,
     flow: [1.3, 1.25, 1.1, 1.2],
     zeal: [1.2, 1, 0.9, 1],
-    lead: [1, 1.7, 1.5, 1],
+    lead: [1, 2.3, 1.5, 1],
   },
   elara: {
     gap: 1.24,
@@ -160,7 +160,7 @@ const manner: Record<
     bait: 0.18,
     grab: 0.1,
     flow: [0.6, 0.3, 0.15, 0.25],
-    zeal: [1, 0.68, 0.58, 0.8],
+    zeal: [1, 0.64, 0.58, 0.8],
     lead: [1, 0.6, 0.62, 1],
     late: 4,
   },
@@ -169,8 +169,8 @@ const manner: Record<
     rush: 0.22,
     bait: 0.04,
     grab: 0.22,
-    flow: [1.3, 2.1, 2, 1.7],
-    zeal: [1.1, 1.4, 1.4, 1.12],
+    flow: [1.3, 2.1, 2.2, 2.1],
+    zeal: [1.1, 1.4, 1.45, 1.1],
     lead: [1, 3.4, 2.8, 1],
   },
   vesper: {
@@ -209,6 +209,8 @@ export class Corner {
   // she has recognised and means to sit through.
   line = ''
   lines: string[] = []
+  // The same, with the blows that never became a string.
+  turns: string[] = []
   script = ''
   // Whether the other one closed her last string on a full bar with it.
   signed = false
@@ -338,18 +340,27 @@ export class Corner {
   }
   // Two of the last three strings alike, and the next one is expected. So is
   // the next one of a few strings that keep coming round in the same order. One
-  // that was cut short still counts as the string it set out to be.
+  // that was cut short still counts as the string it set out to be, even if only
+  // its first blow was ever seen. Single blows alone prove nothing.
   get habit() {
     const both = (x?: string, y?: string) =>
       x && y ? (x.startsWith(y) ? x : y.startsWith(x) ? y : '') : ''
-    const all = this.lines,
-      n = all.length
-    for (let turn = 2; turn <= 4; turn++)
-      if (both(all[n - 1], all[n - 1 - turn]) && both(all[n - 2], all[n - 2 - turn])) return all[n - turn]
-    const [a, b, c] = all.slice(-3)
+    for (const list of [this.lines, this.turns])
+      for (let turn = 2; turn <= (this.level === 'ace' ? 6 : 4); turn++) {
+        const last = both(list.at(-1), list.at(-1 - turn)),
+          former = both(list.at(-2), list.at(-2 - turn))
+        if (last && former && last.length + former.length > 3)
+          return both(list.at(-turn), list.at(-2 * turn)) || list.at(-turn)!
+      }
+    const [a, b, c] = this.lines.slice(-3)
     return both(c, b) || both(c, a) || both(b, a)
   }
   private finishLine(full: boolean) {
+    // A signature thrown by itself is no string, and must not blur the ones around it.
+    if (this.line && this.line !== 'X') {
+      this.turns.push(this.line.replace(/X$/, ''))
+      if (this.turns.length > 13) this.turns.shift()
+    }
     if (this.line.length > 1) {
       // The signature only comes when the bar is full. The string is the same.
       if (this.line.endsWith('X')) this.signed = true
@@ -569,7 +580,9 @@ export class Corner {
             : 'hold'
       // A single button can produce two different moves (e.g. Elara's DD).
       // Learn that as one opener. Mixed strings still change the prediction.
-      if (opponent.chain.length !== 2 || opponent.chain[1] !== opponent.chain[0])
+      // Nor does a signature say anything about her next ordinary blow.
+      if (move.special) this.highFollow = undefined
+      else if (opponent.chain.length !== 2 || opponent.chain[1] !== opponent.chain[0])
         this.observe(opponent.action, r() < (this.level === 'rival' ? 0.6 : p.memory))
       else if (move.level === 'high' && opponent.opener) {
         this.highFollow = opponent.opener
