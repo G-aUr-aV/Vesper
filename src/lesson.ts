@@ -411,7 +411,7 @@ const advice: Record<Skill, (rival: Identity) => string> = {
   break: () => 'Caught in a combo? Hold [G] and tap [!]. Half a bar sets you free.',
   ultimate: () => 'Your bar is full. Get close, hold [G] and press [X] for your ultimate.',
   art: () =>
-    'Full bar again. End a combo with [X]. Your signature can’t miss there, and it takes the whole bar.',
+    'Full bar again. End a combo with [X]. Your signature can’t miss there, and it only costs half.',
 }
 export const skills = Object.keys(advice) as Skill[]
 type Tally = Record<Skill, number>

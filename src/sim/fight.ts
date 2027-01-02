@@ -732,10 +732,9 @@ export class Fight {
     p.armed = armed
     p.directionMove = !!opener && !route && !inFlight(key)
     p.wake = 0
-    // A signature needs the whole bar. Thrown in the open it is a risk, and
-    // gives half of it back. At the end of a string it can't miss, so it costs
-    // everything, as the ultimate does.
-    if (moves[key].special) p.power = armed || route ? 0 : HALF
+    // A signature needs the whole bar and spends half of it. Only the ultimate
+    // takes everything.
+    if (moves[key].special) p.power = armed ? 0 : HALF
     p.yaw = aim(p, q.prev)
     p.chain = chain
     p.sprint = 0
@@ -1339,8 +1338,8 @@ export class Fight {
     const petals = !blocked && p.id === 'veyra' && !q.airborne ? form.flow : 0
     const edge =
       (p.id === 'kaia' ? 1 + 0.09 * form.flow : 1) *
-      (tip ? 1.14 : 1) *
-      (form.spark && p.id === 'rumi' ? 1.13 : 1) *
+      (tip ? 1.25 : 1) *
+      (form.spark && p.id === 'rumi' ? 1.3 : 1) *
       (form.spark && p.id === 'zuri' ? 1.25 : 1) *
       (punish && count === 1 && !counter ? 1.1 : 1)
     const raw =

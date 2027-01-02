@@ -135,7 +135,7 @@ function attack(
 // Distances in metres, time in 60 Hz combat ticks.
 export const moves: Record<Strike, Move> = {
   clinch: attack('Throw', 10, 3, 36, 1.025, 131, 0.113, 'high', 0.23, 24),
-  jab: attack('Jab', 7, 3, 18, 1.05, 46, 0.18, 'high', 0.24, 15),
+  jab: attack('Jab', 7, 3, 18, 1.05, 46, 0.24, 'high', 0.24, 15),
   cross: attack('Cross', 10, 4, 25, 1.085, 88, 0.23, 'high', 0.25),
   hook: attack('Check hook', 11, 4, 27, 0.96, 89, 0.1, 'high', 0.48, 20),
   upper: attack('Rising fist', 13, 4, 34, 1.071, 115, 0.265, 'mid', 0.25, 25),
@@ -144,7 +144,7 @@ export const moves: Record<Strike, Move> = {
   low: attack('Low kick', 11, 4, 27, 1.22, 71, 0.15, 'low', 0.45),
   push: attack('Teep', 12, 4, 32, 1.287, 70, 0.2, 'mid', 0.28, 21),
   round: attack('Roundhouse', 14, 4, 35, 1.29, 121, 0.3, 'high', 0.4, 22),
-  axe: attack('Axe kick', 15, 4, 35, 1.17, 96, 0.23, 'mid', 0.32, 22),
+  axe: attack('Axe kick', 15, 4, 35, 1.17, 96, 0.38, 'mid', 0.32, 22),
   wheel: attack('Moonfall', 21, 5, 49, 1.36, 254, 0.56, 'high', 0.57, 31, true),
   side: attack('Side kick', 12, 4, 31, 1.257, 97, 0.22, 'mid', 0.24, 22),
   sweep: attack('Reap', 15, 5, 39, 1.29, 111, 0.24, 'low', 0.53, 23),
@@ -162,7 +162,7 @@ export const moves: Record<Strike, Move> = {
   corkscrew: attack('Corkscrew', 12, 4, 33, 1.052, 80, 0.3, 'mid', 0.28, 24),
   dive: attack('Comet fist', 8, 9, 25, 1.112, 129, 0, 'mid', 0.39, 24),
   // Zuri · ginga, rising spins, and inverted kicks.
-  galopante: attack('Galopante', 7, 4, 20, 1.048, 54, 0.32, 'high', 0.33, 16),
+  galopante: attack('Galopante', 8, 4, 21, 1.048, 54, 0.32, 'high', 0.33, 16),
   rasteira: attack('Rasteira', 11, 4, 29, 1.23, 74, 0.223, 'low', 0.51, 19),
   armada: attack('Armada', 14, 4, 34, 1.24, 92, 0.308, 'high', 0.54, 22),
   parafuso: attack('Parafuso', 14, 4, 34, 1.225, 94, 0.274, 'mid', 0.35, 23),
@@ -170,7 +170,7 @@ export const moves: Record<Strike, Move> = {
   au: attack('Air compass', 10, 9, 27, 1.28, 81, 0, 'mid', 0.49, 23),
   crescent: attack('Queixada', 11, 4, 31, 1.256, 94, 0.321, 'high', 0.45, 21),
   // Veyra · open-palm traps and circular steps.
-  chop: attack('Silk cut', 7, 3, 20, 1.064, 53, 0.126, 'high', 0.32, 15),
+  chop: attack('Silk cut', 7, 3, 20, 1.064, 53, 0.17, 'high', 0.32, 15),
   palm: attack('Orchid palm', 10, 4, 26, 1.131, 88, 0.23, 'mid', 0.29, 18),
   silk: attack('Thread needle', 11, 4, 31, 1.098, 99, 0.283, 'high', 0.24, 19),
   fan: attack('Fan rise', 13, 4, 34, 1.131, 104, 0.242, 'mid', 0.36, 24),
@@ -181,7 +181,7 @@ export const moves: Record<Strike, Move> = {
   reel: attack('Silk reel', 15, 4, 38, 1.243, 119, 0.24, 'low', 0.52, 22),
   iris: attack('Iris split', 13, 4, 32, 1.29, 116, 0.279, 'high', 0.4, 22),
   // Tara · a crouched animal guard that uncoils into elbows and heel strikes.
-  knuckle: attack('Tiger paw', 7, 3, 20, 1.06, 57, 0.19, 'high', 0.29, 16),
+  knuckle: attack('Tiger paw', 7, 3, 20, 1.06, 57, 0.155, 'high', 0.29, 16),
   elbow: attack('Horn elbow', 11, 4, 30, 1.0, 98, 0.42, 'mid', 0.41, 19),
   sunder: attack('Citadel', 22, 5, 52, 1.097, 155, 0.734, 'mid', 0.26, 33, true),
   maul: attack('Bear maul', 14, 4, 37, 1.11, 132, 0.43, 'mid', 0.32, 24),
@@ -349,7 +349,7 @@ export const roster = {
       ABDX: 'smash',
       AABX: 'smash',
       AAD: 'knee',
-      AADA: 'cross',
+      AADA: 'jab',
       AADAB: 'upper',
       AADABX: 'smash',
     },
@@ -449,6 +449,7 @@ export const roster = {
       CBA: 'body',
       CBD: 'overhand',
       AAD: 'gazelle',
+      AACB: 'corkscrew',
       BADX: 'heartbeat',
       AADX: 'heartbeat',
       CBAD: 'straight',
@@ -457,7 +458,7 @@ export const roster = {
     },
     routes: [
       ['One two low', 'AAC'],
-      ['Spring load', 'ACB'],
+      ['Spring load', 'AACB'],
       ['Split decision', 'BAD'],
       ['Bell ringer', 'BADX'],
       ['Sugar high', 'CBADB'],
