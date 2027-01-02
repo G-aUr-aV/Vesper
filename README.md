@@ -1,14 +1,20 @@
 # Vesper · Aftershock
 
-[![The six fighters of Vesper in front of the sunset over Midnight District](docs/Cover.jpg)](docs/Trailer.mp4)
+[![The six fighters of Vesper in front of the sunset over Midnight District](docs/Cover.jpg)](https://vesper-aftershock.gaurav-upreti.chatgpt.site/)
 
 **A 3D fighting game that runs in a browser tab.** Six fighters, six martial arts, six arenas and one long night, on a laptop or a phone. Play alone, side by side or online. There is nothing to install.
 
-**[Watch the trailer](docs/Trailer.mp4)** · **[The game in one file](release/Vesper.html)** · [The game, explained](docs/Game.md) · [How it was made](docs/Making.md) · [All documentation](#documentation) · [Build and test](#build) · [Contributing](CONTRIBUTING.md)
+**[Play Vesper online](https://vesper-aftershock.gaurav-upreti.chatgpt.site/)** · [Watch the trailer](#trailer) · **[The game in one file](release/Vesper.html)** · [The game, explained](docs/Game.md) · [How it was made](docs/Making.md) · [All documentation](#documentation) · [Build and test](#build) · [Contributing](CONTRIBUTING.md)
 
 [![CI](https://github.com/G-aUr-aV/Vesper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/G-aUr-aV/Vesper/actions/workflows/ci.yml)
 
 Kaia still has the receipt from her last bet with Elara. Rumi wants Zuri to play one more song. Veyra has one empty page in her book of a thousand techniques, and Tara has put a price on it. All of it gets settled on the same rooftop, and something has been following them there.
+
+## Trailer
+
+https://github.com/user-attachments/assets/640eeea6-de1d-463b-9cdf-1451688cc00f
+
+[Download the original trailer in 1080p](https://raw.githubusercontent.com/G-aUr-aV/Vesper/main/docs/Trailer.mp4) · 57 seconds · 37 MB
 
 ![Six ultimates, one frame each](docs/Ultimates.jpg)
 
@@ -27,7 +33,9 @@ Kaia still has the receipt from her last bet with Elara. Rumi wants Zuri to play
 
 ## Play
 
-Open `release/Vesper.html` in a recent desktop browser. Everything is inside that file, including all six fighters, music, fonts and credits. On phones, use the [web build](#build) over HTTPS and turn sideways for a wider view.
+[Play in your browser](https://vesper-aftershock.gaurav-upreti.chatgpt.site/) on desktop or mobile. Turn your phone sideways for a wider view.
+
+For offline play, open `release/Vesper.html` in a recent desktop browser. Everything is inside that file, including all six fighters, music, fonts and credits.
 
 New here? **Learn to fight** is a guided first fight. Nine short steps take you from walking in to your ultimate, with a partner who sets each one up.
 
@@ -52,7 +60,7 @@ The touch examples use Kaia's labels. **How to play** shows the selected fighter
 - **Arcade** is the long night itself. Fight from Solstice Bay through Cloudbreak, Koi Express and Moon Gate to Midnight District. One round decides the first two stops, then it's best of three. Every pairing has its own lines. Beat what waits after the roof to see your ending, and to open a new opponent and a new arena. **Survival** restores 480 HP per win, and a loss ends your streak.
 - **Practice** starts in range with a full meter. Select **Lab** to watch any of 14 challenges per fighter at half speed, then **Try this combo**. Inspect damage, frame data and input history, and tap the opponent to cycle through standing, high guard, low guard and sparring.
 - **Local duel** supports two players on one device. One connected gamepad controls P2. With two, the first controls P1 and the second controls P2.
-- **Online** offers private rooms with a six-character code, ranked matchmaking and standings. It needs the [server build](docs/Online.md), so the single file shows **Outfits** in its place.
+- **Online** offers private rooms with a six-character code, ranked matchmaking and standings. Ranked play defaults to Relay. Private rooms try Direct first, which can reveal your IP address to your opponent. Choose Relay for privacy. [How online play works](docs/Online.md). The offline file shows **Outfits** in place of **Online**.
 - **Watch demo** plays your fighter's rivalry, ultimates included. Select **Fight** at any time to start a match of your own.
 - **Outfits & colors** lets you try on either cut, headgear and four colors. Clear Arcade or earn 240 XP for the Ceremony coat. Progress stays in this browser.
 
