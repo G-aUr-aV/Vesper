@@ -49,7 +49,13 @@ export function review(favorite, seed) {
   }
   if (winner.id !== favorite || !arts[0] || !arts[1]) return null
   // Every demo shows an escape, a surge or a crumple, and real defence.
-  if (!seen.burst || !(seen.surge || seen.crumple) || !seen.parry || !(seen.roll || seen.evade)) return null
+  if (
+    !seen.burst ||
+    !(seen.surge || seen.crumple) ||
+    !(seen.parry || seen.perfect) ||
+    !(seen.roll || seen.evade)
+  )
+    return null
   // It is close to the end, and the last blow is a big one.
   const last = g.log.at(-1)
   if (moves[last.move].power <= 100 || winner.health >= 300) return null

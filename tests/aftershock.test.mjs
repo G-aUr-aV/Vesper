@@ -222,7 +222,7 @@ test('Watch demo is a close, full fight with both ultimates and a signature fini
     // Show the whole toolbox: an escape, a surge or crumple, and real defence.
     assert.ok(count('burst') >= 1, favorite)
     assert.ok(count('surge') + count('crumple') >= 1, favorite)
-    assert.ok(count('parry') >= 1 && count('roll') + count('evade') >= 1, favorite)
+    assert.ok(count('parry') + count('perfect') >= 1 && count('roll') + count('evade') >= 1, favorite)
     assert.ok(moves[g.log.at(-1).move].power > 100, favorite)
     assert.ok(winner.health > 0 && winner.health < 300, favorite)
     assert.ok(g.beat < 176 + 2400, favorite)

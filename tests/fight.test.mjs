@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Fight, idle, LIMIT, CLOCK, HP, delta } from '../src/sim/fight.ts'
-import { identities, inFlight, moves, roster } from '../src/sim/moves.ts'
+import { identities, inFlight, isAttack, moves, roster } from '../src/sim/moves.ts'
 
 const duel = (range = 1.01, hero = 'kaia') => {
   const state = new Fight({ hero, difficulty: 'rival', mode: 'duel', seed: 0 })
@@ -400,4 +400,70 @@ test('a strike that hits nothing costs more time than one that is blocked', () =
     return g.beat
   }
   assert.ok(wait(3, false) > wait(1.01, true) + 5)
+})
+test('every next strike of a string reaches whoever the last one pushed away', () => {
+  const missed = []
+  for (const hero of identities)
+    for (const rival of identities.filter((id) => id !== hero))
+      for (const key of Object.keys(roster[hero].chain).filter((k) => !k.includes('X')))
+        for (const range of [0.87, 0.96, 1.05]) {
+          const g = new Fight({ hero, rival, difficulty: 'rival', mode: 'duel', seed: 1 })
+          g.skipIntro()
+          const [a, b] = g.players
+          a.x = -range / 2
+          b.x = range / 2
+          let sent = 0
+          let landed = false
+          let struck = false
+          for (let i = 0; i < 260 && !landed; i++) {
+            const last = a.chain === key.slice(0, sent)
+            const next = !sent || (isAttack(a.action) && a.connected && last)
+            const press = sent < key.length && !a.buffer.length && !g.freeze && next
+            // She gets her guard up as soon as she's allowed to.
+            g.step(press ? tap(key[sent++]) : idle(), cmd(0, 0, struck))
+            struck ||= g.cues.some((c) => c.side === 0 && c.event === 'hit')
+            landed = g.cues.some(
+              (c) => c.side === 0 && c.chain === key && (c.event === 'hit' || c.event === 'clash'),
+            )
+            g.cues.length = 0
+            if (sent === key.length && a.ready) break
+          }
+          if (!landed) missed.push(`${hero} ${key} on ${rival} from ${range}`)
+        }
+  assert.deepEqual(missed, [])
+})
+test('letting go of the buttons lets go of the fight, even after a flurry of presses', () => {
+  const g = duel(3)
+  g.step(tap('D'))
+  for (let i = 0; i < 24; i++) g.step(i % 3 ? idle() : tap('A'))
+  let action = g.players[0].action
+  for (let i = 0; i < 120; i++) {
+    g.step(idle())
+    const next = g.players[0].action
+    assert.ok(next === action || !isAttack(next), `${next} ${i} ticks after the last press`)
+    action = next
+  }
+})
+test('a signature right after a string that leaves her standing can’t be guarded', () => {
+  for (const hero of identities)
+    for (const key of Object.keys(roster[hero].chain).filter((k) => k.endsWith('X')))
+      for (const range of [0.87, 1.0]) {
+        const g = duel(range, hero)
+        const [a, b] = g.players
+        a.power = 100
+        let sent = 0
+        let last
+        let struck = false
+        for (let i = 0; i < 300 && !last; i++) {
+          const next = !sent || (isAttack(a.action) && a.connected && a.chain === key.slice(0, sent))
+          const press = sent < key.length && !a.buffer.length && !g.freeze && next
+          g.step(press ? tap(key[sent++]) : idle(), cmd(0, 0, struck))
+          struck ||= g.cues.some((c) => c.side === 0 && c.event === 'hit')
+          last = g.cues.find(
+            (c) => c.side === 0 && c.chain === key && (c.event === 'hit' || c.event === 'clash'),
+          )
+          g.cues.length = 0
+        }
+        assert.equal(last?.event, 'hit', `${hero} ${key} from ${range}`)
+      }
 })

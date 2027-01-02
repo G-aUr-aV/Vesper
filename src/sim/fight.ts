@@ -149,7 +149,15 @@ export type Options = {
   entrance?: boolean
   style?: 'hunter' | 'sentinel' | 'trickster'
 }
-type BufferKey = { button: Button; expiry: number; opener?: Strike; guard: boolean; low: boolean }
+type BufferKey = {
+  button: Button
+  expiry: number
+  /** When it went down, in samples, which also count through a hit pause. */
+  at: number
+  opener?: Strike
+  guard: boolean
+  low: boolean
+}
 export type Sequence = {
   kind: 'throw' | 'ultimate'
   side: Side
@@ -476,7 +484,7 @@ export class Fight {
     return this.beat * STEP
   }
   get rate() {
-    if (this.phase === 'finish' && this.finishKO && this.elapsed < 15) return 0.33
+    if (this.phase === 'finish' && this.finishKO && this.elapsed < 9) return 0.3
     // Everybody gets to see whose ultimate this is going to be.
     if (this.sequence?.kind === 'ultimate' && this.sequence.stage < 0) return 0.5
     return 1
@@ -540,7 +548,7 @@ export class Fight {
       const expiry = max(this.beat + max(16, extension), ending + 19)
       const opener =
         input.block && button === 'A' ? 'clinch' : directional(p.id, button, input.x * p.facing)
-      p.buffer.push({ button, expiry, opener, guard: input.block, low: input.z < -0.29 })
+      p.buffer.push({ button, expiry, at: p.samples, opener, guard: input.block, low: input.z < -0.29 })
     }
     if (input.dash) {
       p.pressed = 'dash'
@@ -594,6 +602,7 @@ export class Fight {
       p.buffer.push({
         button,
         expiry: this.beat + 16,
+        at: p.samples,
         opener: button === 'A' ? 'clinch' : undefined,
         guard: true,
         low: input.z < -0.29,
@@ -710,8 +719,12 @@ export class Fight {
       if (button !== chain[0]) p.openedAt = -1000
       p.tale = chain
       // A named string is a promise. Once its next strike is on the way the
-      // rival reels until it arrives, and only a Break gets her out.
-      const named = p.connected && !p.blocked && roster[p.id].routes.some(([, s]) => s.startsWith(chain))
+      // rival reels until it arrives, and only a Break gets her out. So is a
+      // signature at the end of any string.
+      const named =
+        p.connected &&
+        !p.blocked &&
+        (button === 'X' || roster[p.id].routes.some(([, s]) => s.startsWith(chain)))
       if (named)
         this.reach.push(() => {
           if (q.action === 'hurt') q.hold += min(8, max(0, moves[key].start + 2 - q.reeling))
@@ -972,7 +985,15 @@ export class Fight {
                   : (was === 'hurt' || was === 'block' || was === 'stagger') && p.reeling <= 0
     )
       p.enter(p.airborne ? 'jump' : 'ready')
-    while (p.buffer.length && p.buffer[0].expiry < this.beat) p.buffer.shift()
+    // A press is an intention, and those go stale. One that carries a string on
+    // waits for its turn. Any other is forgotten in well under half a second,
+    // so letting go of the buttons lets go of the fight.
+    while (
+      p.buffer.length &&
+      (p.buffer[0].expiry < this.beat ||
+        (p.samples - p.buffer[0].at > 24 && !(isAttack(p.action) && p.route(p.buffer[0].button))))
+    )
+      p.buffer.shift()
     const pending = p.buffer[0]
     const route = pending && !pending.guard ? p.route(pending.button) : undefined
     // A surge holds an early press until it has carried the body back into
@@ -1337,7 +1358,7 @@ export class Fight {
     const tip = hit.tip && !q.airborne
     const petals = !blocked && p.id === 'veyra' && !q.airborne ? form.flow : 0
     const edge =
-      (p.id === 'kaia' ? 1 + 0.09 * form.flow : 1) *
+      (p.id === 'kaia' ? 1 + 0.1 * form.flow : 1) *
       (tip ? 1.25 : 1) *
       (form.spark && p.id === 'rumi' ? 1.3 : 1) *
       (form.spark && p.id === 'zuri' ? 1.25 : 1) *
