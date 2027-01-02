@@ -1,0 +1,93 @@
+import { reaction } from '../sim/moves.ts'
+import type { Strike } from '../sim/moves.ts'
+
+// What each blow is thrown with.
+export const hand: Record<Strike, string> = {
+  clinch: 'RHand',
+  jab: 'LHand',
+  cross: 'RHand',
+  hook: 'LHand',
+  body: 'LHand',
+  smash: 'RHand',
+  upper: 'RHand',
+  low: 'LFoot',
+  side: 'LFoot',
+  axe: 'LFoot',
+  push: 'LFoot',
+  round: 'RFoot',
+  sweep: 'RFoot',
+  wheel: 'RFoot',
+  knee: 'RLowerLeg',
+  hammer: 'RHand',
+  lift: 'LFoot',
+  meteor: 'RLowerLeg',
+  scissor: 'RFoot',
+  flick: 'LHand',
+  straight: 'RHand',
+  shovel: 'LHand',
+  overhand: 'RHand',
+  gazelle: 'LHand',
+  corkscrew: 'RHand',
+  heartbeat: 'RHand',
+  dive: 'RHand',
+  rasteira: 'RFoot',
+  ponteira: 'LFoot',
+  armada: 'RFoot',
+  parafuso: 'LFoot',
+  crescent: 'LFoot',
+  galopante: 'LHand',
+  cabecada: 'Head',
+  sunwheel: 'RFoot',
+  au: 'RFoot',
+  chop: 'LHand',
+  palm: 'RHand',
+  silk: 'LHand',
+  fan: 'RHand',
+  mirror: 'RHand',
+  lotus: 'LFoot',
+  willow: 'LFoot',
+  iris: 'RFoot',
+  reel: 'RFoot',
+  thorn: 'LHand',
+  knuckle: 'LHand',
+  elbow: 'RLowerArm',
+  talon: 'LHand',
+  maul: 'RHand',
+  sunder: 'RLowerArm',
+  anklet: 'LFoot',
+  sickle: 'RFoot',
+  stomp: 'LFoot',
+  tusk: 'LFoot',
+  pounce: 'LFoot',
+  ember: 'RHand',
+  dempsey: 'LHand',
+  spiral: 'RHand',
+  ram: 'RUpperArm',
+  glide: 'RFoot',
+  compass: 'RFoot',
+  nightfall: 'RHand',
+  comet: 'RFoot',
+  eventide: 'RHand',
+  moonrise: 'RHand',
+}
+// How high a blow travels when it is thrown at nobody in particular. A head is
+// not always at that height: a grappler waits in a crouch, a dancer sways, and a
+// fighter who has just been hit is on her way somewhere else.
+const travels: Partial<Record<Strike, number>> = {
+  axe: 1.5,
+  wheel: 1.48,
+  crescent: 1.5,
+  fan: 1.5,
+  ember: 1.33,
+  overhand: 1.33,
+  sunwheel: 1.33,
+  talon: 1.36,
+  knuckle: 1.27,
+  compass: 1,
+}
+// How much higher or lower to throw this one so that it meets her head.
+export function correction(move: Strike, brow: number) {
+  const where = reaction(move)
+  if (where === 'body' || where === 'legs') return 0
+  return Math.min(0.24, Math.max(-0.29, brow - (travels[move] ?? 1.43)))
+}

@@ -211,7 +211,7 @@ export const moves: Record<Strike, Move> = {
 }
 // Where a clean strike lands decides how the body takes it. The renderer
 // reads this, and combat never does, so a look can change without a rule.
-export type Reaction = 'head' | 'body' | 'legs' | 'chin' | 'spin'
+export type Reaction = 'head' | 'body' | 'legs' | 'chin' | 'spin' | 'crown'
 const gut = new Set<Strike>([
   'body',
   'knee',
@@ -230,6 +230,7 @@ const gut = new Set<Strike>([
   'smash',
   'sunder',
   'comet',
+  'mirror',
 ])
 const turning = new Set<Strike>([
   'hook',
@@ -246,11 +247,14 @@ const turning = new Set<Strike>([
   'au',
   'scissor',
 ])
+// Blows that come down on her from above.
+const falling = new Set<Strike>(['axe', 'hammer', 'nightfall'])
 // The tick on which a falling body meets the floor.
 export const SLAM = { fall: 31, down: 15 }
 export function reaction(move: Strike): Reaction {
   if (moves[move].level === 'low') return 'legs'
   if (launches(move) || move === 'heartbeat') return 'chin'
+  if (falling.has(move)) return 'crown'
   return gut.has(move) ? 'body' : turning.has(move) ? 'spin' : 'head'
 }
 // Blows that travel from the lead side across the body. Everything else comes
