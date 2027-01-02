@@ -21,7 +21,7 @@ import type { Shot } from '../orbit'
 import { breeze } from './weather'
 import type { Cue, Combatant } from '../sim/fight'
 import { Fight, HP, delta } from '../sim/fight'
-import { star, counterpart, finales, identities, isAttack, moves, roster } from '../sim/moves'
+import { star, counterpart, finales, identities, isAttack, moves, reaction, roster } from '../sim/moves'
 import type { Identity } from '../sim/moves'
 
 const { sin, cos, PI, max, min, exp } = Math
@@ -729,20 +729,24 @@ export class Stage {
   // find a place beside them.
   private spoken() {
     const at = this.spot
-    const { bones } = this.pair[this.speaker]
+    const { bones, id } = this.pair[this.speaker]
+    // Zuri's hair stands on top of her head, and is most of her hat size.
+    const puff = id === 'zuri'
     let out = 0,
+      head = 0,
       top = 0
     for (const name of ['Head', 'Tail0', 'Tail1', 'Tail2']) {
       if (!bones[name]) continue
       at.setFromMatrixPosition(bones[name].matrixWorld)
-      if (name === 'Head') at.y += 0.12
-      const wide = name === 'Head' ? 0.13 : 0.06
+      if (name === 'Head') at.y += puff ? 0.2 : 0.12
+      const wide = name === 'Head' ? (puff ? 0.18 : 0.13) : 0.06
       const scale = this.cam.projectionMatrix.elements[5] / 2 / at.distanceTo(this.cam.position)
       at.project(this.cam)
       out = max(out, (this.way * at.x * this.cam.aspect) / 2 + wide * scale)
       top = max(top, at.y / 2 + wide * scale)
+      if (name === 'Head') head = out
     }
-    return { out, top }
+    return { out, head, top }
   }
   position(p: Combatant, alpha: number, g: Fight, dt: number) {
     const s = drawn(p, g.freeze, alpha)
@@ -860,11 +864,22 @@ export class Stage {
     // The picture it lands in is drawn to touch already.
     const stay = this.landed[side]
     this.landed[side] = landed
-    if (!landed || !isAttack(p.action)) return (this.into[side] = lerp(was, 0, blend(dt, 9)))
+    if (!landed || !isAttack(p.action)) {
+      // A swing that started too close would go in one side of her and out the
+      // other. Hold it back, so that it arrives where it's going to land.
+      let back = 0
+      const lands = isAttack(p.action) && !p.airborne ? reaction(p.action) : 'legs'
+      if (isAttack(p.action) && lands !== 'legs' && !q.airborne && q.action !== 'fall') {
+        const left = moves[p.action].start - p.tick
+        if (left > -1 && left < 7)
+          back = clamp(was + short(this.pair[side], this.pair[1 - side], p.action, lands) + 0.07, -0.16, 0)
+      }
+      return (this.into[side] = lerp(was, back, blend(dt, back < was ? 60 : 9)))
+    }
     if (!stay) return was
     const gap = short(this.pair[side], this.pair[1 - side], p.action, q.reaction)
     const most = q.action === 'fall' || this.blow >= 0 ? 0.3 : 0.05 + 0.12 * q.impact
-    return (this.into[side] = lerp(was, clamp(was + gap, 0, most), blend(dt, 42)))
+    return (this.into[side] = lerp(was, clamp(was + gap, -0.1, most), blend(dt, 42)))
   }
   // The blow that won it often leaves her face turned away. Once it has landed she
   // looks round, far enough to be seen winning.
@@ -977,7 +992,7 @@ export class Stage {
     const space = portrait
       ? max(3.29, (span + 1.22) / ratio)
       : thumbRoom
-        ? max(2.47, (span + 1.62) / (ratio * clamp(0.665 + (ratio - 1.75) * 0.14, 0.641, 0.83)))
+        ? max(2.47, (span * 1.08 + 1.68) / (ratio * clamp(0.665 + (ratio - 1.75) * 0.14, 0.641, 0.83)))
         : max(game.lab ? 2.319 : 2.215, (0.1 + span) * 0.225 + 1.892, (span + 1.387) / ratio)
     const load = this.reduced || game.phase !== 'intro' ? 0 : 1 - ease(4, game.limit - 18, game.elapsed)
     const ending = game.phase === 'finish' || game.phase === 'result'

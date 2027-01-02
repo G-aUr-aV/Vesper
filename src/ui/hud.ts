@@ -473,6 +473,7 @@ export class HUD {
     else if (this.hush === 'up') {
       this.hush = null
       this.ends = this.ends.map((end) => end && Math.max(end, g.beat + 40))
+      if (this.noteUntil > g.beat) this.noteUntil = g.beat + 30
     }
     for (let i = 0; i < 2; i++)
       toggle('combo' + i, this.ends[i] > g.beat && !this.hush && g.phase === 'fight')
@@ -553,7 +554,7 @@ export class HUD {
     else if (phase === 'finish' && !g.matchOver && elapsed >= 77 && elapsed < 120)
       this.shout(g.title, 'win')
     else this.shout('')
-    toggle('notify', this.noteUntil > g.beat && g.phase === 'fight' && !this.call && !shot)
+    toggle('notify', this.noteUntil > g.beat && g.phase === 'fight' && !this.call && !shot && !this.hush)
     if (!g.lab)
       el('hints').style.opacity =
         phase === 'finish'

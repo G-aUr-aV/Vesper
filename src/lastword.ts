@@ -54,7 +54,7 @@ export const lastWords: Record<Identity, Partial<Record<Identity, readonly strin
   },
   tara: {
     tara: ['We should both go home.', 'The mountain has two sides.'],
-    kaia: ['Your heels.', 'Eat first. Then hit me.'],
+    kaia: ['Your heels are still up.', 'Eat first. Then hit me.'],
     elara: ['An hour well spent.', 'You waited. I waited longer.'],
     rumi: ['Now listen. That’s quiet.', 'Your last beat came early.'],
     zuri: ['Wednesday.', 'That was a step, too.'],

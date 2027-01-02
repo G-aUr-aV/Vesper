@@ -6,13 +6,10 @@ import {
   If,
   materialColor,
   mix,
-  positionGeometry,
   positionWorld,
   smoothstep,
-  step,
   uniform,
   uv,
-  varying,
   vec2,
   vec3,
   vec4,
@@ -131,7 +128,8 @@ function roof(map: T.Texture) {
         u = (9 + (254 * i) / 3) / 2048
       pos.push(x, 0, z, x, -1.62, z, x, -11, z)
       uv.push(u, 1 - 9 / 2048, u, 1 - 255 / 2048, u, 1 - 258 / 2048)
-      color.push(1, 1, 1, 0.34, 0.3, 0.46, 0.2, 0.2, 0.3)
+      // The wall goes down into the dark, and leaves no line where its art ends.
+      color.push(1, 1, 1, 0.05, 0.045, 0.08, 0.05, 0.05, 0.08)
       if (i < 3) ix.push(p, p + 1, p + 4, p, p + 4, p + 3, p + 1, p + 2, p + 5, p + 1, p + 5, p + 4)
     }
   }
@@ -141,7 +139,8 @@ function roof(map: T.Texture) {
   geo.setAttribute('color', new T.Float32BufferAttribute(color, 3))
   geo.setIndex(ix)
   const material = new T.MeshBasicNodeMaterial({ map })
-  const top = varying(step(-0.001, positionGeometry.y))
+  // Only the boards are polished. The wall under them loses it on the way down.
+  const top = smoothstep(-1.1, 0, positionWorld.y)
   material.colorNode = Fn(() => {
     const paint = materialColor.rgb.mul(vertexColor().rgb).toVar()
     If(light.night.greaterThan(0), () => {
@@ -158,7 +157,7 @@ function roof(map: T.Texture) {
     const dark = smoothstep(0.75, 0.15, paint.dot(vec3(0.3, 0.5, 0.2)))
       .mul(0.55)
       .add(0.45)
-    const sheen = light.gloss.mul(graze.mul(2.1).add(0.42)).mul(dark).min(0.9).mul(step(0.5, top)).toVar()
+    const sheen = light.gloss.mul(graze.mul(2.1).add(0.42)).mul(dark).min(0.9).mul(top.mul(top)).toVar()
     return vec4(lit.mul(float(1).sub(sheen.mul(0.72))), sheen)
   })()
   // The mirrored bodies are already drawn underneath. Let the floor add them
