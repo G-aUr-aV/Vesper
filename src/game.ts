@@ -1777,7 +1777,7 @@ export class Game {
         if (this.course.done) this.dialog('graduate')
       } else if (g.options.mode === 'versus' && !this.connection) {
         if (this.config.hints) this.coach.watch(g, cues)
-        this.hud.tip(this.config.hints ? this.coach.text(g.players[1].id) : '', g.players[0].id)
+        this.hud.tip(this.config.hints ? this.coach.text : '', g.players[0].id)
       }
       if (g.lab && !this.course) this.hud.timing(g, this.training)
       if (g.lab && !this.course && !this.training.demo) {

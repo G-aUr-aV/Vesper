@@ -402,16 +402,16 @@ export class Course {
 // missing, and goes quiet about it for good once it has been done twice.
 export const learned = 2
 const patience = 4
-const advice: Record<Skill, (rival: Identity) => string> = {
-  guard: () => 'Hold [G] to block. It costs nothing.',
-  low: (r) => `${name(r)} is kicking low. Hold [v] and [G].`,
-  answer: () => '“Opening” means she bounced off. Let go of [G] and tap [A].',
-  throw: (r) => `${name(r)} keeps blocking. Step in, hold [G] and tap [A] to throw her.`,
-  surge: () => 'You have half a bar. Tap [!] as a heavy blow lands, and keep going.',
-  break: () => 'Caught in a combo? Hold [G] and tap [!]. Half a bar sets you free.',
-  ultimate: () => 'Your bar is full. Get close, hold [G] and press [X] for your ultimate.',
-  art: () =>
-    'Full bar again. End a combo with [X]. Your signature can’t miss there, and it only costs half.',
+// Each tip fits one line and stays true while it shows, whatever she does next.
+const advice: Record<Skill, string> = {
+  guard: 'Hold [G] to block. It costs nothing.',
+  low: 'To stop a low kick, hold [v] and [G].',
+  answer: '“Opening”? Let go of [G] and tap [A].',
+  throw: 'To throw a blocker, step in, hold [G] and tap [A].',
+  surge: 'Tap [!] as a heavy blow lands, then keep hitting.',
+  break: 'Caught in a combo? Hold [G] and tap [!].',
+  ultimate: 'Full bar. Up close, hold [G] and press [X].',
+  art: 'End a combo with [X]. It costs only half the bar.',
 }
 export const skills = Object.keys(advice) as Skill[]
 type Tally = Record<Skill, number>
@@ -452,8 +452,8 @@ export class Coach {
     this.openedAt = -1000
     this.current = null
   }
-  text(rival: Identity) {
-    return this.current ? advice[this.current](rival) : ''
+  get text() {
+    return this.current ? advice[this.current] : ''
   }
   did(skill: Skill, times = 1) {
     this.need[skill] = 0
@@ -496,6 +496,9 @@ export class Coach {
         if (moves[c.move].level === 'low') this.did('low')
       } else if (c.event === 'hit') {
         this.need.guard++
+        // Whoever is hitting back is no longer hiding behind her guard.
+        this.need.throw = 0
+        if (this.current === 'throw') this.until = Math.min(this.until, g.beat + 30)
         if (q.hits >= 3 && p.power >= HALF && !g.sequence) this.need.break++
       }
     }
@@ -523,7 +526,7 @@ export class Coach {
     this.said[pick]++
     this.shown[pick]++
     this.current = pick
-    this.until = g.beat + 300
+    this.until = g.beat + 210
     this.save()
   }
 }

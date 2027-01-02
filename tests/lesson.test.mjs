@@ -130,7 +130,7 @@ test('the coach names what a fight is missing and stops once it has been learned
   coach.start()
   beat(coach, g, { event: 'hit', side: 1, move: 'jab' }, 7)
   assert.equal(coach.current, 'guard')
-  assert.match(coach.text('elara'), /\[G\]/)
+  assert.match(coach.text, /\[G\]/)
   // Doing it clears the line at once.
   beat(coach, g, { event: 'clash', side: 1, move: 'jab' }, learned)
   assert.equal(coach.current, null)
