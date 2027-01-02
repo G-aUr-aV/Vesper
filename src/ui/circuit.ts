@@ -149,7 +149,7 @@ export function wardrobeScreen(p: Progress, hero: Identity, view: Look) {
       )
       .join('')}<span>${dyeFor(hero, view.dye)[0]}</span></div>
     <p class="detail" role="status">${blocked || 'Drag to rotate. Your look carries into fights.'}</p>
-    <div class="bioActions"><button data-do="wear" ${blocked ? 'disabled' : ''}>${icon(blocked ? 'lock' : 'check')}Equip</button><button data-do="reset-look">Reset</button></div>
+    <div class="bioActions"${view.dye ? ` style="--highlight-bg:${dyeFor(hero, view.dye)[1]};--button-ink:#1a1022"` : ''}><button data-do="wear" ${blocked ? 'disabled' : ''}>${icon(blocked ? 'lock' : 'check')}Equip</button><button data-do="reset-look">Reset</button></div>
     </div></div>
     <div class="orbitKeys">${square('left', 'Rotate left', 'back')}<span>${icon('orbit')} Drag to rotate</span>${square('right', 'Rotate right', 'right')}</div>
     ${square('back', 'Close outfits', 'close')}`

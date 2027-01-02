@@ -13,6 +13,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GLTFLoader, type GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 import { star } from '../sim/moves.ts'
+import { adorn } from './regalia'
 import type { Identity } from '../sim/moves.ts'
 export type Who = Identity
 // Decode once at selection, outside the draw path. Some embedded browsers
@@ -151,6 +152,25 @@ export async function loadRole(id: Who) {
   const { color, uv } = geo.attributes
   for (let v = 0; v < color.count; v++) if (uv.getX(v) >= 0.5 && color.getY(v) === 1) mark(v)
   indices.push(geo.index!)
+  if (id === star) {
+    // Plain paint, the way most of her cloth has it: one white point of the sheet.
+    const { uv, color } = geo.attributes
+    let plain: [number, number] = [0.75, 0.25]
+    for (let v = 0; v < uv.count; v++)
+      if (uv.getX(v) >= 0.5 && color.getY(v) === 1) {
+        plain = [uv.getX(v), uv.getY(v)]
+        break
+      }
+    const { count, index } = adorn(mesh, plain)
+    for (let i = 0; i < count; i++) layers.push(0)
+    for (const [i, { array }] of indices.entries()) {
+      const more = new Uint16Array(array.length + index.length)
+      more.set(array as Uint16Array)
+      more.set(index, array.length)
+      indices[i] = new T.BufferAttribute(more, 1)
+    }
+    geo.setIndex(indices[indices.length - 1])
+  }
   const paints = Uint8Array.from((geo.getAttribute('color') as T.BufferAttribute).array)
   return rig(id, figure, material, indices, paints, layers, await faces)
 }

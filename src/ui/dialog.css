@@ -928,7 +928,14 @@
 }
 
 .report .stat {
-  margin-top: 0;
+  margin-top: 0.9em;
+  font-size: 0.86em;
+  color: #b9abc4;
+}
+.report .verdict {
+  margin-top: 0.2em;
+  font: 800 1.5em/1.15 var(--type);
+  color: var(--paper);
 }
 .reading {
   display: flex;

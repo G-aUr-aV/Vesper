@@ -1041,7 +1041,7 @@ export function flair(p: Shape, s: StagePose, id: Identity) {
     if (win) add(p.armL, bell(19, 92, t), 0.332, 0.206, 0.074)
   } else if (id === star) {
     // She comes down out of the sky, and once it's over she goes back up.
-    const high = win ? 0.17 * ramp(12, 74, t) : intro ? 1.35 * (1 - ramp(-6, 54, t)) : 0
+    const high = win ? 0.17 * ramp(12, 74, t) : intro ? 1.35 * (1 - ramp(-10, 42, t)) : 0
     move(p.hip, a, 0.01, 0.957 + 0.012 * breathe, -0.01)
     move(p.pel, a, 3, -14, 0)
     move(p.chest, a, -6, -12 + 2 * breathe, 0)
