@@ -384,7 +384,7 @@ export function settingScreen(s: Settings, status: string, inMatch: boolean, fee
  ${inMatch ? '' : item('test', 'Performance test', '<b>25 sec</b>' + icon('play'))}
  </div>
  <p class="stat" id="device">Vesper ${version.replace(/\.0$/, '')}<span ${s.metrics ? '' : 'hidden'}> · ${status}</span></p>
- <p class="detail">${{ auto: 'Adjusts resolution and mesh detail for smooth play.', speed: 'Lightest load for older devices.', balanced: 'Detailed illustration at a steady resolution.', ultra: 'Sharpest image. Uses more GPU power.' }[s.quality]}</p>`,
+ <p class="detail">${{ auto: 'Adjusts the picture as you play, to keep the fight smooth.', speed: 'Lightest load for older devices.', balanced: 'A crisp picture that stays the same all match.', ultra: 'Sharpest image. Uses more GPU power.' }[s.quality]}</p>`,
     'settings',
   )
 }

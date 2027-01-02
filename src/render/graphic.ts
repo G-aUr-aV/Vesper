@@ -403,6 +403,7 @@ export function graphic() {
     reach = 0,
     lift = 0
   let above: boolean | null = null
+  let bare = false
   const group = new T.Group()
   group.add(burst, left, right, sign)
   const spot = new T.Vector3()
@@ -465,6 +466,7 @@ export function graphic() {
       held = stay
       side = over
       reach = lift = 0
+      bare = false
       above = null
       sign.visible = false
       if (!text) return
@@ -483,7 +485,12 @@ export function graphic() {
      * fighters and the world. `her` is the head a remark belongs to: how far out
      * her hair reaches and how high, where the screen is one tall.
      */
-    aim(camera: T.PerspectiveCamera, dt: number, depth?: number, her?: { out: number; top: number }) {
+    aim(
+      camera: T.PerspectiveCamera,
+      dt: number,
+      depth?: number,
+      her?: { out: number; head: number; top: number },
+    ) {
       if (since >= 0) {
         since += dt
         const t = held ? Math.min(0.6, since) : since
@@ -510,19 +517,28 @@ export function graphic() {
           // Beside her head if there is room for it, a little smaller if need be,
           // and over it if there isn't. Never behind it, or it loses a letter.
           // Hair swings. The word only ever makes way for it, so it never shakes.
-          reach = Math.max(reach, her.out)
-          const fit = Math.min(1, (0.46 * camera.aspect - reach) / (2 * half))
-          above ??= fit < 0.72
+          reach = Math.max(reach, bare ? her.head : her.out)
+          // The button that pauses keeps its corner of a wide one.
+          const edge = (upright ? 0.46 : 0.43) * camera.aspect
+          // On a wide screen, when the word can't clear a braid, it stands in
+          // front of the braid. It still keeps off her head.
+          if (!upright && !bare && edge - reach < 1.24 * half) {
+            bare = true
+            reach = her.head
+          }
+          const fit = Math.min(1, (edge - reach) / (2 * half))
+          // There is no sky to spare over her on a wide screen.
+          above ??= upright && fit < 0.72
           if (above) {
             const top = her.top + 0.02 + size * 0.58 + half * 0.07
-            lift = Math.max(lift, Math.min(top, upright ? 0.232 : 0.32))
+            lift = Math.max(lift, Math.min(top, upright ? 0.28 : 0.32))
             up = Math.max(up, lift)
           } else {
-            size *= Math.max(0.6, fit)
-            half *= Math.max(0.6, fit)
+            size *= Math.max(0.52, fit)
+            half *= Math.max(0.52, fit)
             out = Math.max(out, reach + half)
           }
-          out = Math.min(out, 0.46 * camera.aspect - half)
+          out = Math.min(out, edge - half)
         }
         crySpot.value.set(
           side
@@ -544,7 +560,9 @@ export function graphic() {
           size * land * shout.length.value * 1.06 * (1 + 0.35 * go),
         )
         cryInk.value = Math.min(1, t * 30) * (1 - go) * 0.94
-        cryDeep.value = spot.set(0, 0, -(depth ?? 6)).applyMatrix4(camera.projectionMatrix).z
+        cryDeep.value = spot
+          .set(0, 0, (bare ? 1.8 : 0) - (depth ?? 6))
+          .applyMatrix4(camera.projectionMatrix).z
         aspect.value = camera.aspect
       }
       if (!shown) return

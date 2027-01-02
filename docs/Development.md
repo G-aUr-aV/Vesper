@@ -81,7 +81,7 @@ npm run check:online
 
 The base body and rig adapt VRoid Project’s CC0 HairSample_Female. See the [credits](../public/credits.txt). The SHA-256 of `.studio/hair-sample-female.vrm` is `d9ef39f04e54b3684d31a8db47efe4c2537b80f1bc15dedce3ae3d1d2acebda2`. Nine PNG inputs in `.studio/` supply faces, costume prints, the rooftop skyline and four additional landscapes. The static site excludes these raw sources.
 
-Use Python 3.12 in a virtual environment with `python -m pip install -r tools/requirements.txt`, Chrome and DejaVu Sans. Run the steps in order in a working copy. They replace the generated models and artwork. The first two steps prepare temporary texture atlases and normals for the detail pass. The shipped models keep only the vertex attributes needed at runtime. `tools/relief.mjs` adds a three-byte normal and a sky openness value to each vertex, and running it again replaces them. `tools/headdress.mjs` gives each fighter's ceremony outfit its own crown and shoulders in the finished models. `tools/curls.mjs` winds Zuri's hair into curls and `tools/retouch.mjs` softens Tara's face. Both start from the sculpted models, so run each once. The detail step follows again. `tools/seat.mjs` then sets buckles and badges down on what they are sewn to, and the relief step follows once more. The last two paint in place: `tools/comb.mjs` holds the roots of long hair to the head, and `tools/panel.mjs` sets the violet panel in Veyra's back.
+Use Python 3.12 in a virtual environment with `python -m pip install -r tools/requirements.txt`, Chrome and DejaVu Sans. Run the steps in order in a working copy. They replace the generated models and artwork. The first two steps prepare temporary texture atlases and normals for the detail pass. The shipped models keep only the vertex attributes needed at runtime. `tools/relief.mjs` adds a three-byte normal and a sky openness value to each vertex, and running it again replaces them. `tools/headdress.mjs` gives each fighter's ceremony outfit its own crown and shoulders in the finished models. `tools/curls.mjs` winds Zuri's hair into curls and `tools/retouch.mjs` softens Tara's face. Both start from the sculpted models, so run each once. The detail step follows again. `tools/seat.mjs` then sets buckles and badges down on what they are sewn to, and the relief step follows once more. The last three paint in place: `tools/comb.mjs` holds the roots of long hair to the head, `tools/panel.mjs` sets the violet panel in Veyra's back, and `tools/hem.mjs` shades the edge of Elara's collar.
 
 ```sh
 node tools/atlas.mjs
@@ -100,6 +100,7 @@ node tools/seat.mjs
 node tools/relief.mjs
 node tools/comb.mjs
 node tools/panel.mjs
+node tools/hem.mjs
 npm test
 npm run package
 ```

@@ -956,6 +956,10 @@ kbd.done {
   [data-touch='on'] #notify {
     top: 15%;
   }
+  /* Clear of the pause button. */
+  .c1 {
+    right: calc(var(--right) + 5.4vw + 36px);
+  }
   #touch {
     --btn: min(8.25vw, 16.6vh);
     --btn: min(8.25vw, 16.6dvh);
