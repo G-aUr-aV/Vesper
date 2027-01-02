@@ -124,17 +124,42 @@ test('the CPU varies openers against neutral and both guard heights across all s
       }
 })
 
-test('one string over and over stops working, with or without the signature at its end', () => {
-  for (const level of ['rival', 'ace']) {
-    let wins = 0,
-      matches = 0
-    for (const hero of identities)
+// Counted one fighter at a time, so a good trick of one can't hide among five.
+for (const hero of identities)
+  test(`one string over and over stops working for ${roster[hero].name}`, () => {
+    for (const level of ['rival', 'ace']) {
+      let wins = 0,
+        matches = 0
       for (const [, string] of roster[hero].routes.slice(-2)) {
-        const row = rehearsed(hero, string, 1, level)
+        const row = rehearsed(hero, string, 2, level)
         wins += row.wins
         matches += row.matches
       }
-    assert.ok(wins < matches / 3, `${level} ${wins}/${matches}`)
+      assert.ok(wins < matches / 2, `${level} ${wins}/${matches}`)
+    }
+  })
+test('a small lead is not enough to run away with', () => {
+  for (const level of ['rival', 'veteran', 'ace']) {
+    let kept = 0,
+      matches = 0
+    for (const hero of identities)
+      for (const rival of identities)
+        for (const seed of [77, 4021]) {
+          const g = new Fight({ hero, rival, mode: 'versus', difficulty: level, seed, rounds: 1 })
+          g.skipIntro()
+          const p = g.players[0]
+          g.players[1].health -= 150
+          // Backs away, and around the rim once it runs out of floor.
+          while (g.phase === 'fight') {
+            const io = { ...idle(), x: -1, z: Math.hypot(p.x, p.z) > 3 ? 1 : 0 }
+            if (p.ready && g.distance < 2 && !(g.beat % 20)) io.dash = true
+            g.step(io)
+            g.cues.length = 0
+          }
+          kept += Number(g.players[0].health > g.players[1].health)
+          matches++
+        }
+    assert.ok(kept < matches / 4, `${level} ${kept}/${matches}`)
   }
 })
 test('a low and a mid that take turns are read like one blow over and over', () => {

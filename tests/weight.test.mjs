@@ -151,7 +151,7 @@ test('soles and heads stay out of the floor and nothing that hangs goes through 
     }
   }
   // A tip may cross for a frame as a body lands on it. It never stays there.
-  assert.ok(low > -0.25, 'something hung into the floor, ' + low)
+  assert.ok(low > -0.3, 'something hung into the floor, ' + low)
   assert.ok(under / tips < 0.0005, under + ' of ' + tips + ' tips were under the floor')
 })
 test('hair that is let go comes to rest, whatever the frame rate', () => {

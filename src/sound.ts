@@ -581,8 +581,9 @@ export class AudioDesk {
         [0.97, 2150, 0.007, 'boot'],
       ] as const
     )[turn]
-    this.sample(kick ? 'boot' : 'knuckle', hard ? 1 : 0.84, pitch * lean, pan, 0, wet)
-    this.slap(0.2 + 0.22 * weight, ring * (kick ? 0.72 : 1), pan, late, wet)
+    // A jab is a third of a haymaker. If everything is loud, nothing is heavy.
+    this.sample(kick ? 'boot' : 'knuckle', hard ? 1 : 0.3 + 0.7 * weight, pitch * lean, pan, 0, wet)
+    this.slap(0.11 + 0.33 * weight, ring * (kick ? 0.72 : 1), pan, late, wet)
     if (weight > 0.3) this.sample(kick ? 'slam' : under, 0.5 * weight, 0.72 * pitch * lean, pan, 0.006, wet)
     this.thump(weight, pan)
   }
@@ -825,7 +826,7 @@ export class AudioDesk {
           // chest, and as much of the room as it deserves.
           const weight = Math.min(1, Math.max(0, ((c.amount ?? 0) - 38) / 118))
           const wet = 0.06 + 0.34 * weight + (c.counter ? 0.16 : 0)
-          this.crack(0.13 + 0.36 * weight + (c.counter ? 0.2 : 0), pan, 0, wet)
+          this.crack(0.07 + 0.43 * weight + (c.counter ? 0.24 : 0), pan, 0, wet)
           this.land(
             c.side,
             !!kick,
@@ -906,8 +907,8 @@ export class AudioDesk {
         // A guard holds, but it holds something. What it was meant to do is
         // in the move, since next to none of it came through.
         const load = m ? Math.min(1, Math.max(0, (m.power - 46) / 90)) : 0
-        this.sample('parry', 0.5 + 0.28 * load, pitch * (1.14 - 0.3 * load), pan, 0, 0.1 * load)
-        this.slap(0.14 + 0.2 * load, kick ? 420 : 760, pan, 0, 0.05)
+        this.sample('parry', 0.34 + 0.44 * load, pitch * (1.14 - 0.3 * load), pan, 0, 0.1 * load)
+        this.slap(0.1 + 0.24 * load, kick ? 420 : 760, pan, 0, 0.05)
         if (load > 0.25) {
           this.sample('boot', 0.42 * load, 0.66 * pitch, pan, 0.004)
           this.thump(0.55 * load, pan)

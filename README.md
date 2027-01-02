@@ -49,7 +49,7 @@ The touch examples use Kaia's labels. **How to play** shows the selected fighter
 ### Modes
 
 - **Fight** is best of three against Rookie, Rival, Veteran or Ace. The result shows both fighters' damage, accuracy, best combo and defense, and grades your win from D to S. The winner gets the last word, and it depends on who she just beat.
-- **Arcade** opens the Circuit. Fight from Solstice Bay through Cloudbreak, Koi Express and Moon Gate to Midnight District. One round decides the first two stops, then it's best of three. Every pairing has its own lines. Beat what waits after the roof to see your ending, and to open a new opponent and a new arena. **Survival** restores 300 HP per win, and a loss ends your streak.
+- **Arcade** opens the Circuit. Fight from Solstice Bay through Cloudbreak, Koi Express and Moon Gate to Midnight District. One round decides the first two stops, then it's best of three. Every pairing has its own lines. Beat what waits after the roof to see your ending, and to open a new opponent and a new arena. **Survival** restores 480 HP per win, and a loss ends your streak.
 - **Practice** starts in range with a full meter. Select **Lab** to watch any of 14 challenges per fighter at half speed, then **Try this combo**. Inspect damage, frame data and input history, and tap the opponent to cycle through standing, high guard, low guard and sparring.
 - **Local duel** supports two players on one device. One connected gamepad controls P2. With two, the first controls P1 and the second controls P2.
 - **Online** offers private rooms with a six-character code, ranked matchmaking and standings. It needs the [server build](docs/Online.md), so the single file shows **Outfits** in its place.
