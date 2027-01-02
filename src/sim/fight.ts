@@ -1602,7 +1602,8 @@ export class Fight {
     q.power = min(100, q.power + Math.ceil(0.075 * damage))
     if (!side) this.best = max(this.best, p.hits)
     p.connected = true
-    this.freeze = final ? 7 : 3
+    // Every blow of an ultimate stops the picture for a beat, and the last for two.
+    this.freeze = throwHit ? 7 : final ? 9 : 6
     q.enter(final ? 'down' : 'hurt')
     q.felled = final
     // A throw has already turned her over. Only the last of the drop is left.
@@ -1610,7 +1611,7 @@ export class Fight {
     q.damage = 23
     q.reaction = reaction(key)
     q.variation = fromLead(key) ? 0 : 1
-    q.impact = final ? 1 : 0.62
+    q.impact = final ? 1 : 0.95
     if (final) {
       this.sequence = null
       q.pushX = sin(p.yaw) * 0.17

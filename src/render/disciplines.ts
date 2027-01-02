@@ -220,7 +220,20 @@ export function spins(action: State, tick: number) {
   }
   if (action === 'wheel' || action === 'armada' || action === 'parafuso' || action === 'iris') {
     const lead = action === 'iris' ? -1 : 1
-    if (action === 'iris' || action === 'parafuso') {
+    if (action === 'armada') {
+      // The turn is spent before the leg is, so the heel never outruns the eye.
+      const u = clamp(tick / moves[action].start)
+      const rise = 0.09,
+        brake = 0.5
+      const phase =
+        u < rise
+          ? (u * u) / (2 * rise)
+          : u > 1 - brake
+            ? 1 - rise / 2 - brake / 2 - (1 - u) ** 2 / (2 * brake)
+            : u - rise / 2
+      return (2 * PI * phase) / (1 - rise / 2 - brake / 2)
+    }
+    if (action !== 'wheel') {
       // Short spins preserve a steady middle speed, with a brief
       // acceleration and braking phase under the planting foot.
       const u = clamp(tick / moves[action].start)
@@ -233,8 +246,7 @@ export function spins(action: State, tick: number) {
             : u - 0.5 * ease
       return (lead * 2 * PI * phase) / (1 - ease)
     }
-    const u = ramp(action === 'wheel' ? 2.2 : 0, moves[action].start - 0.25, tick)
-    return lead * 2 * PI * (action === 'armada' ? 1 - (1 - u) ** 1.23 : u)
+    return 2 * PI * ramp(2.2, moves[action].start - 0.25, tick)
   }
 }
 

@@ -754,6 +754,7 @@ export class Stage {
         stopped: g.freeze > 0 && (p.tick === 0 || (p.action === 'axe' && g.players[1 - p.side].beaten)),
         walled: p.walled,
         felled: p.felled,
+        juggle: p.juggle,
         gap: apart(g, alpha),
         defended: g.players[1 - p.side].guarding,
         guardLow: p.guardLow,
@@ -1203,12 +1204,21 @@ export class Stage {
         // A tall screen looks across a short blow, which brings two heads together,
         // and along a long one, which throws them out past its edges.
         const long = portrait ? ease(0.95, 1.2, isAttack(p.action) ? moves[p.action].range : 1.2) : 0
+        // However good the angle, nobody's back may hide the blow. The closer
+        // the two of them are, the nearer to side on they have to be seen.
+        const between = min(
+          ...(['Head', 'Hips'] as const).map((part) => {
+            const [a, b] = this.pair.map((actor) => actor.bones[part].matrixWorld.elements)
+            return Math.hypot(a[12] - b[12], a[14] - b[14])
+          }),
+        )
+        const aside = (angle: number) => min(angle, Math.acos(clamp(0.66 / max(0.01, between), 0, 0.985)))
         if (last) {
           // From the boards, drawing closer as she winds up.
           target.height = (portrait ? 3.1 : 2.36) + tall - 0.42 * k
           target.center = 0.94 + tall * 0.42
           target.elevation = -0.5
-          target.bearing = base - dir * (0.62 - 0.34 * k)
+          target.bearing = base - dir * aside(0.62 - 0.34 * k)
           target.roll = dir * (0.1 - 0.05 * k)
         } else if (seq.stage % 2) {
           // Over her shoulder, at what's about to be hit.
@@ -1218,16 +1228,22 @@ export class Stage {
           target.height = (portrait ? 2.74 + open : 1.86) + tall - 0.12 * k
           target.center = 1.1 + tall * 0.34
           target.elevation = 0.26
-          target.bearing = base + dir * ((portrait ? 0.88 + 0.12 * long : 0.68) - open + 0.12 * k)
+          target.bearing = base + dir * aside((portrait ? 0.88 + 0.12 * long : 0.68) - open + 0.12 * k)
           target.roll = -dir * 0.09
         } else {
           // Her face, past the one she's coming for.
           target.height = (portrait ? 2.76 : 1.9) + tall - 0.14 * k
           target.center = 1.04 + tall * 0.38
           target.elevation = -0.36
-          target.bearing = base - dir * ((portrait ? 0.68 + 0.3 * long : 0.76) - 0.16 * k)
+          target.bearing = base - dir * aside((portrait ? 0.68 + 0.3 * long : 0.76) - 0.16 * k)
           target.roll = dir * 0.08
         }
+        // Upright, both of them still have to fit between the edges.
+        if (portrait)
+          target.height = max(
+            target.height,
+            (between * cos(target.bearing - base) + 0.66 + 0.1 * tall) / this.aspect,
+          )
       }
     } else {
       this.blow += dt

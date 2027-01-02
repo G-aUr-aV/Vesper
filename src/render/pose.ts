@@ -99,6 +99,8 @@ export type StagePose = {
   walled?: boolean
   // Blown off both feet, rather than swept or sat down.
   felled?: boolean
+  // Blows since she left the floor.
+  juggle?: number
   turn?: number
   // Degrees down to the rival's eyes, or up to them.
   sight?: number
@@ -1150,34 +1152,57 @@ function touchedDown(p: Shape, state: StagePose) {
 }
 // Launched. The stop belongs to the blow that did it, so her feet are still on
 // the boards while her chin goes up, and only then does the rest of her follow.
+// Nothing in the air is ever still: she opens on the way up, turns over the top
+// with her knees coming after her, and every further blow bends her its own way.
 function thrown(p: Shape, state: StagePose) {
-  const { tick: t, height = 0.45 } = state
+  const { tick: t, height = 0.45, juggle = 1 } = state
   const flip = state.variation ? 1 : -1
   const aloft = max(ramp(0, 7, t), ramp(0.08, 0.42, height))
   if (aloft < 1) impact(p, { ...state, action: 'hurt', damage: 1000, impact: max(0.85, state.impact ?? 0) })
   const a = aloft * (1 - 0.58 * ramp(0.37, 0.014, height) * ramp(6, 14, t))
-  move(p.hip, a, 0, 0.714, -0.033)
-  move(p.pel, a, -36, 20 * flip, 11)
-  move(p.chest, a, -57, 16 * flip, 9)
-  move(p.head, a, -46, 18 * flip, 4)
-  move(p.legL, a, 0.216, 0.638, 0.698)
-  move(p.kneeL, a, 0.13, 0.92, 0.27)
-  move(p.legR, a, -0.228, 0.375, 0.536)
-  move(p.kneeR, a, -0.35, 0.66, 0.62)
-  move(p.armL, a, 0.542, 0.863, -0.355)
-  move(p.armR, a, -0.396, 1.195, -0.273)
-  move(p.ankleL, a, -33, 5, -4)
-  move(p.ankleR, a, -14, -21, -6)
-  // Hit again on the way down, she folds round the blow or is thrown open by it.
-  const again = aloft * ramp(0.01, 0.08, state.held ?? 0) * (1 - ramp(0, 9, t))
-  const way = facesDown(state.reaction) ? -1 : 1
-  add(p.hip, again, 0, 0.02, -0.07)
-  add(p.chest, again, -19 * way, 17 * flip, 9 * flip)
-  add(p.head, again, -21 * way, 15 * flip, 11 * flip)
-  add(p.armL, again, 0.04, 0.24, -0.06 * way)
-  add(p.armR, again, -0.05, -0.16, -0.12 * way)
-  add(p.legL, again, 0, -0.12, 0.05)
-  add(p.legR, again, 0, 0.14, -0.05)
+  // How far over she has gone. A second launch starts from where the first left her.
+  const over = juggle > 1 ? 0.45 + 0.55 * ramp(4, 24, t) : ramp(5, 27, t)
+  const drift = sin(t * 0.26 + state.clock * 1.7) * 0.03
+  move(p.hip, a, 0, 0.7 + 0.03 * over, -0.11)
+  move(p.pel, a, -19 - 33 * over, (17 + 9 * over) * flip, 9)
+  move(p.chest, a, -52 - 11 * over, (15 + 14 * over) * flip, 9 * flip)
+  move(p.head, a, -58 + 33 * over, 14 * flip, 7 * flip)
+  // One leg is flung out ahead of her and the other trails underneath, bent, so
+  // neither boot lies along whoever is standing in front of her.
+  move(p.legL, a, 0.23, 0.28 + 0.46 * over, 0.44 + 0.02 * over + drift)
+  move(p.kneeL, a, 0.24, 0.72 + 0.4 * over, 0.9 - 0.3 * over)
+  move(p.legR, a, -0.2, 0.2 + 0.14 * over, -0.2 + 0.24 * over - drift)
+  move(p.kneeR, a, -0.4, 0.4 + 0.3 * over, 0.9 - 0.2 * over)
+  move(p.armL, a, 0.56, 1.2 - 0.28 * over, -0.14 - 0.26 * over - drift)
+  move(p.armR, a, -0.5, 1.34 - 0.12 * over, -0.02 - 0.3 * over + drift)
+  move(p.ankleL, a, 24 - 40 * over, 5, -4)
+  move(p.ankleR, a, 38 - 46 * over, -21, -6)
+  // Hit again on the way down. Under the ribs she closes round it like a knife.
+  // Anywhere else the blow opens her up and wrings her at the waist.
+  if (juggle < 2) return
+  const jolt = aloft * (state.stopped || t < 1 ? ramp(0, 0.055, state.held ?? 0) : 1) * (1 - ramp(3, 15, t))
+  const shut = facesDown(state.reaction) || (state.reaction !== 'chin' && juggle % 2 === 0)
+  if (shut) {
+    move(p.hip, jolt, 0, 0.83, -0.3)
+    move(p.pel, jolt, -12, 12 * flip, 4)
+    move(p.chest, jolt, 41, 16 * flip, 12 * flip)
+    move(p.head, jolt, 52, 9 * flip, 13 * flip)
+    move(p.legL, jolt, 0.17, 0.52, 0.24)
+    move(p.legR, jolt, -0.19, 0.38, 0.15)
+    move(p.armL, jolt, 0.33, 0.93, 0.34)
+    move(p.armR, jolt, -0.31, 1.08, 0.39)
+    move(p.ankleL, jolt, 34, 0, 0)
+    move(p.ankleR, jolt, 41, -8, 0)
+  } else {
+    move(p.hip, jolt, 0, 0.8, -0.24)
+    move(p.pel, jolt, -24, -24 * flip, -10)
+    move(p.chest, jolt, -83, 43 * flip, 17 * flip)
+    move(p.head, jolt, -92, 31 * flip, 20 * flip)
+    move(p.legL, jolt, 0.27, 0.46, 0.16)
+    move(p.legR, jolt, -0.27, 0.27, -0.08)
+    move(p.armL, jolt, 0.69, 1.14, -0.5)
+    move(p.armR, jolt, -0.62, 1.37, -0.42)
+  }
 }
 function showcase(p: Shape, state: StagePose, k: boolean) {
   const u = state.clock * 2.9,
@@ -1671,13 +1696,15 @@ export class Animator {
         forearm.multiply(roll)
         const palm = new Q(0, forearm.y, 0, forearm.w).normalize()
         const local = forearm.clone().invert()
-        forearm.slerp(palm, press)
         // A forearm that rolls past upright would turn the hand half round in
-        // one picture. Once it has touched the floor, a hand turns no faster
-        // than a wrist can, until it has caught up with the arm again.
-        const rest = this.palms[i]
-        if (instant || this.first || !this.planted[i]) rest.copy(forearm)
-        else rest.rotateTowards(forearm, dt * 30)
+        // one picture. From the moment it reaches for the floor, a hand turns no
+        // faster than a wrist can, until it has caught up with the arm again.
+        const rest = this.palms[i],
+          fresh = !this.planted[i]
+        if (fresh) rest.copy(forearm)
+        forearm.slerp(palm, press)
+        if (instant || this.first) rest.copy(forearm)
+        else if (!fresh) rest.rotateTowards(forearm, dt * 30)
         a.end.quaternion.copy(local).multiply(rest)
         this.planted[i] = press > 0 || rest.angleTo(forearm) > 0.01
       }
