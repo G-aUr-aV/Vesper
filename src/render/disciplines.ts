@@ -1047,10 +1047,11 @@ export function flair(p: Shape, s: StagePose, id: Identity) {
     move(p.pel, a, 0, 14, 0)
     move(p.chest, a, 1, 18, -4)
     move(p.head, a, -2, turn - 7, 2 * breathe)
-    move(p.armR, a, 0.108, 1.203 + 0.01 * breathe, 0.208)
-    move(p.armL, a, -0.123, 1.296 + 0.01 * breathe, 0.251)
+    // Far enough apart that the wraps on one arm never cut into the other's.
+    move(p.armR, a, 0.108, 1.197 + 0.01 * breathe, 0.186)
+    move(p.armL, a, -0.1, 1.26 + 0.01 * breathe, 0.3)
     move(p.poleR, a, -0.932, -1, 0.22)
-    move(p.poleL, a, 0.87, -1, 0.22)
+    move(p.poleL, a, 0.5, -1, 0.1)
     add(p.head, intro ? bell(5, 38, t) : win ? bell(12, 70, t) : 0, 14, 0, 0)
   }
 }

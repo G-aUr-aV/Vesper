@@ -264,7 +264,14 @@ export class HUD {
       case 'hit': {
         this.lessonHit(g, cue)
         this.flinch(1 - i, Math.min(1, 0.15 + (cue.amount ?? 0) / 160))
-        if (cue.move && !g.players[1 - i].health) this.finisher = moves[cue.move].name
+        // The card names what she chose to do, not the last blow of it.
+        if (cue.move && !g.players[1 - i].health)
+          this.finisher =
+            cue.chain === 'G+X'
+              ? roster[p.id].ultimate
+              : cue.chain === 'G+A'
+                ? roster[p.id].throwName
+                : moves[cue.move].name
         const n = p.hits
         const airborne = g.players[1 - i].juggle > 1
         if (cue.move && !airborne && (inFlight(cue.move) || launches(cue.move)))
