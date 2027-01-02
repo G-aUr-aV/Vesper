@@ -4,8 +4,8 @@ import type { Arena } from '../arenas'
 import type { Identity } from '../sim/moves'
 import { identities, roster } from '../sim/moves'
 import {
-  colors,
   dyes,
+  dyeFor,
   milestones,
   coatReady,
   charmReady,
@@ -130,8 +130,8 @@ export function wardrobeScreen(p: Progress, hero: Identity, view: Look) {
         ? 'Win a fight or finish three drills to wear this headpiece.'
         : !dyeReady(c, view.dye)
           ? view.dye === 2
-            ? 'Land a four-hit combo or earn 90 XP for Orchid.'
-            : 'Survive three bouts or earn 420 XP for Solar.'
+            ? `Land a four-hit combo or earn 90 XP for ${dyeFor(hero, 2)[0]}.`
+            : `Survive three bouts or earn 420 XP for ${dyeFor(hero, 3)[0]}.`
           : ''
   const mark = (ready: boolean) => icon(ready ? 'switch' : 'lock')
   return `<div id="turntable" aria-hidden="true"></div>
@@ -141,7 +141,13 @@ export function wardrobeScreen(p: Progress, hero: Identity, view: Look) {
       ${item('coat', 'Cut', `<b>${view.coat ? 'Ceremony' : 'Classic'}</b>${mark(coat)}`)}
       ${item('charm', 'Gear', `<b>${view.charm ? fighterFiles[hero].gear : 'None'}</b>${mark(charm)}`)}
     </div>
-    <div class="swatches">${dyes.map((n, i) => `<button aria-label="${n}" aria-pressed="${view.dye === i}" style="--swatch:${i === 0 ? fighterFiles[hero].color : colors[i]}" title="${n}" data-do="dye-${i}">${!dyeReady(c, i) ? icon('lock') : view.dye === i ? icon('check') : ''}</button>`).join('')}<span>${dyes[view.dye]}</span></div>
+    <div class="swatches">${dyes
+      .map((_, i) => dyeFor(hero, i))
+      .map(
+        ([n, tint], i) =>
+          `<button aria-label="${n}" aria-pressed="${view.dye === i}" style="--swatch:${i === 0 ? fighterFiles[hero].color : tint}" title="${n}" data-do="dye-${i}">${!dyeReady(c, i) ? icon('lock') : view.dye === i ? icon('check') : ''}</button>`,
+      )
+      .join('')}<span>${dyeFor(hero, view.dye)[0]}</span></div>
     <p class="detail" role="status">${blocked || 'Drag to rotate. Your look carries into fights.'}</p>
     <div class="bioActions"><button data-do="wear" ${blocked ? 'disabled' : ''}>${icon(blocked ? 'lock' : 'check')}Equip</button><button data-do="reset-look">Reset</button></div>
     </div></div>

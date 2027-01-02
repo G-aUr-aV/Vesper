@@ -932,6 +932,9 @@ export class Stage {
       call * 0.27 +
       wheel * (thumbRoom ? 0.134 : 0.058)
     let elevation = 0.227 + 1.375 * load - 0.446 * signature - 0.17 * end
+    // Held upright, two people far apart take a lot of backing off, out past
+    // the rim. Climb on the way, to keep boards below them and not its wall.
+    if (portrait) elevation += 0.3 * max(0, height - 4.3)
     const x = (a.x + b.x) * 0.5,
       z = (a.z + b.z) * 0.5
     const v = game.result === 0 ? 1 : -1
@@ -1209,8 +1212,9 @@ export class Stage {
           target.roll = dir * (0.1 - 0.05 * k)
         } else if (seq.stage % 2) {
           // Over her shoulder, at what's about to be hit.
-          // A turning coat hides whoever is behind it, so that kick is seen from nearer the side.
-          const open = p.action === 'iris' ? 0.34 : 0
+          // A turning coat hides whoever is behind it, and so does a leg held straight up.
+          // Those kicks are seen from nearer the side.
+          const open = p.action === 'iris' ? 0.34 : p.action === 'axe' ? 0.46 : 0
           target.height = (portrait ? 2.74 + open : 1.86) + tall - 0.12 * k
           target.center = 1.1 + tall * 0.34
           target.elevation = 0.26

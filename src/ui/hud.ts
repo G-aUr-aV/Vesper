@@ -506,7 +506,11 @@ export class HUD {
       el('callout').dataset.over = g.result === 1 ? '0' : '1'
       // She goes down first. Nothing is stamped across a body in the air.
       const down = !this.film.burst && elapsed >= SLAM.fall - 7
-      this.shout(down ? (clean ? 'Flawless' : this.finisher) : '', 'finisher', 'K.O.')
+      this.shout(
+        down ? (clean ? 'Flawless' : this.finisher) : '',
+        'finisher',
+        clean && this.finisher ? this.finisher + ' K.O.' : 'K.O.',
+      )
     } else if (phase === 'finish' && elapsed >= 5 && elapsed < 62)
       this.shout(
         g.result === null ? 'Draw' : g.finishKO ? 'K.O.' : 'Time',

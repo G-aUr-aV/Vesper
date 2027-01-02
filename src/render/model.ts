@@ -245,18 +245,23 @@ function rig(
     const bytes = paint.array as Uint8Array
     // Dye only cloth and enamel. Leave the face, eyes, hair and skin alone.
     // Painting happens on selection, never in the render loop.
+    const which = id === 'veyra' && dye === 2 ? 4 : id === 'tara' && dye === 3 ? 5 : dye
     const accent = [
       [1, 1, 1],
       [0.15, 1, 0.79],
       [0.843, 0.394, 1],
       [1, 0.718, 0.139],
-    ][dye]
+      [1, 0.16, 0.25],
+      [0.31, 0.72, 1],
+    ][which]
     const base = [
       [1, 1, 1],
       [0.51, 1.18, 1.09],
       [1.31, 0.72, 1.25],
       [1.33, 1.01, 0.73],
-    ][dye]
+      [1.42, 0.66, 0.72],
+      [0.74, 0.98, 1.36],
+    ][which]
     for (const [a, b] of pattern.color)
       for (let j = a * 4; j < b * 4; j += 4) {
         const r = ink[j],
