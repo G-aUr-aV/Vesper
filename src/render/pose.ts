@@ -629,6 +629,9 @@ function kick(p: Shape, key: Strike, t: number, gap = 2, defended = false, timin
   const a = ramp(0.03, 0.71, u) * (1 - ramp(5, m.end - m.start - 1, b))
   const chamber = ramp(0.1, 0.64, u) * (1 - ramp(3, m.end * 0.492, b))
   const swing = ramp(0.52, 1.005, u) * (1 - ramp(1.9, m.end * 0.298, b))
+  // The hips turn first and the leg follows late, or a long windup has the heel
+  // through her head before the blow lands.
+  const whip = wheel ? ramp(0.72, 1.03, u) * (1 - ramp(1.9, m.end * 0.298, b)) : swing
   const trail = ramp(0.99, 1.25, u) * (1 - ramp(5, m.end * 0.43, b))
   const high = wheel || round || axe || lift
 
@@ -673,9 +676,9 @@ function kick(p: Shape, key: Strike, t: number, gap = 2, defended = false, timin
                 : sweep
                   ? 0.205
                   : 1.083
-  move(leg, swing, d * (arc ? 0.13 : 0.033), y, knee ? 0.535 : sweep ? 0.95 : 1.145)
-  move(shin, swing, arc ? 0.73 * d : 0.18 * d, 1, 0.13)
-  move(foot, swing, arc ? -18 : -4, -d * (side ? 51 : arc ? 36 : 12), d * (arc ? 78 : side ? 31 : 8))
+  move(leg, whip, d * (arc ? 0.13 : 0.033), y, knee ? 0.535 : sweep ? 0.95 : 1.145)
+  move(shin, whip, arc ? 0.73 * d : 0.18 * d, 1, 0.13)
+  move(foot, whip, arc ? -18 : -4, -d * (side ? 51 : arc ? 36 : 12), d * (arc ? 78 : side ? 31 : 8))
   if (lift) {
     // The taekwondo rising heel arcs up from a low chamber.
     add(p.hip, chamber, 0, -0.089, 0.044)
@@ -695,8 +698,8 @@ function kick(p: Shape, key: Strike, t: number, gap = 2, defended = false, timin
     const space = clamp(ideal - gap + (defended ? 0.118 : 0), 0, 0.49)
     add(p.hip, swing, 0, 0.03 * space, -space * 0.517)
     add(support, swing, 0, 0, -space * 0.366)
-    leg.z -= swing * space * (side || key === 'push' ? 1.12 : wheel ? 0.963 : 1)
-    if (round || wheel) leg.y += swing * space * 0.134
+    leg.z -= whip * space * (side || key === 'push' ? 1.12 : wheel ? 0.963 : 1)
+    if (round || wheel) leg.y += whip * space * 0.134
   }
   if (axe && key === timing) {
     // Straight up past her own ear, up on her toes, and then down: the heel

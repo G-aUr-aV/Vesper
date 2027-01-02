@@ -28,7 +28,7 @@
   scrollbar-width: thin;
   overscroll-behavior: contain;
   color: var(--paper);
-  background: linear-gradient(118deg, #241927f5, #100f1bf9 47%, #0b0c19fa);
+  background: linear-gradient(118deg, #241927, #100f1b 47%, #0b0c19);
   padding: calc(4.05 * var(--unit)) calc(4.8 * var(--unit)) calc(4.5 * var(--unit));
   border: 1px solid #ffceba42;
   border-top: 3px solid var(--red);

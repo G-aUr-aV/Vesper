@@ -24,6 +24,8 @@
     #0607160a 91%,
     #06071600
   );
+  /* Or its dark first line can come round again where a height isn't whole. */
+  background-repeat: no-repeat;
   pointer-events: none;
 }
 #match:before {

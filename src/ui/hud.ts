@@ -1,6 +1,6 @@
-import { el, botNames, hints, identity, routeKeys } from './screen'
+import { el, botNames, buttons, hints, identity, routeKeys } from './screen'
 import { fighterFiles } from './fighters'
-import { SLAM, roster, moves, launches, inFlight, yields } from '../sim/moves'
+import { SLAM, roster, moves, launches, inFlight, yields, answer } from '../sim/moves'
 import { HP, HALF } from '../sim/fight'
 import type { Fight, Cue, Combatant } from '../sim/fight'
 import { drills, lessons } from '../training'
@@ -399,8 +399,10 @@ export class HUD {
         if (p.blocked) {
           // Somebody at the controls hears that it is her turn now.
           const turn = this.advises(g, 1 - i) && cue.move && yields(cue.move)
+          const reply = turn && answer(cue.move!)
+          const hint = reply === 'D' ? `Your turn: ${buttons(g.players[1 - i].id).D}` : 'Your turn'
           const risk = g.players[1 - i].guardAtRisk
-          this.note(g, turn ? 'Your turn' : risk ? 'Guard at risk' : 'Guard', turn ? 26 : 18, 1 - i)
+          this.note(g, turn ? hint : risk ? 'Guard at risk' : 'Guard', turn ? 26 : 18, 1 - i)
         }
         break
     }

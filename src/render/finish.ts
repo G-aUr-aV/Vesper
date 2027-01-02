@@ -46,6 +46,15 @@ const moods: Record<Arena, Mood> = {
   },
 }
 type Node3 = T.Node<'vec3'>
+// Six places inside a pixel, spread so that an edge at any slope meets them all.
+const around: [number, number][] = [
+  [-0.46, 0.15],
+  [0.46, -0.15],
+  [0.15, 0.46],
+  [-0.15, -0.46],
+  [0.27, 0.27],
+  [-0.27, -0.27],
+]
 const shine = (c: Node3) => c.dot(vec3(0.299, 0.587, 0.114))
 
 /** Everything the rest of the game may turn while a fight is on. */
@@ -172,12 +181,16 @@ export function finish(samples: number, steps: number) {
       const far = smoothstep(0.04, 0.75, away.mul(vec2(wide, 1)).length())
         .mul(push)
         .toVar()
+      // Six looks around the pixel also smooth the edges near the blow, where
+      // nothing runs yet, on screens that have no other smoothing.
+      const part = fine.mul(steady.greaterThan(0).select(1, 0)).toVar()
       const sum = vec3(0).toVar()
       for (let i = 0; i < 6; i++) {
         const k = float(i).add(grit).div(6).mul(far).toVar()
-        const red = map.sample(at.sub(away.mul(k.mul(0.19)))),
-          mid = map.sample(at.sub(away.mul(k.mul(0.15)))),
-          blue = map.sample(at.sub(away.mul(k.mul(0.11))))
+        const from = at.add(part.mul(vec2(...around[i]))).toVar()
+        const red = map.sample(from.sub(away.mul(k.mul(0.19)))),
+          mid = map.sample(from.sub(away.mul(k.mul(0.15)))),
+          blue = map.sample(from.sub(away.mul(k.mul(0.11))))
         sum.addAssign(vec3(red.r, mid.g, blue.b))
       }
       c.assign(sum.div(6))

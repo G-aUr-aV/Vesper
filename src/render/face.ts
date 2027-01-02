@@ -194,6 +194,20 @@ export function expression(id: Identity, s: Feeling): Look {
   if (s.voice && s.voice >= 0.1 && lid !== 'wince' && lid !== 'out') mouth = speak(s.voice, s.clock)
   return [lid, mouth]
 }
+// The close-up that opens an ultimate, in seconds: a breath with her eyes shut, then
+// they open on whoever is about to get it, and her mouth says how she feels.
+export function vow(id: Identity, t: number): Look {
+  const sure = {
+    kaia: 'smile',
+    elara: 'own',
+    rumi: 'grin',
+    zuri: 'grin',
+    veyra: 'smile',
+    tara: 'clench',
+    vesper: 'own',
+  }
+  return [t < 0.3 ? 'shut' : t < 0.36 ? 'half' : 'fierce', t < 0.56 ? 'own' : (sure[id] as Lips)]
+}
 // The same face in a conversation. The script says how she feels, and the line
 // she is on says what her mouth does.
 export function speaking(id: Identity, look: Look, loud: number, clock: number): Look {

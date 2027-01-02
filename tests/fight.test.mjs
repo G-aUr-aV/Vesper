@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Fight, idle, LIMIT, CLOCK, HP, delta } from '../src/sim/fight.ts'
-import { identities, inFlight, isAttack, moves, roster, yields } from '../src/sim/moves.ts'
+import { answer, identities, inFlight, isAttack, moves, roster, yields } from '../src/sim/moves.ts'
 
 const duel = (range = 1.01, hero = 'kaia') => {
   const state = new Fight({ hero, difficulty: 'rival', mode: 'duel', seed: 0 })
@@ -488,14 +488,20 @@ test('“Your turn” tells the truth: a Jab straight after the guard lands, eve
     }
   }
   assert.ok(all.won / all.of > 0.95, `${all.won} of ${all.of}`)
+  // A signature pushes her out of a Jab's reach, so there it asks for a Kick.
+  for (const hero of identities.filter((id) => id !== 'tara'))
+    for (const rival of identities) assert.ok(answered(hero, rival, 'X'), `${hero} X, ${rival}`)
 })
-// Guards a whole string, lets go and taps Jab. Says whether it landed.
+// Guards a whole string, lets go and taps the button that the sign names. Says
+// whether it landed.
 function answered(hero, rival, key) {
   const g = new Fight({ hero, rival, difficulty: 'rival', mode: 'duel', seed: 0 })
   g.skipIntro()
   const [a, b] = g.players
   a.x = -0.425
   b.x = 0.425
+  a.power = 100
+  const reply = tap(answer(roster[hero].chain[key] ?? roster[hero].moves[key]))
   let sent = 0
   let caught = 0
   for (let i = 0; i < 240; i++) {
@@ -505,7 +511,7 @@ function answered(hero, rival, key) {
     const low = isAttack(a.action) && moves[a.action].level === 'low'
     g.step(
       press ? tap(key[sent++]) : cmd(0, 0, turn),
-      turn ? (b.buffer.length ? idle() : tap('A')) : cmd(0, low ? -1 : 0, true),
+      turn ? (b.buffer.length ? idle() : reply) : cmd(0, low ? -1 : 0, true),
     )
     for (const c of g.cues) {
       assert.ok(c.side || c.event !== 'hit', `${hero} ${key} got through the guard of ${rival}`)

@@ -282,8 +282,8 @@ export function bout(run: Run): {
   const table: Record<Difficulty, number[]> = {
     rookie: [0, 0.1, 0.25, 0.45, 0.7, 0.9],
     rival: [0.1, 0.3, 0.55, 0.8, 1.15, 1.75],
-    veteran: [1.2, 1.5, 1.7, 1.85, 2, 2.8],
-    ace: [2.35, 2.55, 2.8, 3, 3, 3.9],
+    veteran: [1.2, 1.5, 1.7, 1.85, 2, 2.3],
+    ace: [2.35, 2.55, 2.8, 3, 3, 3.6],
   }
   const climb = table[level][summit ? 5 : Math.min(4, endless ? Math.floor(stage / 2) : stage)]
   // A Rookie pulls her punches on purpose. Past the easiest climb nobody does,
