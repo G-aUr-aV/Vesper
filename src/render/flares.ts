@@ -3,6 +3,7 @@ import { materialColor } from 'three/tsl'
 import { light } from './light.ts'
 import { hand } from './limbs.ts'
 import type { Actor } from './model.ts'
+import { present } from './regalia.ts'
 import { LIMIT } from '../sim/fight.ts'
 import type { Cue, Combatant } from '../sim/fight.ts'
 import { isAttack, moves, launches, inFlight, star } from '../sim/moves.ts'
@@ -428,8 +429,8 @@ export class Flares {
     }
   }
   // Long exposures turn stars into arcs about the one that holds still. Hers
-  // hang behind her head, and the evening star itself sits on the widest.
-  halo(actor: Actor, right: V, up: V, eye: V, power: number, detail: boolean) {
+  // hang behind her crown.
+  halo(actor: Actor, eye: V, power: number, detail: boolean) {
     const { glow, hot, edge } = palette[actor.id]
     const batch = this.sparks,
       time = this.clock
@@ -472,19 +473,6 @@ export class Flares {
         // Each arc is brightest at its leading end.
         batch.ribbon(a, b, c, d, col, power * (0.1 + 0.9 * t) * 0.9, power * (0.1 + 0.9 * e) * 0.9)
       }
-    }
-    // The star of her name.
-    const spot = at(v(), 1.02 + 0.06 * sin(time * 0.5), 0.292)
-    const shine = 0.86 + 0.14 * sin(time * 2.3)
-    for (let i = 0; i < 8; i++) {
-      const angle = (i * PI) / 4,
-        long = (i % 2 ? 0.045 : i % 4 ? 0.105 : 0.165) * shine
-      const arm = (out: V, bend: number, r: number) =>
-        out
-          .copy(spot)
-          .addScaledVector(right, cos(angle + bend + PI / 2) * r)
-          .addScaledVector(up, sin(angle + bend + PI / 2) * r)
-      batch.ribbon(spot, arm(b, 0.6, 0.017), arm(c, 0, long), arm(d, -0.6, 0.017), hot, power, power * 0.9)
     }
   }
   shape(
@@ -1258,8 +1246,10 @@ export class Flares {
         trail[i].age += dt
         if (trail[i].age > LINGER[+trail[i].large]) trail.splice(i, 1)
       }
-      if (actor.id === star && actor.figure.visible)
-        this.halo(actor, right, up, eye, hero?.flow ? 1 : 0.78, detail)
+      if (actor.id === star && actor.figure.visible) {
+        present(actor.bones.Crown, eye, dt)
+        this.halo(actor, eye, hero?.flow ? 1 : 0.78, detail)
+      }
       if (hero?.surging) actor.material.color.setScalar(1.17)
       if (hero?.flow && !reduced) this.aura(actor, hero.flow, right, up, eye)
       if (hero && move && isAttack(move)) {

@@ -54,6 +54,11 @@
   --hp-end: #fb651b;
   --glint: #fff6c4;
 }
+.player[data-id='vesper'] {
+  --hp-color: #ffc489;
+  --hp-end: #8a45ff;
+  --glint: #fff3d6;
+}
 .player.p1[data-mirror='true'] {
   --hp-color: #c6f4ff;
   --hp-end: #526aff;

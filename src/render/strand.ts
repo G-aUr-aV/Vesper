@@ -240,5 +240,29 @@ export function dress(actor: Actor) {
     ),
     ...side('L'),
     ...side('R'),
+    // Two long tails of sky from the shoulders, on the one who wears them. They
+    // trail more than they fall.
+    ...(actor.bones.LMantle0
+      ? [1, -1].map((sign) => {
+          const d = sign > 0 ? 'L' : 'R'
+          return new Strand(
+            actor,
+            [
+              [d + 'Mantle0', 330, 0.5],
+              [d + 'Mantle1', 170, 0.6],
+              [d + 'Mantle2', 105, 0.7],
+              [d + 'Mantle3', 70, 0.8],
+            ],
+            [0.07 * sign, -0.35, -0.15],
+            [
+              ['Hips', 'Neck', 0.2],
+              [d + 'UpperLeg', d + 'LowerLeg', 0.15],
+              [d + 'LowerLeg', d + 'Foot', 0.12],
+            ],
+            3.4,
+            0.2,
+          )
+        })
+      : []),
   ]
 }

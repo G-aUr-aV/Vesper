@@ -388,17 +388,28 @@ export function settingScreen(s: Settings, status: string, inMatch: boolean, fee
     'settings',
   )
 }
+/** What the numbers come to, for someone who only wants to know if it plays well. */
+export function verdict({ fps, slow, frames }: RunStats, quality: Quality) {
+  const late = slow / frames
+  const tip = quality === 'speed' ? '' : ' Lower the quality in Settings.'
+  if (fps >= 56 && late < 0.03) return 'Runs smoothly'
+  if (fps >= 50 && late < 0.15) return 'Runs well, with a few dips'
+  if (fps >= 28) return `Playable, but not smooth.${tip}`
+  return `Too heavy for this device.${tip}`
+}
+
 export function reportScreen(stats: RunStats | null, device: string, quality: Quality) {
   const result = stats
     ? `
-    <p class="stat">${qualityLabels[quality]} · ${device}</p>
+    <p class="verdict">${verdict(stats, quality)}</p>
     <div class="reading">
       <b id="avg">${stats.fps.toFixed(1)} <small>FPS</small></b>
-      <span>Average across ${stats.frames} frames<br>${stats.seconds.toFixed(1)} seconds of combat</span>
+      <span>Average over ${stats.seconds.toFixed(0)} seconds of fighting</span>
     </div>
     <div class="guideRow">95% of frames took at most<b>${stats.p95.toFixed(1)} ms</b></div>
     <div class="guideRow">Frames over 20 ms<b>${stats.slow} (${((100 * stats.slow) / stats.frames).toFixed(1)}%)</b></div>
-    <p class="detail">60 FPS gives each frame 16.7 ms. ${stats.resized ? 'Resolution changed during this run. Started at ' + stats.first + '.' : 'Resolution stayed fixed.'}</p>`
+    <p class="detail">60 FPS gives each frame 16.7 ms. ${stats.resized ? 'The picture was resized to keep up. It started at ' + stats.first + '.' : ''}</p>
+    <p class="stat">${qualityLabels[quality]} · ${device}</p>`
     : '<p class="caption">Test interrupted. Keep the game visible for the whole fight to measure frame rate.</p>'
   return panel(
     'FPS test',
