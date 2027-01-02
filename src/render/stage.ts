@@ -365,7 +365,9 @@ export class Stage {
       (this.reduced ? 0 : 0.055 * drift + 0.054 * this.aimX) +
       turn * 0.41
     const actorX = compact ? (narrow ? 0.046 : 0.086) : min(0.42, 0.197 * this.aspect)
-    const targetY = (compact ? (narrow ? 1.291 : 1.205) : 1.318) + (actor.id === 'zuri' ? 0.066 : 0)
+    // Room for a cloud of curls, and for a low hand over the cards.
+    const lift = actor.id === 'zuri' ? 0.066 : actor.id === 'veyra' && !compact ? -0.05 : 0
+    const targetY = (compact ? (narrow ? 1.291 : 1.205) : 1.318) + lift
     const bearing = k || actor.id === 'zuri' || actor.id === 'tara' ? -0.149 : 2.987
     const look = bearing + 0.038 * drift
     // Menu camera and fighter share a radial reference, leaving the
@@ -757,6 +759,7 @@ export class Stage {
         walled: p.walled,
         felled: p.felled,
         juggle: p.juggle,
+        strung: clamp((g.players[1 - p.side].hits - 1) / 4),
         gap: apart(g, alpha),
         defended: g.players[1 - p.side].guarding,
         guardLow: p.guardLow,
@@ -945,8 +948,9 @@ export class Stage {
     elevation = lerp(elevation, 0.075, victory)
     const winning = game.result != null ? game.players[game.result].id : null
     const raised = winning === 'rumi' || winning === 'zuri'
-    center = lerp(center, portrait ? 1.05 : raised ? 1.31 : 1.23, victory)
-    height = lerp(height, portrait ? 1.98 : raised ? 1.84 : winning === 'kaia' ? 1.67 : 1.32, victory)
+    const near = thumbRoom ? 1.5 : 1.42
+    center = lerp(center, portrait ? 1.05 : raised ? 1.33 : 1.3, victory)
+    height = lerp(height, portrait ? 1.98 : raised ? 1.9 : winning === 'kaia' ? 1.72 : near, victory)
     // Held upright, the result fills the screen from below. Lift her into what
     // is left above it, so that whoever won can still be seen winning.
     const perch = portrait && !this.rig ? victory * ease(0, 0.7, this.outro) : 0
@@ -1215,13 +1219,17 @@ export class Stage {
             return Math.hypot(a[12] - b[12], a[14] - b[14])
           }),
         )
-        const aside = (angle: number) => min(angle, Math.acos(clamp(0.66 / max(0.01, between), 0, 0.985)))
+        const room = Math.acos(clamp(0.85 / max(0.01, between), 0, 0.985))
+        const aside = (angle: number) => min(angle, room)
+        // Chest to chest there is no such angle. Come round until whoever
+        // throws the blow is the nearer of the two.
+        const past = (angle: number) => min(angle, room - 0.45 * clamp((0.86 - between) / 0.2))
         if (last) {
           // From the boards, drawing closer as she winds up.
           target.height = (portrait ? 3.1 : 2.36) + tall - 0.42 * k
           target.center = 0.94 + tall * 0.42
           target.elevation = -0.5
-          target.bearing = base - dir * aside(0.62 - 0.34 * k)
+          target.bearing = base - dir * past(0.62 - 0.34 * k)
           target.roll = dir * (0.1 - 0.05 * k)
         } else if (seq.stage % 2) {
           // Over her shoulder, at what's about to be hit.
@@ -1238,15 +1246,25 @@ export class Stage {
           target.height = (portrait ? 2.76 : 1.9) + tall - 0.14 * k
           target.center = 1.04 + tall * 0.38
           target.elevation = -0.36
-          target.bearing = base - dir * aside((portrait ? 0.68 + 0.3 * long : 0.76) - 0.16 * k)
+          target.bearing = base - dir * past((portrait ? 0.68 + 0.3 * long : 0.76) - 0.16 * k)
           target.roll = dir * 0.08
         }
-        // Upright, both of them still have to fit between the edges.
-        if (portrait)
-          target.height = max(
-            target.height,
-            (between * cos(target.bearing - base) + 0.66 + 0.1 * tall) / this.aspect,
+        // Upright, both of them still have to fit between the edges, however far
+        // a blow has thrown one of them back.
+        if (portrait) {
+          const [c, n] = [cos(target.bearing), sin(target.bearing)]
+          const across = this.pair.flatMap(({ bones }) =>
+            (['Head', 'Hips'] as const).map((part) => {
+              const e = bones[part].matrixWorld.elements
+              return e[12] * c + e[14] * n
+            }),
           )
+          const [left, right] = [min(...across), max(...across)]
+          const shift = (left + right) / 2 - (x * c + z * n)
+          target.x += shift * c
+          target.z += shift * n
+          target.height = max(target.height, (right - left + 0.62 + 0.1 * tall) / this.aspect)
+        }
       }
     } else {
       this.blow += dt
@@ -1330,6 +1348,9 @@ export class Stage {
     this.time += dt
     evening.clock.value = this.time
     evening.aspect.value = this.aspect
+    // Beside her own page, the name on the floor is out of the way.
+    const page = this.view && !game && !this.play && this.card === null
+    this.env.deck.rotation.y = page ? ((this.pair[0].id === 'kaia' ? 1 : -1) * PI) / 2 : 0
     if (!this.play && this.cut) {
       this.cut = 0
       this.snapFrame = this.env.deck.visible = true
@@ -1445,7 +1466,8 @@ export class Stage {
       this.env.frame(this.cam, won || this.entrance, this.pair[star].bones.Head.matrixWorld)
     }
     this.lastGame = game
-    lensing.push.value = this.shock
+    // The glass can wait: a print that runs at the edges is only a bad print.
+    lensing.push.value = lensing.ink.value ? 0 : this.shock
     this.shock = this.shock < 0.01 ? 0 : this.shock * exp(-dt * 11)
     lensing.iris.value = min(1, this.gloom * 1.1)
     if (this.card === null) {

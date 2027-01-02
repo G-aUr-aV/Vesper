@@ -271,10 +271,9 @@ export async function district(scene: T.Scene) {
   const air = weather()
   air.choose(current)
   const contacts = marks()
-  deck.add(contacts.group)
   // Everything that makes up the place, and the drawing that can stand in for it.
   const place = new T.Group()
-  place.add(sky, deck, props.mesh, air.mesh, under.mesh)
+  place.add(sky, deck, contacts.group, props.mesh, air.mesh, under.mesh)
   const drawing = graphic()
   scene.add(place, drawing.group)
   const forward = new T.Vector3()
@@ -309,6 +308,8 @@ export async function district(scene: T.Scene) {
     }
     const boards = deck.visible && !drawing.shown
     for (const actor of actors) actor.stand(boards && tier > 0 ? floor : null, tier > 1)
+    light.laid.value.set(Math.cos(deck.rotation.y), Math.sin(deck.rotation.y))
+    contacts.group.visible = deck.visible
     if (deck.visible) contacts.update(actors)
   }
   function render(gl: T.WebGPURenderer, camera: T.PerspectiveCamera) {

@@ -101,6 +101,8 @@ export type StagePose = {
   felled?: boolean
   // Blows since she left the floor.
   juggle?: number
+  /** How deep into a run of hits she is, from the first to the fifth and on. */
+  strung?: number
   turn?: number
   // Degrees down to the rival's eyes, or up to them.
   sight?: number
@@ -309,7 +311,9 @@ function impact(p: Shape, state: StagePose) {
     return
   }
   const late = state.dazed ? ramp(0.3 * span, span, t) : 0
-  const a = max(shock, 0.56 * late) * (0.53 + 0.62 * w)
+  // Each blow of a run finds her looser than the one before it did.
+  const run = state.strung ?? 0
+  const a = max(shock, 0.56 * late) * (0.64 + 0.52 * w + 0.15 * run)
   // A whipped head lags the ribs by a beat on the way back.
   const neck = a + (1 - ramp(0.44 * span, span, t) - shock) * 0.4 * w
   const reaction = state.reaction ?? (state.lowHit ? 'legs' : 'head')
@@ -386,9 +390,9 @@ function impact(p: Shape, state: StagePose) {
     add(p.chest, late, 5, 0, 5 * sway)
     add(p.head, late, 12, 0, 9 * sway)
   }
-  // Heavy contact knocks the back foot out from under the stance, and the
-  // front one has to hurry after it.
-  const drive = clamp((w - 0.42) * 2.2)
+  // Every blow costs her the back foot. Heavy contact knocks it out from under
+  // the stance, and the front one has to hurry after it.
+  const drive = clamp(0.34 + (w - 0.25) * 1.28 + 0.24 * run)
   const reset = 1 - ramp(0.58 * span, span, t)
   add(p.legR, drive * ramp(-1, 5, t) * reset, -0.03, 0, -0.226)
   add(p.legL, drive * ramp(3, 10, t) * reset, 0.02, 0, -0.144)
@@ -476,7 +480,8 @@ function jolt(p: Shape, s: StagePose, k: number) {
   }
 }
 // Folded in half or driven into the floor: either way she lands on her front.
-const facesDown = (r?: Reaction) => r === 'body' || r === 'crown'
+// A knockout to the ribs lifts her clear instead, and she comes down on her back.
+const facesDown = (r?: Reaction, out = false) => r === 'crown' || (r === 'body' && !out)
 // Out on her feet. The breath goes first, then the knees, then the floor.
 function collapse(p: Shape, s: StagePose) {
   const t = s.tick
@@ -556,7 +561,7 @@ function punch(p: Shape, key: Strike, t: number, gap = 2, defended = false, timi
   const target = body ? 1.075 : upper ? 1.43 : smash ? 1.29 : 1.389
   const twist = lead ? (hook ? -74 : -53) : smash ? 63 : 50
   const room = clamp((smash ? 1.1 : 1) - gap + (defended ? 0.116 : 0), 0, 0.29)
-  const push = (smash ? 0.195 : jab ? 0.116 : 0.157) - room * 0.39
+  const push = (smash ? 0.195 : jab ? 0.116 : hook ? 0.2 : 0.157) - room * 0.39
   add(p.hip, coil, 0.024 * side, -0.04 - crouch * 0.7, -0.052 * power)
   add(p.chest, coil, 10, -side * -23, side * 10)
   add(p.head, coil, 5, side * 8, 4)
@@ -579,7 +584,7 @@ function punch(p: Shape, key: Strike, t: number, gap = 2, defended = false, timi
     -(body ? 0.064 : lead ? (hook ? 0.131 : 0.11) : 0.093),
   )
   const reach = max(0.537, gap - (defended ? 0.342 : upper ? 0.145 : 0.189))
-  move(fist, peak, (hook ? 0.03 : 0.013) * side, target, min(hook ? 0.83 : upper ? 0.807 : 0.99, reach))
+  move(fist, peak, (hook ? 0.03 : 0.013) * side, target, min(hook ? 0.93 : upper ? 0.83 : 0.99, reach))
   if (hook || upper || smash) {
     add(fist, peak * (1 - follow), side * (hook ? 0.23 : 0.06), upper ? -0.19 : 0, 0)
     add(fist, follow, side * (hook ? -0.28 : -0.087), upper ? 0.246 : 0.043, upper ? -0.15 : 0)
@@ -962,12 +967,12 @@ function plummet(p: Shape, s: StagePose, slam: number) {
   const how = s.reaction ?? 'head',
     d = s.variation ? 1 : -1
   impact(p, { ...s, action: 'hurt', tick: min(t, 3), damage: 1000, impact: 1 })
-  if (facesDown(how)) return fold(p, t, slam, d)
+  const long = slam > 20
+  if (facesDown(how, long)) return fold(p, t, slam, d)
   const chin = how === 'chin',
     swept = how === 'legs'
   // Off the floor. Arms and head are late, because nothing is holding them.
-  const long = slam > 20,
-    rise = ramp(0.02, long ? 0.42 : 0.5, x),
+  const rise = ramp(0.02, long ? 0.42 : 0.5, x),
     limbs = ramp(0, long ? 0.52 : 0.72, x)
   if (swept) {
     move(p.hip, rise, 0, 0.9, -0.12)
@@ -978,6 +983,16 @@ function plummet(p: Shape, s: StagePose, slam: number) {
     move(p.legR, rise, -0.16, 0.83, 0.71)
     move(p.armL, limbs, 0.5, 0.78, -0.39)
     move(p.armR, limbs, -0.46, 0.69, -0.47)
+  } else if (how === 'body') {
+    // Bent double around the blow, hips first, with everything else left behind.
+    move(p.hip, rise, 0, 0.94, -0.42)
+    move(p.pel, rise, -34, -8, 4 * d)
+    move(p.chest, rise, 44, -10 * d, 7 * d)
+    move(p.head, rise, 60, 7 * d, 8 * d)
+    move(p.legL, rise, 0.17, 0.78, 0.42)
+    move(p.legR, rise, -0.16, 0.6, 0.47)
+    move(p.armL, limbs, 0.3, 1.02, 0.5)
+    move(p.armR, limbs, -0.27, 0.83, 0.56)
   } else {
     move(p.hip, rise, 0, chin ? 1.16 : 1.03, chin ? -0.28 : -0.24)
     move(p.pel, rise, chin ? -61 : -42, -6, 5 * d)
@@ -1260,8 +1275,8 @@ function ending(p: Shape, state: StagePose, k: boolean) {
       const flourish = ramp(19, 58, t)
       const bow = bell(21, 90, t)
       add(p.head, bow, 23, -3, 0)
-      move(p.armL, flourish, 0.042, 1.241 + 0.008 * wave, 0.315)
-      move(p.armR, flourish, -0.032, 1.248, 0.313)
+      move(p.armL, flourish, 0.078, 1.236 + 0.008 * wave, 0.318)
+      move(p.armR, flourish, -0.074, 1.254 + 0.008 * wave, 0.308)
       p.poleR.set(-0.625, -1, -0.05)
     }
   }
@@ -1768,7 +1783,7 @@ export class Animator {
         figure.position.add(shift.applyQuaternion(figure.quaternion))
         figure.quaternion.multiply(q)
       }
-      this.settle(facesDown(state.reaction) ? facedown : laidOut)
+      this.settle(facesDown(state.reaction, action === 'fall') ? facedown : laidOut)
     }
     figure.updateMatrixWorld(true)
     for (const strand of this.strands) strand.step(dt, clock, instant || this.first, this.wind)
