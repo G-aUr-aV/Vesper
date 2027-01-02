@@ -1,6 +1,6 @@
 # Player's guide
 
-Everything about fighting well in Vesper. For the controls and the modes, start with the [README](../README.md).
+Everything about fighting well in Vesper. New to Vesper? Start with [The game, explained](Game.md), which covers the fighters, the rules, the controls and the modes. Every string and strike, with its numbers, is in [Every move](Moves.md).
 
 ## Taking your turn
 
