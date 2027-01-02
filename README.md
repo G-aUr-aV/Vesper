@@ -1,10 +1,10 @@
 # Vesper · Aftershock
 
-![The six fighters of Vesper in front of the sunset over Midnight District](docs/Cover.jpg)
+[![The six fighters of Vesper in front of the sunset over Midnight District](docs/Cover.jpg)](docs/Trailer.mp4)
 
 **A 3D fighting game that runs in a browser tab.** Six fighters, six martial arts, six arenas and one long night, on a laptop or a phone. Play alone, side by side or online. There is nothing to install.
 
-**[The game in one file](release/Vesper.html)** · [Player's guide](docs/Guide.md) · [Build and test](#build) · [Contributing](CONTRIBUTING.md)
+**[Watch the trailer](docs/Trailer.mp4)** · **[The game in one file](release/Vesper.html)** · [Player's guide](docs/Guide.md) · [Build and test](#build) · [Contributing](CONTRIBUTING.md)
 
 [![CI](https://github.com/G-aUr-aV/Vesper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/G-aUr-aV/Vesper/actions/workflows/ci.yml)
 
@@ -49,7 +49,7 @@ The touch examples use Kaia's labels. **How to play** shows the selected fighter
 ### Modes
 
 - **Fight** is best of three against Rookie, Rival, Veteran or Ace. The result shows both fighters' damage, accuracy, best combo and defense, and grades your win from D to S. The winner gets the last word, and it depends on who she just beat.
-- **Arcade** opens the Circuit. Fight from Solstice Bay through Cloudbreak, Koi Express and Moon Gate to Midnight District. One round decides the first two stops, then it's best of three. Every pairing has its own lines. Beat what waits after the roof to see your ending, and to open a new opponent and a new arena. **Survival** restores 480 HP per win, and a loss ends your streak.
+- **Arcade** is the long night itself. Fight from Solstice Bay through Cloudbreak, Koi Express and Moon Gate to Midnight District. One round decides the first two stops, then it's best of three. Every pairing has its own lines. Beat what waits after the roof to see your ending, and to open a new opponent and a new arena. **Survival** restores 480 HP per win, and a loss ends your streak.
 - **Practice** starts in range with a full meter. Select **Lab** to watch any of 14 challenges per fighter at half speed, then **Try this combo**. Inspect damage, frame data and input history, and tap the opponent to cycle through standing, high guard, low guard and sparring.
 - **Local duel** supports two players on one device. One connected gamepad controls P2. With two, the first controls P1 and the second controls P2.
 - **Online** offers private rooms with a six-character code, ranked matchmaking and standings. It needs the [server build](docs/Online.md), so the single file shows **Outfits** in its place.
@@ -60,7 +60,7 @@ The touch examples use Kaia's labels. **How to play** shows the selected fighter
 
 On a phone with Vesper on a website, choose **Add to Home Screen** in the browser's menu to play without the browser around it.
 
-![An upright phone in a fight, with the stick and six buttons under it](docs/Phone.jpg)
+![Vesper on an upright phone and on a sideways one, with the stick and the buttons under each thumb](docs/Phone.jpg)
 
 ## Graphics
 

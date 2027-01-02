@@ -48,10 +48,10 @@ const style = {
     combo: 0.24,
     nerve: 0.12,
     wary: 0.42,
-    memory: 0.85,
+    memory: 0.95,
     lead: 140,
     breather: 64,
-    cut: 0.4,
+    cut: 0.7,
   },
   ace: {
     delay: 13,
@@ -132,7 +132,7 @@ const manner: Record<
     rush: 0.44,
     bait: 0.24,
     grab: 0.06,
-    flow: [1.3, 1.5, 1.2, 1.3],
+    flow: [1.3, 1.5, 1.8, 1.3],
     zeal: [1.2, 1.15, 1.08, 1],
     lead: [1, 1.8, 2.6, 1],
   },
@@ -142,7 +142,7 @@ const manner: Record<
     bait: 0.08,
     grab: 0.08,
     flow: [1.5, 1, 1.3, 1.1],
-    zeal: [0.95, 0.9, 0.8, 0.8],
+    zeal: [0.95, 0.9, 0.7, 0.8],
     lead: [1, 0.8, 0.7, 1],
   },
   zuri: {
@@ -150,7 +150,7 @@ const manner: Record<
     rush: 0.18,
     bait: 0.47,
     grab: 0.07,
-    flow: [0.3, 0.7, 1.45, 1.8],
+    flow: [0.3, 0.7, 2, 1.8],
     zeal: [0.75, 1, 1, 0.95],
     lead: [1, 0.7, 0.7, 1],
   },
@@ -160,7 +160,7 @@ const manner: Record<
     bait: 0.18,
     grab: 0.1,
     flow: [0.6, 0.3, 0.15, 0.25],
-    zeal: [1, 0.64, 0.58, 0.8],
+    zeal: [1, 0.64, 0.52, 0.8],
     lead: [1, 0.6, 0.62, 1],
     late: 4,
   },
@@ -352,6 +352,13 @@ export class Corner {
         if (last && former && last.length + former.length > 3)
           return both(list.at(-turn), list.at(-2 * turn)) || list.at(-turn)!
       }
+    // A Veteran also remembers what came next the last two times she saw this one.
+    // An Ace has no need to: she is quicker than that.
+    if (this.level === 'veteran') {
+      const next = this.turns.slice(1).filter((_, i) => both(this.turns[i], this.turns.at(-1)))
+      const same = both(next.at(-1), next.at(-2))
+      if (same) return same
+    }
     const [a, b, c] = this.lines.slice(-3)
     return both(c, b) || both(c, a) || both(b, a)
   }

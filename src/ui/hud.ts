@@ -48,6 +48,7 @@ type LessonRecord = { name: string; route: string; count: number; last: number }
 export class HUD {
   lesson: LessonRecord = { name: '', route: '', count: 0, last: 0 }
   which = 0
+  private focus = [-1, -1]
   /** The match is about to go on after a pause. */
   holding = false
   feedback = ['', '']
@@ -444,8 +445,12 @@ export class HUD {
     set('seconds', timer)
     el('seconds').classList.toggle('urgent', !g.lab && g.seconds < 11)
     set('round', this.lessonOn ? 'Lesson' : g.lab ? 'Practice' : 'Round ' + g.round)
-    if (g.elapsed < 1 || jump || cues.some((c) => spends.has(c.event))) {
+    // A guard pressed just after a signature turns it into the ultimate, which takes
+    // the rest of the bar without a cue of its own.
+    const spent = g.players.some((p, i) => p.power !== this.focus[i])
+    if (g.elapsed < 1 || jump || spent || cues.some((c) => spends.has(c.event))) {
       for (const [i, p] of g.players.entries()) {
+        this.focus[i] = p.power
         scale('hp' + i, p.health / HP, jump)
         scale('delay' + i, p.health / HP, jump)
         scale('fuel' + i, p.power / 100, jump)

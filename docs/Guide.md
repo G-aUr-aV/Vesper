@@ -72,7 +72,7 @@ Two-button moves don’t need perfect timing. Press either button first, and the
 
 ## Watch it again
 
-![A replay slowed to an eighth of its speed on Kaia’s roundhouse at Moon Gate, with the whole fight marked on the strip below](Replay.jpg)
+![A replay slowed to an eighth of its speed as Kaia counters Elara, with the whole fight marked on the strip below](Replay.jpg)
 
 Every fight you finish is saved as the buttons both sides pressed, so a whole match takes about 2 KB and plays back with the real fighters. Star one to keep it after newer fights push the rest off the shelf. Replays stay in this browser.
 

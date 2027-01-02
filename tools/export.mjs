@@ -97,7 +97,7 @@ include('server', /\.(ts|mjs)$/)
 include('drizzle', /\.sql$/)
 include('tests', /\.mjs$/)
 include('tools', /\.(mjs|py|txt)$/)
-include('docs', /\.(md|jpg)$/)
+include('docs', /\.(md|jpg|mp4)$/)
 include('public', /\.(webp|glb|png|txt|mp3|jpg|webmanifest)$/)
 for (const file of [
   '.studio/duo.png',
