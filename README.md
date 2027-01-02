@@ -4,7 +4,7 @@
 
 **A 3D fighting game that runs in a browser tab.** Six fighters, six martial arts, six arenas and one long night, on a laptop or a phone. Play alone, side by side or online. There is nothing to install.
 
-**[Watch the trailer](docs/Trailer.mp4)** · **[The game in one file](release/Vesper.html)** · [Player's guide](docs/Guide.md) · [Build and test](#build) · [Contributing](CONTRIBUTING.md)
+**[Watch the trailer](docs/Trailer.mp4)** · **[The game in one file](release/Vesper.html)** · [The game, explained](docs/Game.md) · [How it was made](docs/Making.md) · [All documentation](#documentation) · [Build and test](#build) · [Contributing](CONTRIBUTING.md)
 
 [![CI](https://github.com/G-aUr-aV/Vesper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/G-aUr-aV/Vesper/actions/workflows/ci.yml)
 
@@ -15,7 +15,7 @@ Kaia still has the receipt from her last bet with Elara. Rumi wants Zuri to play
 ## What's in it
 
 - **Six real schools.** Kickboxing, taekwondo, peek-a-boo boxing, capoeira, baguazhang and kalaripayattu. Each fighter has her own stance, strikes, throw, rush, signature and ultimate, and a trait that changes how you play her.
-- **Fighting with depth.** High, mid and low, throws and escapes, parries, perfect guards, sidesteps, air juggles, counter-hits that crumple, a ring edge that bounces, and a meter you can spend three ways.
+- **Fighting with depth.** High, mid and low, throws and escapes, parries, perfect guards, sidesteps, air juggles, counter-hits that crumple, a ring edge that bounces, and a meter you can spend four ways.
 - **Hits that land.** The struck fighter folds around the blow, the camera drops for the heavy ones, and each ultimate plays as a short film in its fighter's own colors.
 - **Rivals worth beating.** Rookie gives a new player room to learn. Rival and Veteran close the gap a step at a time. Ace guards, punishes and remembers what you did last round.
 - **A story to clear.** Arcade runs five stops with a scene around every fight, and somebody waiting after the last one. Survival carries your health from fight to fight.
@@ -29,7 +29,7 @@ Kaia still has the receipt from her last bet with Elara. Rumi wants Zuri to play
 
 Open `release/Vesper.html` in a recent desktop browser. Everything is inside that file, including all six fighters, music, fonts and credits. On phones, use the [web build](#build) over HTTPS and turn sideways for a wider view.
 
-New here? **Learn to fight** is a guided first fight. Nine short steps take you from walking in to your signature, with a partner who sets each one up.
+New here? **Learn to fight** is a guided first fight. Nine short steps take you from walking in to your ultimate, with a partner who sets each one up.
 
 | Action                   | Keyboard  | Second player | Standard controller | Touch               |
 | ------------------------ | --------- | ------------- | ------------------- | ------------------- |
@@ -44,7 +44,7 @@ New here? **Learn to fight** is a guided first fight. Nine short steps take you 
 | Signature                | L         | 3             | RB                  | Arts                |
 | Ultimate, at full meter  | Space + L | 6 + 3         | LT + RB             | Guard + Arts        |
 
-The touch examples use Kaia's labels. **How to play** shows the selected fighter's own buttons and moves. Escape or P pauses, and Enter skips an introduction. The [Player's guide](docs/Guide.md) covers defense, the meter, traits, combos, signatures and replays.
+The touch examples use Kaia's labels. **How to play** shows the selected fighter's own buttons and moves. Escape or P pauses, and Enter skips an introduction. [The game, explained](docs/Game.md) has the rules in plain words, and the [Player's guide](docs/Guide.md) covers defense, the meter, traits, combos, signatures and replays.
 
 ### Modes
 
@@ -53,7 +53,7 @@ The touch examples use Kaia's labels. **How to play** shows the selected fighter
 - **Practice** starts in range with a full meter. Select **Lab** to watch any of 14 challenges per fighter at half speed, then **Try this combo**. Inspect damage, frame data and input history, and tap the opponent to cycle through standing, high guard, low guard and sparring.
 - **Local duel** supports two players on one device. One connected gamepad controls P2. With two, the first controls P1 and the second controls P2.
 - **Online** offers private rooms with a six-character code, ranked matchmaking and standings. It needs the [server build](docs/Online.md), so the single file shows **Outfits** in its place.
-- **Watch demo** plays your fighter's rivalry, ultimates included. Select **Fight** at any time to take over.
+- **Watch demo** plays your fighter's rivalry, ultimates included. Select **Fight** at any time to start a match of your own.
 - **Outfits & colors** lets you try on either cut, headgear and four colors. Clear Arcade or earn 240 XP for the Ceremony coat. Progress stays in this browser.
 
 ![Arcade, practice, outfits and the title screen](docs/Screens.jpg)
@@ -61,6 +61,18 @@ The touch examples use Kaia's labels. **How to play** shows the selected fighter
 On a phone with Vesper on a website, choose **Add to Home Screen** in the browser's menu to play without the browser around it.
 
 ![Vesper on an upright phone and on a sideways one, with the stick and the buttons under each thumb](docs/Phone.jpg)
+
+## Documentation
+
+| Read this                                           | If you want to know                                                                    |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [The game, explained](docs/Game.md)                 | What Vesper is, who the fighters are, the rules, how to play, every mode and the story |
+| [Player's guide](docs/Guide.md)                     | How to fight well: turns, the meter, traits, escapes, combos and replays               |
+| [Every move](docs/Moves.md)                         | Each fighter's strings and strikes, with keys, damage, reach and timing                |
+| [How Vesper was made](docs/Making.md)               | The ideas, what's new in it, how it is built and balanced, and what didn't work        |
+| [Online play](docs/Online.md)                       | Rooms, ranked matches, running your own server and playing on a hotspot                |
+| [Development](docs/Development.md)                  | How the code is laid out, the checks, and rebuilding the art                           |
+| [Artwork](docs/Art.md) and [voices](docs/Voices.md) | The briefs behind the paintings, and how the voices were made                          |
 
 ## Graphics
 
@@ -77,7 +89,7 @@ Start with **Settings → Graphics → Auto**. The game tries hardware WebGPU fi
 
 ### Measure on this device
 
-Choose **Settings → Run FPS test** from the title screen. Keep the game visible through the short fight. Compare the average, 95th percentile and frames over 20 ms. A 60 Hz display gives each frame about 16.7 ms. A high average can conceal a few stutters. Repeat with the phone warm, then play a full match with the on-screen controls. All measurements stay on this device. [See an example report](docs/FPS.jpg).
+Choose **Settings → Performance test** from the title screen. Keep the game visible through the short fight. Compare the average, 95th percentile and frames over 20 ms. A 60 Hz display gives each frame about 16.7 ms. A high average can conceal a few stutters. Repeat with the phone warm, then play a full match with the on-screen controls. All measurements stay on this device. [See an example report](docs/FPS.jpg).
 
 ## Build
 
