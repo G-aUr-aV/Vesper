@@ -1,8 +1,8 @@
-import { drills, stats, techniques } from '../training'
+import { drills, outcome, stats, techniques } from '../training'
 import type { Practice } from '../training'
 import type { Fight } from '../sim/fight'
 import type { Identity } from '../sim/moves'
-import { moves, roster } from '../sim/moves'
+import { crushes, inFlight, moves, roster } from '../sim/moves'
 import { item, icon } from './art'
 import { panel, codes, routeKeys } from './screen'
 import type { controlLabels } from './screen'
@@ -52,12 +52,16 @@ export function dojo(g: Fight, lab: Practice, which: number, device: Device, don
   <div class="guideRow">${s.name}<b>${s.frame}</b></div>
   <div class="history">${presses(lab, device, hero)}</div>
   <h3>Attack timing</h3>
-  <p class="detail">One frame is 1/60 second. Recovery below is on contact. A miss adds 6 to 12 frames, more for a heavier strike. Grounded cancels can cut recovery short.</p>
-  <table class="frames"><thead><tr><th>Attack</th><th>Start</th><th>Active</th><th>Recover</th><th>Power</th></tr></thead><tbody>
+  <p class="detail">Counted in frames of 1/60 second. On hit and on guard say how much sooner you can move than your rival, and a minus means they move first. A miss costs 6 to 12 more. Strikes marked “Crumples” fold a rival who is caught mid-attack.</p>
+  <table class="frames"><thead><tr><th>Attack</th><th>Height</th><th>Start</th><th>On hit</th><th>On guard</th><th>Power</th></tr></thead><tbody>
   ${techniques(hero)
     .map((k) => {
       const m = moves[k]
-      return `<tr><th>${m.name}</th><td>${m.start}</td><td>${m.active}</td><td>${m.end - m.start - m.active}</td><td>${m.power}</td></tr>`
+      const after = outcome(k)
+      const grab = k === 'clinch'
+      const cell = (v: number | string) =>
+        typeof v === 'string' ? v : v > 0 ? '+' + v : String(v).replace('-', '−')
+      return `<tr><th>${grab ? f.throwName : m.name}${crushes(k) ? '<small>Crumples</small>' : ''}</th><td>${grab ? 'Throw' : m.level}</td><td>${m.start}</td><td>${grab ? 'Down' : cell(after.clean)}</td><td>${grab || inFlight(k) ? '·' : cell(after.guarded)}</td><td>${grab ? f.grab : m.power}</td></tr>`
     })
     .join('')}
   </tbody></table></section>

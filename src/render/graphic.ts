@@ -399,7 +399,10 @@ export function graphic() {
   let since = -1,
     held = false,
     side = 0,
-    raise = 0
+    raise = 0,
+    reach = 0,
+    lift = 0
+  let above: boolean | null = null
   const group = new T.Group()
   group.add(burst, left, right, sign)
   const spot = new T.Vector3()
@@ -461,17 +464,26 @@ export function graphic() {
       since = text ? 0 : -1
       held = stay
       side = over
+      reach = lift = 0
+      above = null
       sign.visible = false
       if (!text) return
       shout.write(text)
       cryTint.value.setStyle(tint, T.LinearSRGBColorSpace)
     },
+    get calling() {
+      return since >= 0 && side !== 0
+    },
     /** How far a result has come up over the bottom of an upright screen. */
     lift(k: number) {
       raise = k
     },
-    /** `depth` is how far from the lens the thing stands that's between the fighters and the world. */
-    aim(camera: T.PerspectiveCamera, dt: number, depth?: number) {
+    /**
+     * `depth` is how far from the lens the thing stands that's between the
+     * fighters and the world. `her` is the head a remark belongs to: how far out
+     * her hair reaches and how high, where the screen is one tall.
+     */
+    aim(camera: T.PerspectiveCamera, dt: number, depth?: number, her?: { out: number; top: number }) {
       if (since >= 0) {
         since += dt
         const t = held ? Math.min(0.6, since) : since
@@ -486,22 +498,40 @@ export function graphic() {
         const beside = held && !upright
         // A phone on its side gives the result nearly half of the glass.
         const slim = camera.aspect > 1.9
-        const size = Math.min(
+        let size = Math.min(
           side ? (upright ? 0.075 : 0.15) : upright ? 0.2 : beside ? 0.5 : 0.36,
           (camera.aspect * (side ? 0.4 : beside ? (slim ? 0.425 : 0.48) : 0.92)) / shout.length.value,
         )
         // Half of how long the word is on screen, so that it never runs off it.
-        const half = size * shout.length.value * 0.56
+        let half = size * shout.length.value * 0.56
+        let out = Math.min(0.25 * camera.aspect, 0.47 * camera.aspect - half),
+          up = upright ? 0.21 : 0.235
+        if (side && her) {
+          // Beside her head if there is room for it, a little smaller if need be,
+          // and over it if there isn't. Never behind it, or it loses a letter.
+          // Hair swings. The word only ever makes way for it, so it never shakes.
+          reach = Math.max(reach, her.out)
+          const fit = Math.min(1, (0.46 * camera.aspect - reach) / (2 * half))
+          above ??= fit < 0.72
+          if (above) {
+            const top = her.top + 0.02 + size * 0.58 + half * 0.07
+            lift = Math.max(lift, Math.min(top, upright ? 0.232 : 0.32))
+            up = Math.max(up, lift)
+          } else {
+            size *= Math.max(0.6, fit)
+            half *= Math.max(0.6, fit)
+            out = Math.max(out, reach + half)
+          }
+          out = Math.min(out, 0.46 * camera.aspect - half)
+        }
         crySpot.value.set(
           side
-            ? side * Math.min(0.25 * camera.aspect, 0.48 * camera.aspect - half)
+            ? side * out
             : beside
               ? Math.max(half - 0.48 * camera.aspect, (slim ? -0.265 : -0.235) * camera.aspect)
               : 0,
           side
-            ? upright
-              ? 0.21
-              : 0.235
+            ? up
             : upright
               ? held
                 ? 0.27 + 0.13 * raise

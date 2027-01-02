@@ -617,6 +617,17 @@
 .frames th:first-child {
   text-align: left;
 }
+.frames th small {
+  display: block;
+  font: 600 max(11px, 0.78em) var(--type);
+  color: var(--pale);
+}
+.frames td:nth-child(2) {
+  text-transform: capitalize;
+}
+.frames tbody tr:hover {
+  background: color-mix(in srgb, var(--pale) 6%, transparent);
+}
 .history,
 #history {
   display: flex;

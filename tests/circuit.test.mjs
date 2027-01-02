@@ -1,8 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { identities, finales, roster, star } from '../src/sim/moves.ts'
+import { identities, finales, isAttack, moves, roster, star } from '../src/sim/moves.ts'
 import { Fight, HP, idle } from '../src/sim/fight.ts'
-import { drills, demonstrate, duration, Practice, stats, signalFrame, signalEnd } from '../src/training.ts'
+import {
+  drills,
+  demonstrate,
+  duration,
+  outcome,
+  techniques,
+  Practice,
+  stats,
+  signalFrame,
+  signalEnd,
+} from '../src/training.ts'
 import {
   begin,
   MEND,
@@ -213,4 +223,44 @@ test('signature trials cover every opponent and reject a premature, late or wron
         assert.equal(lab.completed, expected, [hero, rival, tick, key, block].join(' '))
       }
     }
+})
+
+test('the timing table in the lab says what the fight really does', () => {
+  const press = { A: [0, -1], B: [0, 1], C: [0, -1], D: [0, 1, -1] }
+  for (const hero of identities) {
+    const seen = new Set()
+    for (const [button, leans] of Object.entries(press))
+      for (const x of leans)
+        for (const guard of [false, true]) {
+          const g = new Fight({ hero, rival: 'elara', mode: 'duel', difficulty: 'rival', seed: 2 })
+          g.skipIntro()
+          const [p, q] = g.players
+          p.x = -0.46
+          q.x = 0.46
+          g.cues.length = 0
+          let move,
+            contact = 0,
+            free = [0, 0]
+          for (let t = 1; t < 200 && !(free[0] && free[1]); t++) {
+            const low = move && moves[move].level === 'low'
+            g.step(
+              { ...idle(), buttons: t === 1 ? [button] : [], x: t === 1 ? x : 0 },
+              { ...idle(), block: guard, z: guard && low ? -1 : 0 },
+            )
+            if (!move && isAttack(p.action)) move = p.action
+            if (g.log.length) contact ||= g.beat
+            if (contact) [p, q].forEach((f, i) => (free[i] ||= f.ready ? g.beat : 0))
+          }
+          assert.ok(contact, `${hero} ${move} never touched`)
+          assert.ok(techniques(hero).includes(move), move)
+          const { clean, guarded } = outcome(move)
+          const lead = free[1] - free[0]
+          if (guard) assert.equal(lead, guarded, `${hero} ${move} on guard`)
+          else if (typeof clean === 'number' && !g.log[0].counter)
+            assert.ok(Math.abs(lead - clean) <= 2, `${hero} ${move} on hit: ${lead}, not ${clean}`)
+          else assert.ok(['Launch', 'Down'].includes(clean), move)
+          seen.add(move)
+        }
+    assert.ok(seen.size >= 7, hero)
+  }
 })

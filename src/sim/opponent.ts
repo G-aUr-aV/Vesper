@@ -82,17 +82,60 @@ const MEASURE = 46
 // Bait is how often it gives ground to draw a miss. Flow scales how freely
 // it strings blows together, from the easiest level to the hardest, so a boxer
 // boxes even for a beginner.
+type PerLevel = readonly [number, number, number, number]
 const manner: Record<
   Identity,
-  { gap: number; rush: number; bait: number; grab: number; flow: readonly [number, number, number, number] }
+  { gap: number; rush: number; bait: number; grab: number; flow: PerLevel; zeal: PerLevel }
 > = {
-  kaia: { gap: 1.1, rush: 0.3, bait: 0.1, grab: 0.1, flow: [1.3, 1.25, 1.2, 1.2] },
-  elara: { gap: 1.24, rush: 0.44, bait: 0.24, grab: 0.06, flow: [1.3, 1.5, 1.2, 0.8] },
-  rumi: { gap: 0.98, rush: 0.76, bait: 0.08, grab: 0.08, flow: [1.5, 1.05, 1.3, 1.35] },
-  zuri: { gap: 1.26, rush: 0.18, bait: 0.47, grab: 0.07, flow: [0.3, 0.7, 1.05, 1.05] },
-  veyra: { gap: 1.12, rush: 0.17, bait: 0.18, grab: 0.1, flow: [0.6, 0.4, 0.4, 0.4] },
-  tara: { gap: 1.0, rush: 0.22, bait: 0.04, grab: 0.22, flow: [1.1, 1.55, 1.5, 1.4] },
-  vesper: { gap: 1.28, rush: 0.25, bait: 0.6, grab: 0.05, flow: [1.1, 1.3, 1.3, 1.4] },
+  kaia: { gap: 1.1, rush: 0.3, bait: 0.1, grab: 0.1, flow: [1.3, 1.25, 1.1, 1.2], zeal: [1.2, 1, 0.9, 1] },
+  elara: {
+    gap: 1.24,
+    rush: 0.44,
+    bait: 0.24,
+    grab: 0.06,
+    flow: [1.3, 1.5, 1.2, 0.8],
+    zeal: [1.2, 1.1, 1, 1],
+  },
+  rumi: {
+    gap: 0.98,
+    rush: 0.76,
+    bait: 0.08,
+    grab: 0.08,
+    flow: [1.5, 1.05, 1.3, 1.7],
+    zeal: [0.95, 0.9, 0.8, 0.8],
+  },
+  zuri: {
+    gap: 1.26,
+    rush: 0.18,
+    bait: 0.47,
+    grab: 0.07,
+    flow: [0.3, 0.7, 1.45, 1.35],
+    zeal: [0.75, 1, 1.1, 0.95],
+  },
+  veyra: {
+    gap: 1.12,
+    rush: 0.17,
+    bait: 0.18,
+    grab: 0.1,
+    flow: [0.6, 0.4, 0.15, 0.25],
+    zeal: [1, 0.8, 0.65, 1.25],
+  },
+  tara: {
+    gap: 1.0,
+    rush: 0.22,
+    bait: 0.04,
+    grab: 0.22,
+    flow: [1.1, 1.55, 2, 1.4],
+    zeal: [1, 1.3, 1.25, 0.95],
+  },
+  vesper: {
+    gap: 1.28,
+    rush: 0.35,
+    bait: 0.6,
+    grab: 0.12,
+    flow: [1.1, 1.3, 1.3, 1.4],
+    zeal: [1.1, 1.15, 1.15, 1.1],
+  },
 }
 type Intention = 'in' | 'out' | 'hold' | 'low' | 'left' | 'right' | 'wait'
 export type Style = 'hunter' | 'sentinel' | 'trickster'
@@ -137,6 +180,25 @@ export class Corner {
   heat = 0
   lastOpen = -1000
   bold = 0.6
+  // How often the other one steps off the line before swinging, from 0 to 1.
+  // Somebody who always does meets a guard first, and then a wide kick.
+  dodges = 0
+  stepped = -1000
+  wideAt = 0
+  // How often the other one has a guard up when she hits back after a string,
+  // from 0 to 1. Hitting a guard gains nothing, so she throws it or goes under.
+  shut = 0
+  answering = false
+  // Her own strikes that keep being guarded and answered, from 0 to 1. She
+  // throws those less and less.
+  sore: Partial<Record<Strike, number>> = {}
+  swung: Strike | null = null
+  swungAt = 0
+  stopped = false
+  hurt = 0
+  // When a blow last got through on either side.
+  landed = 0
+  tally = 0
   // The jump she last saw, when she'll have a guard up for it, and how often
   // the other one comes that way, from 0 to 1.
   leapt = -1
@@ -153,17 +215,19 @@ export class Corner {
   truce = 0
   gift = false
   level: Difficulty
-  // Edge leans this corner part of the way towards the next level up.
+  // Edge leans this corner part of the way towards the next level up, or with
+  // a minus sign towards the one below.
   constructor(d: Difficulty, personality?: Style, edge = 0) {
     this.level = d
     const from = style[d],
-      above = levels[levels.indexOf(d) + 1],
-      to = above ? style[above] : summit
+      near = levels[levels.indexOf(d) + (edge < 0 ? -1 : 1)],
+      to = near ? style[near] : edge < 0 ? from : summit,
+      lean = Math.abs(edge)
     this.policy = edge
       ? (Object.fromEntries(
           Object.entries(from).map(([k, v]) => {
             const next = to[k as keyof typeof to]
-            return [k, Number.isFinite(next) ? v + (next - v) * edge : v]
+            return [k, Number.isFinite(next) ? v + (next - v) * lean : v]
           }),
         ) as typeof from)
       : from
@@ -173,7 +237,11 @@ export class Corner {
     this.intent = 'in'
     this.until = this.pressure = this.answerAt = this.ambushAt = this.counterUntil = this.breakAt = 0
     this.string = this.follow = this.line = this.script = ''
-    this.shift = this.truce = this.mark = this.leapAt = 0
+    this.shift = this.truce = this.mark = this.leapAt = this.landed = this.tally = this.hurt = 0
+    this.swung = null
+    this.stepped = -1000
+    this.wideAt = 0
+    this.answering = false
     this.openAt = -1
     this.seen = this.weighed = -1
     this.reaction = 'wait'
@@ -222,9 +290,11 @@ export class Corner {
       rookie = this.level === 'rookie'
     const school = roster[self.id]
     const habit = manner[self.id]
-    const combo = p.combo * habit.flow[levels.indexOf(this.level)]
+    const rung = levels.indexOf(this.level)
+    const combo = p.combo * habit.flow[rung]
+    const zeal = p.aggression * habit.zeal[rung]
     this.bold += ((opponent.guarding || opponent.action === 'block' ? 0 : 1) - this.bold) / 400
-    const storm = !rookie ? Math.max(0, this.bold - 0.75) * 4 * this.heat : 0
+    const storm = !rookie ? Math.min(1, Math.max(0, this.bold - 0.55) * 3) * this.heat : 0
     const defend = p.defend + storm * 0.4
     const plan = this.personality ?? school.tactic
     const rush = plan === 'hunter',
@@ -242,7 +312,9 @@ export class Corner {
     }
     // Apply the same variety rule to punishes, pressure and neutral play.
     // Count moves, not buttons (forward + B is a different attack).
-    const vary = (move: Strike) => move === self.opener && (move === self.previousOpener || r() < 0.72)
+    const shy = (move: Strike) => !rookie && r() < (this.sore[move] ?? 0) * (0.35 + p.wary)
+    const vary = (move: Strike) =>
+      (move === self.opener && (move === self.previousOpener || r() < 0.72)) || shy(move)
     // A third identical opener is a gift. Swap it for something else.
     const fresh = (chain: string, dashing = false) => {
       const open = (b: Button) => (dashing && b === 'D' ? school.rush : school.moves[b])
@@ -259,7 +331,7 @@ export class Corner {
         if (vary(move)) {
           const choices = (['A', 'B', 'C', 'D'] as const).filter((key) => {
             const alt = moves[school.moves[key]]
-            return school.moves[key] !== move && d <= alt.range + alt.travel
+            return school.moves[key] !== move && d <= alt.range + alt.travel && !shy(school.moves[key])
           })
           if (!choices.length) {
             set('in', 6)
@@ -298,6 +370,29 @@ export class Corner {
     // Guess a height from what this rival has liked so far.
     const guess = (): Intention => (r() < this.lows ? 'low' : 'hold')
     if (self.beaten) this.mark = game.scored[side]
+    const hurt = game.scored[side ? 0 : 1]
+    if (isAttack(self.action)) {
+      this.swung = self.action
+      this.swungAt = t
+      this.stopped = self.blocked
+    } else if (this.swung && (hurt > this.hurt || t - this.swungAt > 24)) {
+      const was = this.sore[this.swung] ?? 0
+      this.sore[this.swung] = hurt > this.hurt && this.stopped ? was + (1 - was) * 0.4 : was * 0.8
+      this.swung = null
+    }
+    this.hurt = hurt
+    const total = game.scored[0] + game.scored[1]
+    if (total !== this.tally) {
+      this.tally = total
+      this.landed = t
+    }
+    // Seen with the same eyes as everything else: once the step is under way.
+    const sidestep = opponent.action === 'step' && Math.abs(opponent.dashZ) > 0.57
+    if (sidestep) {
+      if (t - this.stepped > 20 && !rookie && r() < defend + this.dodges * 0.5)
+        this.wideAt = t + Math.ceil(p.delay * 0.6)
+      this.stepped = t
+    }
     // Observe the public pose only. Never inspect the other player's inputs,
     // buffer, or chosen follow-up. A pattern can inform the *next* read.
     const before = this.line
@@ -313,6 +408,7 @@ export class Corner {
         const gap = t - this.lastOpen
         this.lastOpen = t
         this.heat += (Math.max(0, Math.min(1, (140 - gap) / 90)) - this.heat) * 0.2
+        this.dodges += ((t - this.stepped < 16 ? 1 : 0) - this.dodges) * 0.2
       }
       this.line = opponent.chain
       // The same string for the third time. Sit through it, then answer.
@@ -422,6 +518,8 @@ export class Corner {
       if (self.connected && this.judged !== self.count) {
         this.judged = self.count
         if (self.blocked) this.tall += ((opponent.guardLow ? 0 : 1) - this.tall) * 0.3
+        if (this.answering) this.shut += ((self.blocked ? 1 : 0) - this.shut) * 0.34
+        this.answering = false
       }
       // Leave a beat for the defender to retaliate after a blocked string.
       if (!this.string && self.tick === moves[self.action].start + moves[self.action].active) {
@@ -520,6 +618,11 @@ export class Corner {
       return io
     }
     if (!self.ready) return io
+    // She has stepped off the line, so a string is on its way.
+    if (this.wideAt && t >= this.wideAt) {
+      this.wideAt = 0
+      if (d < 1.9 && !danger) set(guess(), 16)
+    }
     if (this.shift && t >= this.shift) {
       this.shift = 0
       if (danger && self.action === 'guard') set(this.shiftLow ? 'low' : 'hold', 14)
@@ -659,9 +762,18 @@ export class Corner {
         ? moves[opponent.action].end - opponent.tick
         : opponent.damage - opponent.tick
       const habitual = Math.abs(this.tall - 0.5) > 0.22
-      if (!rookie && habitual && left < moves[school.moves.A].start && r() < p.wary) {
-        if (this.tall < 0.5) return send('B', 1)
-        if (reaches(school.moves.C)) return send(breach())
+      if (left < moves[school.moves.A].start && !rookie) {
+        // Nor is there any use hitting a guard that is up after every string.
+        if (r() < (this.shut - 0.35) * p.wary * 1.5) {
+          if (close && this.tall > 0.4 && r() < 0.55) return send('A', 0, true)
+          if (this.tall < 0.5) return send('B', 1)
+          if (reaches(school.moves.C)) return send(breach())
+        }
+        if (habitual && r() < p.wary) {
+          if (this.tall < 0.5) return send('B', 1)
+          if (reaches(school.moves.C)) return send(breach())
+        }
+        this.answering = true
       }
       if (close)
         return send(
@@ -697,12 +809,17 @@ export class Corner {
       const inRange = d < reach.range + reach.travel * 0.68
       const atEdge = rim > 3.1
       const ready = t >= this.pressure
+      // Nobody waits forever. Once nothing has landed for some seconds she
+      // comes forward.
+      const cold = Math.max(0, Math.min(1, (t - this.landed - 260) / 400)) * (rookie ? 0.25 : 0.45)
       // How much of a wall is in front of her: somebody who mostly guards, and
       // always at the same height. Swinging at that only hands over the turn.
       // Nor does a guard that never changes height earn much respect, however
       // short it is held.
       const stubborn = Math.max(0, Math.abs(this.tall - 0.5) - 0.22) * 2.6 * p.nerve
       const walled = rookie ? 0 : Math.max(Math.max(0, 0.72 - this.bold) * 1.9 * p.wary, stubborn)
+      // Giving ground only draws out somebody who means to swing.
+      const lure = opponent.action === 'guard' ? 0.3 : 1 - Math.min(0.7, walled)
       if (opponent.action === 'down') {
         set(d < 1.02 ? 'out' : 'in', 6)
       } else if (cornered && r() < 0.34 + p.nerve * 0.4) {
@@ -711,7 +828,7 @@ export class Corner {
         io.dash = r() < 0.5
       } else if (opponent.action === 'burst' && !opponent.blocked) {
         set('hold', 12)
-      } else if (ready && d > 1.46 && d < 2.5 && !opponent.airborne && r() < habit.rush * p.aggression) {
+      } else if (ready && d > 1.46 && d < 2.5 && !opponent.airborne && r() < habit.rush * zeal) {
         // Close the gap with something attached.
         io.dash = true
         io.x = -1
@@ -720,7 +837,7 @@ export class Corner {
         this.pressure = t + 30
         set('in', 8)
         return io
-      } else if (ready && d < habit.gap && !rookie && !pinned && r() < habit.bait) {
+      } else if (ready && d < habit.gap && !rookie && !pinned && r() < habit.bait * lure) {
         set('out', delay * 0.9)
         io.dash = !atEdge && r() < 0.6
       } else if (
@@ -739,7 +856,7 @@ export class Corner {
       } else if (!inRange) {
         set('in', Math.min(delay, 13))
         io.dash = ready && d > 2.02 && r() < (rush ? 0.41 : 0.19)
-      } else if (ready && r() < p.aggression + (rush ? 0.06 : 0)) {
+      } else if (ready && r() < zeal + (rush ? 0.06 : 0) + cold) {
         const charge = self.power === 100
         // One slow, honest swing after a truce, for somebody to guard.
         if (this.gift) {
@@ -783,7 +900,10 @@ export class Corner {
             : d < 1.145
               ? (['A', 'A', 'B', 'C', 'D', 'B'] as const)
               : (['B', 'D', 'D', 'C'] as const)
-        const able = wanted.filter((b) => reaches(school.moves[b]))
+        const near = wanted.filter((b) => reaches(school.moves[b]))
+        // A wide kick still finds somebody who keeps stepping aside.
+        const wide = near.filter((b) => moves[school.moves[b]].tracking >= 0.39)
+        const able = wide.length && !rookie && r() < this.dodges * p.wary * 1.4 ? wide : near
         // A rookie mostly swings where a plain guard will stop her. That is what
         // the first lesson teaches, and it has to hold.
         const kind = rookie && guarding && !opponent.guardLow

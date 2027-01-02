@@ -74,7 +74,7 @@ export const hand: Record<Strike, string> = {
 // not always at that height: a grappler waits in a crouch, a dancer sways, and a
 // fighter who has just been hit is on her way somewhere else.
 const travels: Partial<Record<Strike, number>> = {
-  axe: 1.5,
+  axe: 1.58,
   wheel: 1.48,
   crescent: 1.5,
   fan: 1.5,

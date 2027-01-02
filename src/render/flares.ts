@@ -1403,8 +1403,9 @@ export class Flares {
         const life = clip(1 - t / speck.duration)
         if (life <= 0) continue
         const dir = speck.d
-        // They break out of a shell rather than a point.
-        v0.copy(p).addScaledVector(dir, t + (e > 1 ? 0.03 : 0.009))
+        // They break out of a shell rather than a point, and a heavy one is as
+        // wide as a head. Eighty of them from one spot would paint the face out.
+        v0.copy(p).addScaledVector(dir, t + (e > 1 ? 0.03 + (0.15 * e) / dir.length() : 0.009))
         v0.y -= 2.81 * t * t
         v1.copy(v0).addScaledVector(dir, -(0.029 * life + 0.003))
         v1.y += t * 0.136

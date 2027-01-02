@@ -1,6 +1,6 @@
 import { idle } from './sim/fight.ts'
 import type { Fight, Input } from './sim/fight.ts'
-import { inFlight, intercept, moves, roster } from './sim/moves.ts'
+import { fells, inFlight, intercept, launches, moves, roster } from './sim/moves.ts'
 import type { Button, Identity, Playable, Strike } from './sim/moves.ts'
 export type Drill = [string, string]
 export function drills(id: Identity): Drill[] {
@@ -86,6 +86,16 @@ export function techniques(hero: Identity): Strike[] {
       f.airKick,
     ]),
   )
+}
+// What a strike leaves her with once it has landed: how many frames sooner than
+// her rival she can act, or what became of the rival.
+export function outcome(s: Strike) {
+  const m = moves[s]
+  const rest = m.end - m.start
+  return {
+    guarded: Math.max(6, Math.round(0.36 * m.stun)) - rest,
+    clean: launches(s) ? 'Launch' : fells(s) ? 'Down' : m.stun - rest,
+  }
 }
 export function stats(g: Fight) {
   const my = g.log.filter((h) => h.side === 0)

@@ -5,8 +5,9 @@ import { crown, venues } from '../arenas'
 import type { Arena } from '../arenas'
 import { art } from '../assets'
 import type { Button, Identity, Playable } from '../sim/moves'
+import { techniques } from '../training'
 import { fighterFiles, cycleFighter } from './fighters'
-import { identities, counterpart, roster, moves, star } from '../sim/moves'
+import { identities, counterpart, crushes, roster, moves, star } from '../sim/moves'
 import type { Difficulty, Fight, Mode, Bot } from '../sim/fight'
 import { levels } from '../sim/levels'
 import { accuracy } from '../tally'
@@ -414,6 +415,10 @@ export function guideScreen(
   const player = device === 'second' ? rival : hero
   const meta = roster[player]
   const labels = codes(device, player)
+  const folding = techniques(player)
+    .filter(crushes)
+    .map((s) => moves[s].name)
+    .join(' or ')
   const tabs = Object.entries(controlLabels)
     .filter(([id]) => id !== 'second' || duel)
     .map(([id, text]) => `<button data-do="key-${id}" aria-pressed="${id === device}">${text}</button>`)
@@ -461,7 +466,7 @@ export function guideScreen(
  <div class="guideRow"><span>Surge · half a bar</span><div>Dash in as your strike lands</div></div>
  <div class="guideRow"><span>Break · half a bar</span><div>${directions[4]} + <kbd>${directions[2]}</kbd> while you are being hit</div></div>
  <p class="detail">Surge cancels the strike you just landed and carries you back in for another string. It works on a blocked strike too. Break blasts your rival away to end a combo, but a rival who guards it gets a free hit.</p>
- <p class="detail">Catch a rival mid-attack with a heavy strike and they crumple to their knees, open to anything. A heavy blow near the edge throws them into the light fence and leaves them stunned for a follow-up.</p>
+ <p class="detail">Catch a rival mid-attack with ${folding} and they crumple to their knees, open to anything. A heavy blow near the edge throws them into the light fence and leaves them stunned for a follow-up.</p>
  ${device === 'touch' ? `<p class="detail">Slide from Guard and release on ${labels.A} to throw or ${labels.B} to parry.</p>` : ''}
  <p class="detail">Stand guard against highs and mids. Down + Guard blocks lows and ducks highs and throws. When you see “Opening” up close, release Guard and tap ${labels.A} to hit back. The same string three times running gives you one. Guard a jump kick and you get to move first.</p>
  <p class="detail">Hold Guard and press the second input. Press ${labels.A} the moment you are grabbed to escape a throw. Parry just before impact and hold down for lows.</p>

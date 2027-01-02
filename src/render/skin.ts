@@ -62,6 +62,27 @@ export function mask(id: Identity, sheet: T.Texture) {
 }
 export type Mask = ReturnType<typeof mask>
 
+// A dye repaints the sheet as well as the cloth under it, or a jade jacket keeps
+// its orange flames. Color alone gives way: light and dark stay as painted, so a
+// flame still has a bright heart. Grey, white and black art is left as it is.
+export type Dye = T.UniformNode<'vec4', T.Vector4>
+// What takes one carries a negative sign (see `model.ts`).
+const takes = (bump: T.Node<'vec4'>) => bump.w.lessThan(0).select(float(1), float(0))
+const repaint = (paint: any, cloth: any, dye: Dye) => {
+  If(cloth.mul(dye.w).greaterThan(0.01), () => {
+    const high = paint.r.max(paint.g).max(paint.b).toVar(),
+      low = paint.r.min(paint.g).min(paint.b)
+    const rich = smoothstep(0.22, 0.46, high.sub(low).div(high.max(0.01)))
+    const light = paint.dot(vec3(0.3, 0.59, 0.11)).toVar()
+    const fresh = mix(
+      dye.xyz.mul(smoothstep(-0.12, 0.5, light)),
+      vec3(1),
+      smoothstep(0.48, 1, light).mul(0.72),
+    )
+    paint.assign(mix(paint, fresh, rich.mul(cloth)))
+  })
+}
+
 // This fixed rig fits into a 2.1 KiB block on both graphics backends.
 // Fold the bind transforms into each joint once per draw. Keep the
 // artwork, all four weights and the existing skinned mesh for animation.
@@ -70,6 +91,7 @@ export function skin(
   body: T.SkinnedMesh,
   material: T.MeshBasicNodeMaterial,
   face: Mask | null,
+  dye: Dye,
   veiled = false,
 ) {
   const { bones, boneInverses } = body.skeleton
@@ -140,14 +162,15 @@ export function skin(
   const cast = varyingProperty('vec3', 'vCast'),
     trim = varyingProperty('vec3', 'vTrim'),
     blow = varyingProperty('vec3', 'vBlow'),
-    // Which way the skin faces: the lens, the key light, and how soft to be.
-    edge = varyingProperty('vec3', 'vEdge'),
+    // Which way the skin faces: the lens, the key light, how soft to be, and
+    // whether it takes a dye.
+    edge = varyingProperty('vec4', 'vEdge'),
     veil = varyingProperty('vec4', 'vVeil'),
     glow = varyingProperty('vec3', 'vGlow')
   material.setupPosition = () => {
     const bump = attribute('relief', 'vec4')
     const ink = attribute('color', 'vec4')
-    const skull = bump.w
+    const skull = bump.w.abs()
     const bend = pose().toVar()
     positionLocal.assign(put(bend))
     const place = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.toVar()
@@ -170,6 +193,8 @@ export function skin(
       // A face this bright has no features left. It takes less of the light.
       .mul(skull.mul(-0.62).add(1))
       .toVar()
+    // So does the hand that did it, or there would be no hand.
+    struck.divAssign(struck.r.max(struck.g).max(struck.b).mul(0.55).add(1))
     cast.assign(tone.mul(struck.add(1)).mul(ink.rgb))
     blow.assign(struck.mul(0.2))
     trim.assign(
@@ -179,7 +204,7 @@ export function skin(
         .mul(fold)
         .mul(mix(float(0.95), float(0.55), skull)),
     )
-    edge.assign(vec3(facing, n.dot(light.key), skull))
+    edge.assign(vec4(facing, n.dot(light.key), skull, takes(bump)))
     if (veiled) {
       // How light a panel was only matters here, so a pixel gets its height.
       const wear = attribute('veil', 'vec4')
@@ -197,15 +222,16 @@ export function skin(
   material.colorNode = Fn(() => {
     const paint = materialColor.rgb.toVar()
     face?.paint(paint)
+    if (!veiled) repaint(paint, edge.w, dye)
     // White cloth has nowhere left to go when the light finds it, and turns into
     // a hole in the picture. Keep some of it back, so a fold still has a shape.
     // Most of her colour is in the cloth itself and not in the sheet over it.
-    const dye = paint.mul(cast).toVar()
-    const white = smoothstep(0.5, 0.86, dye.r.min(dye.g).min(dye.b)).mul(edge.z.oneMinus()).toVar()
+    const tone = paint.mul(cast).toVar()
+    const white = smoothstep(0.5, 0.86, tone.r.min(tone.g).min(tone.b)).mul(edge.z.oneMinus()).toVar()
     paint.mulAssign(white.mul(-0.13).add(1))
     // Black cloth gives back nothing but its edge, so its edge has to be drawn
     // for it, or the night takes the leg.
-    const dark = smoothstep(0.08, 0.3, dye.r.max(dye.g).max(dye.b))
+    const dark = smoothstep(0.08, 0.3, tone.r.max(tone.g).max(tone.b))
       .oneMinus()
       .mul(edge.z.oneMinus())
       .toVar()
@@ -334,6 +360,7 @@ export function reflection(
   { world }: Skin,
   paint: T.Texture,
   radius: number,
+  dye: Dye,
   veiled = false,
 ) {
   const material = new T.MeshBasicNodeMaterial({
@@ -343,10 +370,12 @@ export function reflection(
     toneMapped: false,
   })
   const under = varyingProperty('vec3', 'vUnder'),
+    cloth = varyingProperty('float', 'vCloth'),
     veil = varyingProperty('vec2', 'vDim')
   material.customProgramCacheKey = () => 'VesperGloss:' + body.uuid
   material.vertexNode = Fn(() => {
     under.assign(world().mul(vec3(1, -1, 1)))
+    cloth.assign(takes(attribute('relief', 'vec4')))
     if (veiled) veil.assign(vec2(attribute('veil', 'vec4').x, positionGeometry.y))
     return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(under, 1))
   })()
@@ -355,7 +384,8 @@ export function reflection(
     const sight = under.sub(cameraPosition)
     const floor = cameraPosition.add(sight.mul(cameraPosition.y.div(cameraPosition.y.sub(under.y))))
     Discard(floor.xz.length().greaterThan(radius).or(under.y.greaterThan(0)))
-    const paint = veiled ? mix(materialColor.rgb, sky(veil.y), veil.x) : materialColor.rgb
+    const paint = (veiled ? mix(materialColor.rgb, sky(veil.y), veil.x) : materialColor.rgb).toVar()
+    if (!veiled) repaint(paint, cloth, dye)
     // The higher a limb is, the more the sky behind it shows through instead.
     // By her belt there is nothing left of her, which is where she is cut off.
     const left = under.y

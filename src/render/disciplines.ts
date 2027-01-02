@@ -346,10 +346,11 @@ function boxer(p: Shape, s: StagePose) {
       add(p.armL, pass, -0.114, 0.082, -0.062)
       break
     case 'straight':
-      move(p.chest, hit, 21, 56, -8)
+      move(p.chest, hit, 24, 58, -8)
       move(p.armL, load, 0.156, 1.341, 0.292)
-      add(p.armR, hit, 0.025, 0.022, -0.04)
+      add(p.armR, hit, 0.025, 0.022, 0.006)
       add(p.hip, coil, 0.05, -0.078, -0.047)
+      add(p.hip, hit, 0, -0.01, 0.03)
       break
     case 'shovel':
       move(p.hip, hit, 0.043, 0.531, 0.193 - 0.19 * space)
