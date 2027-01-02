@@ -428,7 +428,7 @@ export class Fight {
     this.options = o
     this.bot = o.bot ?? 'idle'
     this.seed = o.seed ?? Math.floor(Math.random() * 4294967296)
-    this.cpu = new Corner(o.difficulty, o.style, o.edge)
+    this.cpu = new Corner(o.difficulty, o.style, o.edge, o.hero)
     this.players = this.create()
     this.start()
   }
@@ -1061,7 +1061,8 @@ export class Fight {
         p.dashX = p.queuedX
         p.dashZ = p.queuedZ
         p.dashBuffer = 0
-        p.dashWait = 20
+        // Giving ground takes longer to gather for than taking it.
+        p.dashWait = p.dashX < -0.2 ? 30 : 20
         p.sprint = 0
         if (p.id === 'rumi' && p.dashX > -0.4) {
           p.flow = 1

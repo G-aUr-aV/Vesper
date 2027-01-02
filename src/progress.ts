@@ -255,7 +255,7 @@ export type Run = {
   full?: number
 }
 // What a Survival win gives back.
-export const MEND = 300
+export const MEND = 480
 export function begin(track: Track, hero: Playable, level: Difficulty): Run {
   return { track, stage: 0, hero, level, hp: HP, meter: 24, out: false, cleared: false }
 }
