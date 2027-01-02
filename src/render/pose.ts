@@ -1,6 +1,7 @@
 import { Vector3 as V, Euler, Quaternion as Q, Matrix4 } from 'three/webgpu'
 import type { Bone } from 'three/webgpu'
 import { dress } from './strand.ts'
+import { correction, hand } from './limbs.ts'
 import type { Strand } from './strand.ts'
 import type { Actor } from './model.ts'
 import { isAttack, moves, legs, inFlight, SLAM, star } from '../sim/moves.ts'
@@ -93,12 +94,16 @@ export type StagePose = {
   stopped?: boolean
   // Seconds of that stop so far. The animator keeps the count.
   held?: number
+  // In the middle of somebody else's ultimate. There is no getting set again.
+  dazed?: boolean
   walled?: boolean
   // Blown off both feet, rather than swept or sat down.
   felled?: boolean
   turn?: number
   // Degrees down to the rival's eyes, or up to them.
   sight?: number
+  // How high her head is, as the last picture left it.
+  brow?: number
   // In a conversation: what her hands are doing, and how hard she is talking.
   gesture?: Gesture
   talk?: number
@@ -301,10 +306,21 @@ function impact(p: Shape, state: StagePose) {
     add(p.legR, a, 0, 0, -0.072)
     return
   }
-  const a = shock * (0.53 + 0.62 * w)
+  const late = state.dazed ? ramp(0.3 * span, span, t) : 0
+  const a = max(shock, 0.56 * late) * (0.53 + 0.62 * w)
   // A whipped head lags the ribs by a beat on the way back.
   const neck = a + (1 - ramp(0.44 * span, span, t) - shock) * 0.4 * w
   const reaction = state.reaction ?? (state.lowHit ? 'legs' : 'head')
+  // Nobody is hit with both arms held out in front of her. One folds across
+  // the ribs with the blow, and the other goes slack, trails, and is late home.
+  const s = sign,
+    folded = s > 0 ? p.armL : p.armR,
+    loose = s > 0 ? p.armR : p.armL
+  // Elbows drop with the guard, whatever her school does with them.
+  if (reaction !== 'body') {
+    move(s > 0 ? p.poleL : p.poleR, 0.8 * a, 0.45 * s, -1, -0.15)
+    move(s > 0 ? p.poleR : p.poleL, 0.8 * a, -0.6 * s, -1, -0.5)
+  }
   if (reaction === 'legs') {
     add(p.hip, a, -0.035, -0.165, -0.064)
     move(p.pel, a, 9, -24, -10)
@@ -334,21 +350,39 @@ function impact(p: Shape, state: StagePose) {
     move(p.chest, a, -11, 64 * sign, -23 * sign)
     move(p.head, neck, -12, 63 * sign, -22 * sign)
     move(near, a, 0.479 * sign, 1.085, -0.196)
-    move(far, a, -0.276 * sign, 1.166, 0.414)
+    move(far, a, -0.33 * sign, 1.03, 0.2)
   } else if (reaction === 'chin') {
     add(p.hip, a, 0, 0.032, -0.112)
     move(p.pel, a, -23, -10, 0)
     move(p.chest, a, -47, -6 * sign, 3 * sign)
     move(p.head, neck, -61, 9 * sign - 17 * w, 3 * sign + 5)
-    move(p.armL, a, 0.468, 1.34, 0.02)
-    move(p.armR, a, -0.463, 1.13, 0.26)
+    move(folded, a, 0.436 * s, 1.37, -0.06)
+    move(loose, neck, -0.42 * s, 0.9, -0.16)
+  } else if (reaction === 'crown') {
+    // Struck from above: the head is driven into the collar and the knees
+    // take what is left of it.
+    add(p.hip, a, 0.02 * sign, -0.13, -0.17)
+    move(p.pel, a, 12, -12, -4 * sign)
+    move(p.chest, a, 31, 9 * sign - 11, 9 * sign)
+    move(p.head, neck, 47, -27, 13 * sign)
+    move(folded, a, 0.155 * s, 1.07, 0.23)
+    move(loose, neck, -0.43 * s, 0.83, -0.06)
   } else {
     add(p.hip, a, 0, -0.034, -0.136)
     move(p.pel, a, -12, -14, 0)
     move(p.chest, a, -33, 15 * sign - 6, -5 * sign)
     move(p.head, neck, -51, 24 * sign, 10 * sign)
-    move(p.armL, a, 0.346, 1.04, 0.318)
-    move(p.armR, a, -0.342, 1.072, 0.037)
+    move(folded, a, 0.22 * s, 1.14, 0)
+    move(loose, neck, -0.437 * s, 0.867, -0.07)
+  }
+  if (late) {
+    // Her hands are still up in her head. In the ring they have gone.
+    const sway = sin(t * 0.19)
+    move(loose, 0.9 * late, -0.35 * s, 0.87, 0.02)
+    move(folded, 0.9 * late, 0.27 * s, 0.95, 0.13)
+    add(p.hip, late, 0.03 * sway, -0.03, 0)
+    add(p.chest, late, 5, 0, 5 * sway)
+    add(p.head, late, 12, 0, 9 * sway)
   }
   // Heavy contact knocks the back foot out from under the stance, and the
   // front one has to hurry after it.
@@ -368,7 +402,9 @@ function impact(p: Shape, state: StagePose) {
 // at full stretch: further than a neck should go, arms flung, a foot off the
 // boards. It only lasts as long as the ring holds its breath.
 function jolt(p: Shape, s: StagePose, k: number) {
-  const d = s.variation ? 1 : -1
+  const d = s.variation ? 1 : -1,
+    folded = d > 0 ? p.armL : p.armR,
+    loose = d > 0 ? p.armR : p.armL
   switch (s.reaction ?? (s.lowHit ? 'legs' : 'head')) {
     case 'legs':
       add(p.hip, k, -0.04, -0.1, -0.05)
@@ -410,24 +446,35 @@ function jolt(p: Shape, s: StagePose, k: number) {
       move(p.pel, k, -31, -9, 0)
       move(p.chest, k, -52, -8 * d, 5 * d)
       move(p.head, k, -58, -38, 12)
-      move(p.armL, k, 0.7, 1.4, -0.1)
-      move(p.armR, k, -0.55, 1.08, 0.46)
+      move(folded, k, 0.63 * d, 1.45, -0.13)
+      move(loose, k, -0.54 * d, 0.97, -0.37)
       add(p.legL, k, 0.01, 0.21, 0.07)
       add(p.ankleL, k, -24, 0, 0)
       add(p.ankleR, k, 34, 0, 0)
+      return
+    case 'crown':
+      add(p.hip, k, 0.03 * d, -0.06, -0.03)
+      move(p.pel, k, 15, -14, -6 * d)
+      move(p.chest, k, 37, 12 * d - 13, 14 * d)
+      move(p.head, k, 52, -34, 19 * d)
+      move(folded, k, 0.21 * d, 0.93, 0.27)
+      move(loose, k, -0.56 * d, 0.85, -0.27)
+      add(p.ankleR, k, 21, 0, 0)
       return
     default:
       add(p.hip, k, 0, 0.03, -0.1)
       move(p.pel, k, -21, -13, -3 * d)
       move(p.chest, k, -44, 25 * d - 5, -11 * d)
       move(p.head, k, -46, 14 * d - 34, 18 * d)
-      move(p.armL, k, 0.62, 1.37, -0.02)
-      move(p.armR, k, -0.57, 1.02, 0.4)
+      move(folded, k, 0.35 * d, 1.19, -0.17)
+      move(loose, k, -0.57 * d, 0.95, -0.33)
       add(p.legL, k, 0.02, 0.17, 0.06)
       add(p.ankleL, k, -26, 0, 0)
       add(p.ankleR, k, 23, 0, 0)
   }
 }
+// Folded in half or driven into the floor: either way she lands on her front.
+const facesDown = (r?: Reaction) => r === 'body' || r === 'crown'
 // Out on her feet. The breath goes first, then the knees, then the floor.
 function collapse(p: Shape, s: StagePose) {
   const t = s.tick
@@ -551,7 +598,7 @@ function punch(p: Shape, key: Strike, t: number, gap = 2, defended = false, timi
   if (cross || smash) move(p.armL, peak, 0.143, 1.285, 0.157)
 }
 
-function kick(p: Shape, key: Strike, t: number, gap = 2, defended = false, timing: Strike = key) {
+function kick(p: Shape, key: Strike, t: number, gap = 2, defended = false, timing: Strike = key, held = 0) {
   const m = moves[timing],
     u = t / m.start,
     b = t - m.start
@@ -633,16 +680,37 @@ function kick(p: Shape, key: Strike, t: number, gap = 2, defended = false, timin
     move(foot, rising, -22, -31, 22)
   }
   if (arc && !lift) add(leg, trail, -d * 0.72, axe ? -0.48 : round ? -0.084 : 0.026, -0.062)
-  if (axe) add(leg, bell(0.45, 1.25, u), 0.041, 0.23, 0)
+  if (axe && key !== timing) add(leg, bell(0.45, 1.25, u), 0.041, 0.23, 0)
   // At boxing range a kicker sits back into the pivot. Meet a raised
   // forearm with the shin and keep the heel just outside the target line.
   if (!knee) {
-    const ideal = wheel ? 1.25 : round ? 1.2 : axe ? 1.105 : side ? 1.29 : 1.215
+    const ideal = wheel ? 1.25 : round ? 1.2 : axe ? (key === timing ? 0.97 : 1.105) : side ? 1.29 : 1.215
     const space = clamp(ideal - gap + (defended ? 0.118 : 0), 0, 0.49)
     add(p.hip, swing, 0, 0.03 * space, -space * 0.517)
     add(support, swing, 0, 0, -space * 0.366)
     leg.z -= swing * space * (side || key === 'push' ? 1.12 : wheel ? 0.963 : 1)
     if (round || wheel) leg.y += swing * space * 0.134
+  }
+  if (axe && key === timing) {
+    // Straight up past her own ear, up on her toes, and then down: the heel
+    // meets the crown of whoever stands there on its way to the floor.
+    const home = 1 - ramp(5, m.end * 0.46, b)
+    move(leg, ramp(0.07, 0.74, u) * home, 0.07, 1.96, 0.55)
+    move(
+      leg,
+      ramp(0.7, 1, u) * home,
+      0.04,
+      defended ? 1.52 : 1.64,
+      clamp(gap - (defended ? 0.2 : 0.02), 0.72, 1.12),
+    )
+    add(leg, ramp(0.01, 0.1, held) * home, 0, -0.24, -0.02)
+    move(leg, ramp(0.5, 7, b) * home, 0.09, 0.66, 0.8)
+    move(foot, ramp(0.3, 0.6, u) * home, -52, -8, 4)
+    move(shin, swing, 0.3, 1, 0.1)
+    add(p.hip, swing, 0, 0.055, 0.12)
+    add(p.chest, bell(0.3, 1, u), -9, 0, 0)
+    add(pivotFoot, swing, 17, 0, 0)
+    add(support, swing, 0, 0.035, 0)
   }
   if (knee) {
     move(shin, swing, 0.05, 0.37, 1)
@@ -892,7 +960,7 @@ function plummet(p: Shape, s: StagePose, slam: number) {
   const how = s.reaction ?? 'head',
     d = s.variation ? 1 : -1
   impact(p, { ...s, action: 'hurt', tick: min(t, 3), damage: 1000, impact: 1 })
-  if (how === 'body') return fold(p, t, slam, d)
+  if (facesDown(how)) return fold(p, t, slam, d)
   const chin = how === 'chin',
     swept = how === 'legs'
   // Off the floor. Arms and head are late, because nothing is holding them.
@@ -1080,10 +1148,14 @@ function touchedDown(p: Shape, state: StagePose) {
   add(p.armL, compress, 0.147, -0.157, -0.083)
   add(p.armR, compress, -0.11, -0.192, -0.046)
 }
+// Launched. The stop belongs to the blow that did it, so her feet are still on
+// the boards while her chin goes up, and only then does the rest of her follow.
 function thrown(p: Shape, state: StagePose) {
-  const a =
-    ramp(-2, 6, state.tick) * (1 - 0.58 * ramp(0.37, 0.014, state.height ?? 0.45) * ramp(6, 14, state.tick))
+  const { tick: t, height = 0.45 } = state
   const flip = state.variation ? 1 : -1
+  const aloft = max(ramp(0, 7, t), ramp(0.08, 0.42, height))
+  if (aloft < 1) impact(p, { ...state, action: 'hurt', damage: 1000, impact: max(0.85, state.impact ?? 0) })
+  const a = aloft * (1 - 0.58 * ramp(0.37, 0.014, height) * ramp(6, 14, t))
   move(p.hip, a, 0, 0.714, -0.033)
   move(p.pel, a, -36, 20 * flip, 11)
   move(p.chest, a, -57, 16 * flip, 9)
@@ -1096,6 +1168,16 @@ function thrown(p: Shape, state: StagePose) {
   move(p.armR, a, -0.396, 1.195, -0.273)
   move(p.ankleL, a, -33, 5, -4)
   move(p.ankleR, a, -14, -21, -6)
+  // Hit again on the way down, she folds round the blow or is thrown open by it.
+  const again = aloft * ramp(0.01, 0.08, state.held ?? 0) * (1 - ramp(0, 9, t))
+  const way = facesDown(state.reaction) ? -1 : 1
+  add(p.hip, again, 0, 0.02, -0.07)
+  add(p.chest, again, -19 * way, 17 * flip, 9 * flip)
+  add(p.head, again, -21 * way, 15 * flip, 11 * flip)
+  add(p.armL, again, 0.04, 0.24, -0.06 * way)
+  add(p.armR, again, -0.05, -0.16, -0.12 * way)
+  add(p.legL, again, 0, -0.12, 0.05)
+  add(p.legR, again, 0, 0.14, -0.05)
 }
 function showcase(p: Shape, state: StagePose, k: boolean) {
   const u = state.clock * 2.9,
@@ -1291,6 +1373,16 @@ function regard(p: Shape, state: StagePose) {
             : 0
   if (hold) p.head.x += hold * clamp(state.sight ?? 0, -32, 36)
 }
+// Every blow to the head goes to where that head is.
+function homeIn(p: Shape, move: Strike, t: number, brow: number) {
+  const { start, end } = moves[move],
+    b = t - start
+  const lift = correction(move, brow) * ramp(0.4, 1, t / start) * (1 - ramp(3, 0.45 * (end - start), b))
+  const limb = hand[move]
+  const q = /Hand|Arm/.test(limb) ? (limb[0] === 'L' ? p.armL : p.armR) : limb[0] === 'L' ? p.legL : p.legR
+  q.y += lift
+  p.hip.y += 0.24 * lift
+}
 // Where a hand comes down to hold her up.
 const posted = new Set<string>(['sunwheel', 'rasteira', 'down'])
 const laidOut = [...tucked, ['Hips', 0.09], ['UpperChest', 0.1]] as const
@@ -1303,6 +1395,7 @@ export class Animator {
   lastState = ''
   lastTick = 0
   held = 0
+  target?: number
   blend = 0
   blendDuration = 0
   first = true
@@ -1477,9 +1570,12 @@ export class Animator {
     else if (isAttack(action)) {
       const base = poseStrike[action]?.base ?? action
       if ((legs as readonly string[]).includes(base))
-        kick(raw, base, tick, state.gap, state.defended, action)
+        kick(raw, base, tick, state.gap, state.defended, action, state.held)
       else punch(raw, base, tick, state.gap, state.defended, action)
       poseStrike[action]?.pose(raw, state)
+      // The eye stays on the target until the blow lands, and not after.
+      if (tick < moves[action].start) this.target = state.brow
+      if (this.target) homeIn(raw, action, tick, this.target)
     } else if (action === 'show') {
       if (state.gesture) converse(raw, state, actor.id)
       else showcase(raw, state, k)
@@ -1645,7 +1741,7 @@ export class Animator {
         figure.position.add(shift.applyQuaternion(figure.quaternion))
         figure.quaternion.multiply(q)
       }
-      this.settle(state.reaction === 'body' ? facedown : laidOut)
+      this.settle(facesDown(state.reaction) ? facedown : laidOut)
     }
     figure.updateMatrixWorld(true)
     for (const strand of this.strands) strand.step(dt, clock, instant || this.first, this.wind)

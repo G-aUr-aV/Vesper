@@ -334,6 +334,11 @@ export class Stage {
     const across = Math.hypot(to[12] - from[12], to[14] - from[14])
     return (Math.atan2(from[13] - to[13], max(0.5, across)) * 180) / PI
   }
+  // The middle of her head above the boards. Nothing until it has been drawn once.
+  private brow(i: number) {
+    const m = this.pair[i].bones.Head.matrixWorld.elements
+    return m[13] > 0.3 ? m[13] + 0.1 * m[5] + 0.03 * m[9] : undefined
+  }
   point(x: number, y: number) {
     this.aimX = x
     this.aimY = y
@@ -742,9 +747,11 @@ export class Stage {
         damage: p.damage,
         variation: p.variation,
         lowHit: p.lowHit,
+        dazed: g.sequence?.kind === 'ultimate' && g.sequence.side !== p.side,
         reaction: p.reaction,
         impact: p.impact,
-        stopped: g.freeze > 0 && p.tick === 0,
+        // A heel that comes down on somebody goes on pressing through the stop.
+        stopped: g.freeze > 0 && (p.tick === 0 || (p.action === 'axe' && g.players[1 - p.side].beaten)),
         walled: p.walled,
         felled: p.felled,
         gap: apart(g, alpha),
@@ -752,6 +759,7 @@ export class Stage {
         guardLow: p.guardLow,
         turn: win ? -20 * ease(40, 100, g.elapsed) : 0,
         sight: this.sight(p.side),
+        brow: this.brow(1 - p.side),
       },
       dt,
       turned,
