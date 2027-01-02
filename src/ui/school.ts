@@ -13,12 +13,16 @@ const held: Record<Device, Record<string, string>> = {
   touch: { '>': 'Stick →', v: 'Stick ↓', G: 'Guard', '!': 'Dash' },
 }
 // “Hold [G]” becomes the key that guards on whatever is in the player's hands.
-export const spell = (text: string, device: Device, hero: Identity) => {
+function instruction(text: string, device: Device, hero: Identity, markup: boolean) {
   const labels: Record<string, string> = { ...codes(device, hero), ...held[device] }
-  return text.replace(/\[(.)\]/g, (_, k) => `<kbd${k === 'X' ? ' class="x"' : ''}>${labels[k]}</kbd>`)
+  return text.replace(/\[(.)\]/g, (_, k) => {
+    const label = labels[k]
+    if (!markup) return label
+    return `<kbd${k === 'X' ? ' class="x"' : ''}>${label}</kbd>`
+  })
 }
-export const plain = (text: string, device: Device, hero: Identity) =>
-  spell(text, device, hero).replace(/<[^>]+>/g, '')
+export const spell = (text: string, device: Device, hero: Identity) => instruction(text, device, hero, true)
+export const plain = (text: string, device: Device, hero: Identity) => instruction(text, device, hero, false)
 const praise = [
   'That’s it',
   'Clean',

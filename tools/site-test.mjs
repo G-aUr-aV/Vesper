@@ -108,13 +108,14 @@ async function phonePractice() {
     const stick = await point(1, '#stick', 0.8, 0.2)
     const kick = await point(2, '#padD', 0.5, 0.5)
     await touch('touchStart', await point(1, '#stick', 0.5, 0.5))
-    await touch('touchMove', stick)
-    await mobile.waitForFunction(() => document.querySelector('#chain .done'), null, { timeout: 3000 })
-    await touch('touchStart', stick, kick)
+    // Queue both fingers before waiting for a render. On software WebGL, a
+    // round trip through the HUD can outlast the aerial attack window.
+    await Promise.all([touch('touchMove', stick), touch('touchStart', stick, kick)])
     await mobile.waitForFunction(() => document.querySelector('#route').textContent === 'Connected', null, {
       timeout: 3000,
     })
     await touch('touchEnd')
+    assert.equal(await mobile.locator('#chain .done').count(), 2, name)
     assert.match(await mobile.locator('#hp1').getAttribute('style'), /scaleX\(0\./)
     await mobile.screenshot({ path: '.temp/packaged-' + hero + '.jpg', quality: 93 })
     await tap('pause')
