@@ -113,6 +113,8 @@ export class Stage {
   snapFrame = true
   time = 0
   outro = 0
+  // How much of an entrance the camera is still showing.
+  entrance = 0
   aimX = 0
   aimY = 0
   mood = 0
@@ -291,7 +293,7 @@ export class Stage {
   reset() {
     for (const obj of this.active) obj.anim.reset()
     this.fx.reset()
-    this.outro = this.gloom = this.drop = this.shock = 0
+    this.outro = this.entrance = this.gloom = this.drop = this.shock = 0
     this.blow = -1
     this.take = ''
     this.spelled = false
@@ -1024,11 +1026,12 @@ export class Stage {
     }
     // Character entrances have two controlled camera cuts. The first and
     // last live frames always use the normal side view for input clarity.
+    this.entrance = 0
     if (!this.reduced && game.phase === 'intro' && game.limit > 120 && game.elapsed < 126) {
       const t = game.elapsed + s,
         side = t < 56 ? 0 : 1,
         actor = side ? b : a
-      const dolly = 1 - ease(97, 126, t)
+      const dolly = (this.entrance = 1 - ease(97, 126, t))
       const local = t - (side ? 56 : 0)
       const turn = side ? 1 : -1
       const angle = PI * 0.5 - game.bearing + turn * (1.25 - 0.32 * ease(0, 58, local))
@@ -1438,7 +1441,8 @@ export class Stage {
     }
     if (!this.play) {
       const won = game?.phase === 'result' && !this.rig ? ease(0, 0.6, this.outro) : 0
-      this.env.frame(this.cam, won, this.pair[game?.result ?? 0].bones.Head.matrixWorld)
+      const star = won || !game ? (game?.result ?? 0) : game.elapsed < 56 ? 0 : 1
+      this.env.frame(this.cam, won || this.entrance, this.pair[star].bones.Head.matrixWorld)
     }
     this.lastGame = game
     lensing.push.value = this.shock
