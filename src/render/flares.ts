@@ -1125,12 +1125,9 @@ export class Flares {
     }
   }
   /** Nothing but the bodies, for a frame that's drawn in ink. */
-  hide(actors: Actor[], drawn: boolean) {
+  hide() {
     this.sparks.mesh.visible = false
     light.flashColor.value.setScalar(0)
-    // Ink is ink, whatever she wears. Only the light along her edges is left to
-    // the paper, or a white coat would come apart into scraps.
-    for (const actor of actors) actor.material.color.setScalar(drawn ? 0.52 : 1)
   }
   update(
     actors: Actor[],

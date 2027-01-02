@@ -27,7 +27,7 @@ function beginner(c, g, s) {
     s.wait = 12
     if (s.k === keys.length) Object.assign(s, { k: 0, wait: 90 })
   } else if (id === 'answer') {
-    const open = q.action === 'stagger' && q.tick > 3
+    const open = c.ask(g)[0] === 'A'
     pad.block = !open
     if (open && !s.k++) pad.buttons.push('A')
     if (!open) s.k = 0

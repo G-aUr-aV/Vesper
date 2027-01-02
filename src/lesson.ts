@@ -1,6 +1,6 @@
 import { HALF, idle } from './sim/fight.ts'
 import type { Cue, Fight, Input } from './sim/fight.ts'
-import { moves, roster } from './sim/moves.ts'
+import { moves, roster, yields } from './sim/moves.ts'
 import type { Button, Identity } from './sim/moves.ts'
 
 // A playable first fight. Nine short steps with a partner who sets up each
@@ -35,7 +35,7 @@ export const steps: Step[] = [
     id: 'answer',
     title: 'Hit back',
     goal: 1,
-    text: () => 'Keep [G] held. When you see “Opening”, let go and tap [A].',
+    text: (_, r) => `Guard ${name(r)}’s heavy blow. As it lands, let go of [G] and tap [A].`,
   },
   {
     id: 'throw',
@@ -68,8 +68,8 @@ const slips = {
   stand: 'Let go of [v]. Stand tall to stop these.',
   low: 'That one was low. Hold [v] as well.',
   both: 'Hold both, [v] and [G].',
-  first: 'Block first. Hold [G].',
-  sooner: 'Let go of [G] sooner, then tap [A].',
+  first: 'Guard it first. Hold [G] until it lands.',
+  sooner: 'Sooner. Let go of [G] and tap [A] at once.',
   blocked: 'She blocked it. Hold [G] and tap [A] to throw.',
   far: 'Too far. Step closer first.',
   dash: 'Tap [!] the moment it lands.',
@@ -118,7 +118,7 @@ export class Course {
   /** Commands to light up on the touch pad right now. */
   ask(g: Fight): string[] {
     if (this.praise) return []
-    const [p, q] = g.players
+    const [p] = g.players
     switch (this.step.id) {
       case 'walk':
         return ['>']
@@ -129,7 +129,7 @@ export class Course {
       case 'low':
         return ['v', 'G']
       case 'answer':
-        return q.action === 'stagger' ? ['A'] : ['G']
+        return this.turn(g) ? ['A'] : ['G']
       case 'throw':
         return g.distance > 1 ? ['>'] : p.guarding ? ['A'] : ['G', 'A']
       case 'surge':
@@ -150,6 +150,10 @@ export class Course {
       p.canChain &&
       !p.blocked
     )
+  }
+  /** Her heavy blow has just met the guard, and there is still time to answer. */
+  private turn(g: Fight) {
+    return this.missed && g.beat - this.openedAt < 16 && !this.praise
   }
   private linking(g: Fight) {
     const p = g.players[0]
@@ -174,7 +178,7 @@ export class Course {
       case 'low':
         return swinging && !(p.guarding && p.guardLow) ? 0.3 : 1
       case 'answer':
-        return q.action === 'stagger' && g.beat - this.openedAt < 40 ? 0.3 : 1
+        return this.turn(g) ? 0.16 : 1
       case 'surge':
         return this.linking(g) ? 0.06 : g.beat - this.surged < 26 ? 0.55 : 1
       case 'break':
@@ -210,10 +214,9 @@ export class Course {
       approach()
       this.swing(g, pad, 'C', 96)
     } else if (id === 'answer') {
-      // The same jab twice in a row bounces off a guard and leaves her open.
+      // One slow, heavy blow at a time, with room to answer it.
       approach()
-      const resting = g.beat - this.openedAt < 90
-      if (!resting && !p.beaten) this.swing(g, pad, 'A', 36)
+      if (!p.beaten) this.swing(g, pad, 'D', 104)
     } else if (id === 'throw') {
       pad.block = this.t > 24
     } else if (id === 'break') {
@@ -308,11 +311,11 @@ export class Course {
       return
     }
     if (id === 'answer') {
-      if (c.event === 'opening' && c.side === 0) {
+      if (c.event === 'clash' && c.side === 1 && key && yields(key)) {
         this.openedAt = g.beat
         this.missed = true
       } else if (c.event === 'hit' && c.side === 1) this.trip('first')
-      else if ((c.event === 'hit' || c.event === 'grab') && c.side === 0 && g.beat - this.openedAt < 60) {
+      else if ((c.event === 'hit' || c.event === 'grab') && c.side === 0 && g.beat - this.openedAt < 40) {
         this.count++
         this.missed = false
       }
@@ -360,7 +363,7 @@ export class Course {
     } else if (id === 'guard') {
       // A crouched guard ducks a high blow, which looks like nothing happened.
       if (p.guarding && p.guardLow && q.active) this.trip('stand')
-    } else if (id === 'answer' && this.missed && g.beat - this.openedAt > 46) {
+    } else if (id === 'answer' && this.missed && g.beat - this.openedAt > 40) {
       this.missed = false
       this.trip('sooner')
     } else if (id === 'surge') {
@@ -406,7 +409,7 @@ const patience = 4
 const advice: Record<Skill, string> = {
   guard: 'Hold [G] to block. It costs nothing.',
   low: 'To stop a low kick, hold [v] and [G].',
-  answer: '“Opening”? Let go of [G] and tap [A].',
+  answer: '“Your turn”? Let go of [G] and tap [A] at once.',
   throw: 'To throw a blocker, step in, hold [G] and tap [A].',
   surge: 'Tap [!] as a heavy blow lands, then keep hitting.',
   break: 'Caught in a combo? Hold [G] and tap [!].',
@@ -476,12 +479,10 @@ export class Coach {
           this.did('art')
         else if (c.event === 'wrongGuard' && c.move && moves[c.move].level === 'low') this.need.low++
         else if (c.event === 'clash') this.need.throw++
-        else if (c.event === 'opening') {
-          this.openedAt = g.beat
-          this.need.answer++
-        } else if (c.event === 'hit') {
+        else if (c.event === 'opening') this.openedAt = g.beat
+        else if (c.event === 'hit') {
           this.need.throw = 0
-          if (g.beat - this.openedAt < 60) this.did('answer')
+          if (g.beat - this.openedAt < 40) this.did('answer')
           if (
             c.move &&
             moves[c.move].power >= 96 &&
@@ -494,6 +495,10 @@ export class Coach {
       } else if (c.event === 'clash' && c.move) {
         this.did('guard')
         if (moves[c.move].level === 'low') this.did('low')
+        if (yields(c.move)) {
+          this.openedAt = g.beat
+          this.need.answer++
+        }
       } else if (c.event === 'hit') {
         this.need.guard++
         // Whoever is hitting back is no longer hiding behind her guard.
@@ -513,7 +518,7 @@ export class Coach {
       this.quiet = g.beat + 420
     }
     if (this.current || g.beat < this.quiet || g.beat < 150) return
-    const enough: Tally = { guard: 7, low: 2, answer: 2, throw: 5, surge: 3, break: 1, art: 1, ultimate: 1 }
+    const enough: Tally = { guard: 7, low: 2, answer: 3, throw: 5, surge: 3, break: 1, art: 1, ultimate: 1 }
     const pick = skills.find(
       (s) =>
         this.need[s] >= enough[s] &&

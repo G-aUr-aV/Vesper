@@ -10,6 +10,8 @@ import {
   directional,
   finales,
   armored,
+  EMPTY,
+  guardStun,
   closes,
   crushes,
   fells,
@@ -47,6 +49,9 @@ export const HP = 1600,
 const GUARD_DANGER = 72
 // Half a focus bar buys one answer: press an advantage or escape a beating.
 export const HALF = 50
+// When the shock of a break reaches out. Whoever cut her string short to guard
+// by then keeps her feet.
+const SHOCK = 8
 export const TIP = 0.8
 const PETAL = 34
 // How long a grip can still be broken, a little over a quarter of a second.
@@ -782,12 +787,12 @@ export class Fight {
       if (p.flow && age > 150) p.flow = 0
     } else if (p.id === 'elara') {
       const gap = length(p, q.prev)
-      p.flow = gap > 1.04 && gap < 1.5 ? 1 : 0
+      p.flow = gap > 1.24 && gap < 1.46 ? 1 : 0
     } else if (p.id === 'rumi') {
       if (p.flow && age > 20) p.flow = 0
     } else if (p.id === 'zuri') {
       if (p.flow && age > 90) p.flow = 0
-    } else if (p.id === 'tara' && !p.flow && age > 290) {
+    } else if (p.id === 'tara' && !p.flow && age > 400) {
       p.flow = 1
       this.cue('trait', p.side)
     } else if (p.id === 'vesper') this.afterlight(p, q)
@@ -839,7 +844,7 @@ export class Fight {
     if (q.id !== 'tara' || !q.flow || q.airborne || !isAttack(q.action) || !armored(q.action)) return false
     const m = moves[q.action]
     return (
-      q.tick >= 3 &&
+      q.tick >= 7 &&
       q.tick < m.start + m.active &&
       moves[move].level !== 'low' &&
       !moves[move].special &&
@@ -978,7 +983,7 @@ export class Fight {
           : was === 'parry'
             ? p.tick >= 25
             : was === 'burst'
-              ? p.tick >= (p.blocked ? 38 : p.connected ? 22 : 30)
+              ? p.tick >= (p.blocked ? EMPTY : p.connected ? 22 : 30)
               : was === 'step'
                 ? p.tick >= (p.surging ? 11 : 14)
                 : was === 'landing'
@@ -1134,7 +1139,7 @@ export class Fight {
       p.sprint = 0
       p.forward *= 0.48
       p.lateral *= 0.48
-      if (action === 'burst' && p.tick === 5) this.reach.push(() => this.blast(p, q))
+      if (action === 'burst' && p.tick === SHOCK) this.reach.push(() => this.blast(p, q))
       if (isAttack(action)) {
         const m = moves[action]
         // The turn locks during commitment. Straight attacks can be
@@ -1424,7 +1429,7 @@ export class Fight {
       q.divedAt = p.leaptAt
     }
     q.slam = !blocked && !q.walled && !q.airborne && !launches(move) && (heavy(move) || counter)
-    q.damage = blocked ? max(6, Math.round(0.36 * m.stun)) : m.stun + (counter ? 4 : 0) + (tip ? 2 : 0)
+    q.damage = blocked ? guardStun(move) : m.stun + (counter ? 4 : 0) + (tip ? 2 : 0)
     if (opening) {
       // A predictable strike bounces off the guard. No string cancel.
       // Leave time to answer with any school's first strike at close range.

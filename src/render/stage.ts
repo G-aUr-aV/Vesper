@@ -24,6 +24,16 @@ import { star, counterpart, finales, identities, isAttack, moves, roster } from 
 import type { Identity } from '../sim/moves'
 
 const { sin, cos, PI, max, min, exp } = Math
+/** How far the camera walks around each signature when it is shown off, in radians. */
+const stroll: Record<Identity, number> = {
+  kaia: 0.12,
+  elara: 0.8,
+  rumi: 0.3,
+  zuri: 0.8,
+  veyra: 0.55,
+  tara: 0.34,
+  vesper: 0.5,
+}
 const clamp = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n))
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 function ease(a: number, b: number, t: number) {
@@ -115,6 +125,8 @@ export class Stage {
   outro = 0
   // How much of an entrance the camera is still showing.
   entrance = 0
+  // How far the last blow has carried her off while time still stands.
+  adrift = 0
   aimX = 0
   aimY = 0
   mood = 0
@@ -297,7 +309,7 @@ export class Stage {
   reset() {
     for (const obj of this.active) obj.anim.reset()
     this.fx.reset()
-    this.outro = this.entrance = this.gloom = this.drop = this.shock = 0
+    this.outro = this.entrance = this.gloom = this.drop = this.shock = this.adrift = 0
     this.blow = -1
     this.take = ''
     this.spelled = false
@@ -423,13 +435,16 @@ export class Stage {
     const tall = this.aspect < 0.93
     const base = k ? -0.18 : 2.976
     view.angle = lerp(view.angle, view.target, this.reduced ? 1 : blend(dt, 22))
-    const bearing = base + view.angle
-    const height = tall
-      ? max(3.96, 1.94 / this.aspect)
-      : max(this.height < 540 ? 2.45 : 2.32, 2.84 / this.aspect)
-    const offset = tall ? 0 : min(1.38, height * this.aspect * 0.225)
-    const center = tall ? 0.94 - height * 0.21 : this.height < 540 ? 0.764 : 0.808
     const active = view.tick < moves[art].end
+    // The camera walks around a signature, so the limb that lands is seen whole
+    // and not end on.
+    const walk = active && !this.reduced ? sin((PI * view.tick) / moves[art].end) : 0
+    const bearing = base + view.angle + walk * stroll[actor.id]
+    const height =
+      (tall ? max(3.96, 1.94 / this.aspect) : max(this.height < 540 ? 2.45 : 2.32, 2.84 / this.aspect)) *
+      (1 + walk * 0.1)
+    const offset = tall ? 0 : min(1.38, height * this.aspect * 0.225) * (1 - walk * 0.34)
+    const center = tall ? 0.94 - height * 0.21 : this.height < 540 ? 0.764 : 0.808
     // Rumi's working guard covers her face. Here she lowers it for company.
     const action = active ? art : actor.id === 'rumi' ? 'show' : 'ready'
     const tick = active ? view.tick : 0
@@ -813,6 +828,25 @@ export class Stage {
         voice: this.voice(p.side),
       }),
     )
+  }
+  // The blow that ends it stops the clock while they still touch, and two bodies
+  // print as one. She leaves it a little before the match does, and the match
+  // catches up with her.
+  private part(g: Fight, dt: number) {
+    const lost = g.phase !== 'fight' && g.finishKO && g.result !== null ? g.players[1 - g.result] : null
+    if (!lost || lost.felled) {
+      this.adrift = 0
+      return
+    }
+    const { position: her } = this.pair[lost.side].figure,
+      { position: by } = this.pair[1 - lost.side].figure
+    const dx = her.x - by.x,
+      dz = her.z - by.z
+    const gap = Math.hypot(dx, dz) || 1
+    const struck = this.blow < 0 || this.blow > INK
+    this.adrift = struck ? min(max(0, 1.28 - gap), this.adrift + dt * 2.6) : 0
+    her.x += (dx / gap) * this.adrift
+    her.z += (dz / gap) * this.adrift
   }
   // A falling fighter can extend well past her root. Track only the
   // outward displacement and lead the camera's damping by a few ticks.
@@ -1422,6 +1456,7 @@ export class Stage {
       if (game.phase === 'result') this.outro += dt
       const frozen = game.freeze > 0
       for (const p of game.players) this.position(p, s, game, dt * game.rate)
+      this.part(game, dt)
       // The last picture is the winner's. Upright it closes in on her sooner,
       // and a stray boot in the corner would be all there was of the other.
       const hers = game.phase === 'finish' && game.matchOver && this.aspect < 0.93 && game.elapsed > 108
@@ -1512,8 +1547,19 @@ export class Stage {
       this.env.drawing.aim(this.cam, dt, game ? near + 0.9 : height, this.spoken())
     }
     // The sparks of the blow before belong to the evening, and she has left it.
-    if (lensing.ink.value || this.alone) this.fx.hide(this.pair, lensing.ink.value > 0)
-    if (show) this.env.render(this.gl, this.cam)
+    if (lensing.ink.value || this.alone) this.fx.hide()
+    if (show) this.develop()
+  }
+  /** One picture. In ink a body takes no light at all but what runs along its edges. */
+  private develop() {
+    const { day, shade } = light
+    if (!lensing.ink.value) return this.env.render(this.gl, this.cam)
+    const held = [day.value.toArray(), shade.value.toArray()]
+    day.value.setScalar(0)
+    shade.value.setScalar(0)
+    this.env.render(this.gl, this.cam)
+    day.value.fromArray(held[0])
+    shade.value.fromArray(held[1])
   }
   /** The same moment again, at the size of a poster. The screen gets its own back. */
   poster(edge: number, take: (canvas: HTMLCanvasElement) => void) {
@@ -1522,11 +1568,11 @@ export class Stage {
     const k = min(edge, this.limit) / max(width, height)
     gl.setSize(Math.round(width * k), Math.round(height * k), false)
     for (const actor of this.pair) actor.detail(2)
-    this.env.render(gl, this.cam)
+    this.develop()
     take(canvas)
     gl.setSize(width, height, false)
     this.setDetail(false)
-    this.env.render(gl, this.cam)
+    this.develop()
   }
   private get limit() {
     const backend = this.gl.backend as any

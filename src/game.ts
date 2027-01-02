@@ -434,6 +434,7 @@ export class Game {
     this.sound.cast(hero, rival)
     this.wear(...tape.looks)
     this.hud.seat = this.sound.localSide = tape.seat
+    this.hud.remote = tape.billing.kind === 'online'
     cinema.open()
     if (tape.billing.kind === 'online')
       for (const side of [0, 1]) el('side' + side).textContent = tape.seat === side ? 'You' : 'Rival'
@@ -446,6 +447,7 @@ export class Game {
     this.cinema = null
     cinema!.shut()
     this.hud.seat = this.sound.localSide = 0
+    this.hud.remote = false
     this.wipe()
     if (!session) {
       this.home()
@@ -467,6 +469,7 @@ export class Game {
     this.connection?.stop()
     this.connection = undefined
     this.hud.seat = this.sound.localSide = 0
+    this.hud.remote = false
     this.sound.network = false
     el('match').classList.remove('watching', 'online')
     this.progress.run = null
@@ -599,6 +602,7 @@ export class Game {
       this.connection = undefined
       this.sound.network = false
       this.hud.seat = this.sound.localSide = 0
+      this.hud.remote = false
     }
     this.sound.unlock()
     this.controls.clear()
@@ -638,7 +642,7 @@ export class Game {
     if (run) this.dress(run)
     else this.outfit()
     el('sessionInfo').hidden = !run
-    if (run) el('sessionInfo').textContent = place(run) + ' / ' + this.hud.arenaName
+    if (run) el('sessionInfo').textContent = place(run) + ' · ' + this.hud.arenaName
     this.dtAccum = 0
     front().hidden = true
     el('match').hidden = false
@@ -683,6 +687,7 @@ export class Game {
     el('snack').hidden = true
     this.dtAccum = 0
     this.hud.seat = this.sound.localSide = data.seat
+    this.hud.remote = true
     this.sound.network = true
     this.hud.arenaName = arenas[data.arena].name
     this.frames = this.samples = 0
@@ -1724,7 +1729,7 @@ export class Game {
           const input = lab.demo ? command(lab.demo, lab.frame) : this.controls.take(0)
           if (!input) {
             this.resetLab()
-            this.alert('Your turn')
+            this.alert('Now you try')
             break
           }
           const prev = lab.history.at(-1)

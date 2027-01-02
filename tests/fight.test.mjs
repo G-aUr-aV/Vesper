@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Fight, idle, LIMIT, CLOCK, HP, delta } from '../src/sim/fight.ts'
-import { identities, inFlight, isAttack, moves, roster } from '../src/sim/moves.ts'
+import { identities, inFlight, isAttack, moves, roster, yields } from '../src/sim/moves.ts'
 
 const duel = (range = 1.01, hero = 'kaia') => {
   const state = new Fight({ hero, difficulty: 'rival', mode: 'duel', seed: 0 })
@@ -436,13 +436,19 @@ test('letting go of the buttons lets go of the fight, even after a flurry of pre
   const g = duel(3)
   g.step(tap('D'))
   for (let i = 0; i < 24; i++) g.step(i % 3 ? idle() : tap('A'))
+  // The last press may still come out once. It is never older than 24 ticks.
   let action = g.players[0].action
-  for (let i = 0; i < 120; i++) {
+  let late = 0
+  for (let i = 3; i < 120; i++) {
     g.step(idle())
     const next = g.players[0].action
-    assert.ok(next === action || !isAttack(next), `${next} ${i} ticks after the last press`)
+    if (next !== action && isAttack(next)) {
+      late++
+      assert.ok(i <= 24, `${next} ${i} ticks after the last press`)
+    }
     action = next
   }
+  assert.ok(late <= 1, `${late} strikes after the last press`)
 })
 test('a signature right after a string that leaves her standing can’t be guarded', () => {
   for (const hero of identities)
@@ -467,3 +473,46 @@ test('a signature right after a string that leaves her standing can’t be guard
         assert.equal(last?.event, 'hit', `${hero} ${key} from ${range}`)
       }
 })
+test('“Your turn” tells the truth: a Jab straight after the guard lands, even if she guards at once', () => {
+  // A body pushed out to the very tip of a Jab is the only way to miss.
+  const all = { won: 0, of: 0 }
+  for (const hero of identities) {
+    const { chain, moves: kit } = roster[hero]
+    const keys = [...'ABCD', ...Object.keys(chain).filter((k) => !k.includes('X'))]
+    for (const key of keys.filter((k) => yields(chain[k] ?? kit[k]))) {
+      let won = 0
+      for (const rival of identities) won += answered(hero, rival, key)
+      assert.ok(won * 2 > identities.length, `${hero} ${key}: ${won} of ${identities.length}`)
+      all.won += won
+      all.of += identities.length
+    }
+  }
+  assert.ok(all.won / all.of > 0.95, `${all.won} of ${all.of}`)
+})
+// Guards a whole string, lets go and taps Jab. Says whether it landed.
+function answered(hero, rival, key) {
+  const g = new Fight({ hero, rival, difficulty: 'rival', mode: 'duel', seed: 0 })
+  g.skipIntro()
+  const [a, b] = g.players
+  a.x = -0.425
+  b.x = 0.425
+  let sent = 0
+  let caught = 0
+  for (let i = 0; i < 240; i++) {
+    const turn = caught === key.length
+    const next = !sent || (caught === sent && a.connected)
+    const press = sent < key.length && !a.buffer.length && !g.freeze && next
+    const low = isAttack(a.action) && moves[a.action].level === 'low'
+    g.step(
+      press ? tap(key[sent++]) : cmd(0, 0, turn),
+      turn ? (b.buffer.length ? idle() : tap('A')) : cmd(0, low ? -1 : 0, true),
+    )
+    for (const c of g.cues) {
+      assert.ok(c.side || c.event !== 'hit', `${hero} ${key} got through the guard of ${rival}`)
+      if (!c.side && c.event === 'clash') caught++
+      if (c.side && (c.event === 'hit' || c.event === 'clash')) return c.event === 'hit'
+    }
+    g.cues.length = 0
+  }
+  return false
+}

@@ -1,5 +1,5 @@
 import { levels } from './levels.ts'
-import { directional, isAttack, intercept, launches, moves, roster } from './moves.ts'
+import { directional, EMPTY, isAttack, intercept, launches, moves, roster } from './moves.ts'
 import type { Button, Identity, Strike } from './moves.ts'
 import type { Fight, Input, Difficulty, Side } from './fight.ts'
 
@@ -81,11 +81,12 @@ const MEASURE = 46
 // wants to fight at. Rush is how readily it dashes in behind a strike.
 // Bait is how often it gives ground to draw a miss. Flow scales how freely
 // it strings blows together, from the easiest level to the hardest, so a boxer
-// boxes even for a beginner.
+// boxes even for a beginner. Late is how many ticks slower an Ace of that school
+// reads her rival.
 type PerLevel = readonly [number, number, number, number]
 const manner: Record<
   Identity,
-  { gap: number; rush: number; bait: number; grab: number; flow: PerLevel; zeal: PerLevel }
+  { gap: number; rush: number; bait: number; grab: number; flow: PerLevel; zeal: PerLevel; late?: number }
 > = {
   kaia: { gap: 1.1, rush: 0.3, bait: 0.1, grab: 0.1, flow: [1.3, 1.25, 1.1, 1.2], zeal: [1.2, 1, 0.9, 1] },
   elara: {
@@ -93,15 +94,15 @@ const manner: Record<
     rush: 0.44,
     bait: 0.24,
     grab: 0.06,
-    flow: [1.3, 1.5, 1.2, 0.8],
-    zeal: [1.2, 1.1, 1, 1],
+    flow: [1.3, 1.5, 1.2, 1.3],
+    zeal: [1.2, 1.15, 1, 1.05],
   },
   rumi: {
     gap: 0.98,
     rush: 0.76,
     bait: 0.08,
     grab: 0.08,
-    flow: [1.5, 1.05, 1.3, 1.7],
+    flow: [1.5, 1, 1.3, 1.1],
     zeal: [0.95, 0.9, 0.8, 0.8],
   },
   zuri: {
@@ -109,7 +110,7 @@ const manner: Record<
     rush: 0.18,
     bait: 0.47,
     grab: 0.07,
-    flow: [0.3, 0.7, 1.45, 1.35],
+    flow: [0.3, 0.7, 1.45, 1.8],
     zeal: [0.75, 1, 1.1, 0.95],
   },
   veyra: {
@@ -117,16 +118,17 @@ const manner: Record<
     rush: 0.17,
     bait: 0.18,
     grab: 0.1,
-    flow: [0.6, 0.4, 0.15, 0.25],
-    zeal: [1, 0.8, 0.65, 1.25],
+    flow: [0.6, 0.3, 0.15, 0.25],
+    zeal: [1, 0.68, 0.65, 1.25],
+    late: 2,
   },
   tara: {
     gap: 1.0,
     rush: 0.22,
     bait: 0.04,
     grab: 0.22,
-    flow: [1.1, 1.55, 2, 1.4],
-    zeal: [1, 1.3, 1.25, 0.95],
+    flow: [1.3, 2.1, 2, 1.7],
+    zeal: [1.1, 1.3, 1.25, 1.05],
   },
   vesper: {
     gap: 1.28,
@@ -293,6 +295,7 @@ export class Corner {
     const rung = levels.indexOf(this.level)
     const combo = p.combo * habit.flow[rung]
     const zeal = p.aggression * habit.zeal[rung]
+    const delay = p.delay + (ace ? (habit.late ?? 0) : 0)
     this.bold += ((opponent.guarding || opponent.action === 'block' ? 0 : 1) - this.bold) / 400
     const storm = !rookie ? Math.min(1, Math.max(0, this.bold - 0.55) * 3) * this.heat : 0
     const defend = p.defend + storm * 0.4
@@ -390,7 +393,7 @@ export class Corner {
     const sidestep = opponent.action === 'step' && Math.abs(opponent.dashZ) > 0.57
     if (sidestep) {
       if (t - this.stepped > 20 && !rookie && r() < defend + this.dodges * 0.5)
-        this.wideAt = t + Math.ceil(p.delay * 0.6)
+        this.wideAt = t + Math.ceil(delay * 0.6)
       this.stepped = t
     }
     // Observe the public pose only. Never inspect the other player's inputs,
@@ -418,7 +421,8 @@ export class Corner {
       const known = this.script !== ''
       // Inside a string, the last blow already says when the next one is due.
       if (self.action === 'block' || self.action === 'guard') {
-        this.shift = t + (known ? 2 : Math.ceil(p.delay * 0.6) + Math.floor(r() * 4))
+        // An Ace has the quickest eyes as it is, so hers get no head start.
+        this.shift = t + (known ? 2 : Math.ceil(delay * (ace ? 1 : 0.6)) + Math.floor(r() * 4))
         this.shiftLow = known || r() < defend + 0.12 ? low || opponent.action === 'clinch' : self.guardLow
         // Whoever lets go in the middle of a string walks into the rest of it.
         if (known || r() < defend + 0.3) set(self.guardLow ? 'low' : 'hold', move.start + move.active + 2)
@@ -436,7 +440,7 @@ export class Corner {
         (known || breaker || r() < defend + (move.special ? 0.15 : 0) + (repeat ? 0.21 : 0))
       this.answerAt = likely
         ? t +
-          (breaker ? Math.max(p.delay * 0.6, move.start - 11) : known || repeat ? 3 : p.delay) +
+          (breaker ? Math.max(delay * 0.6, move.start - 11) : known || repeat ? 3 : delay) +
           Math.floor(r() * 4)
         : 0
       this.ambushAt = self.power === 100 && !rookie && r() < (ace ? 0.2 : 0.16) ? t + 9 : 0
@@ -692,12 +696,15 @@ export class Corner {
       if (recovery + moves[read].start <= moves[school.moves.D].start + 3) {
         io.block = true
         io.z = moves[read].level === 'mid' ? 0 : -1
-        set(io.z ? 'low' : 'hold', recovery + p.delay)
+        set(io.z ? 'low' : 'hold', recovery + delay)
         this.counterUntil = 0
         return io
       }
     }
-    const exposed = opponent.action === 'stagger' || opponent.action === 'crumple' || opponent.recovering
+    // A break that met a guard has nothing left to hide behind.
+    const empty = opponent.action === 'burst' && opponent.blocked
+    const exposed =
+      opponent.action === 'stagger' || opponent.action === 'crumple' || empty || opponent.recovering
     if (!exposed) this.openAt = -1
     else if (this.openAt < 0) {
       this.openAt = t
@@ -705,13 +712,13 @@ export class Corner {
       // over and over, has to get somebody through her first fights.
       this.missed = rookie && (opponent.action === 'stagger' || r() < 0.6)
     }
-    const noticed = exposed && !this.missed && t - this.openAt >= p.delay * 0.55
+    const noticed = exposed && !this.missed && t - this.openAt >= delay * 0.55
     const nearing = opponent.airForward > 0.6 || d < 1.35
     // See a jump once, and have a guard up by the time it lands. Somebody who
     // comes that way all the time is expected.
     if (opponent.action === 'jump' && nearing && this.leapt !== opponent.leaptAt) {
       this.leapt = opponent.leaptAt
-      this.leapAt = r() < defend + (rookie ? 0 : this.leaps * 0.6) ? t + Math.round(p.delay * 0.8) : 0
+      this.leapAt = r() < defend + (rookie ? 0 : this.leaps * 0.6) ? t + Math.round(delay * 0.8) : 0
       this.leaps = Math.min(1, this.leaps + 0.22)
     }
     if (this.leapAt && t >= this.leapAt) {
@@ -760,7 +767,7 @@ export class Corner {
       // and if it never does, go under.
       const left = isAttack(opponent.action)
         ? moves[opponent.action].end - opponent.tick
-        : opponent.damage - opponent.tick
+        : (empty ? EMPTY : opponent.damage) - opponent.tick
       const habitual = Math.abs(this.tall - 0.5) > 0.22
       if (left < moves[school.moves.A].start && !rookie) {
         // Nor is there any use hitting a guard that is up after every string.
@@ -864,7 +871,7 @@ export class Corner {
           return send('D')
         }
         // Only exploit a stance after seeing it held long enough to react.
-        const guarding = opponent.action === 'guard' && opponent.tick >= p.delay
+        const guarding = opponent.action === 'guard' && opponent.tick >= delay
         // How sure she is that the guard in front of her will stay as it is.
         const sure = guarding
           ? Math.max(0, (opponent.guardLow ? 1 - this.tall : this.tall) - 0.5) * 2 * p.wary

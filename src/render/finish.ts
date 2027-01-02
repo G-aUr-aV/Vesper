@@ -237,9 +237,9 @@ export function finish(samples: number, steps: number) {
     c.mulAssign(mix(shadow, sun, smoothstep(0.08, 0.78, l)))
     c.assign(c.clamp(0, 1))
     c.assign(mix(c, c.mul(c).mul(c.mul(-2).add(3)), contrast))
-    // Only the page itself is paper. Skin and white cloth print as solid as the rest.
+    // The page is paper and a body is ink, with a thin edge of light on it.
     If(ink.greaterThan(0), () => {
-      c.assign(mix(c, mix(dark, pale, smoothstep(0.86, 0.94, shine(c as any))), ink))
+      c.assign(mix(c, mix(dark, pale, smoothstep(0.1, 0.94, shine(c as any))), ink))
     })
     const corner = at.sub(0.5).mul(vec2(1, 0.94)).length()
     c.mulAssign(

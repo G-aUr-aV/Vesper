@@ -1530,6 +1530,8 @@ export class Animator {
       case 'fall':
         // Up off her knees is a long way for a leg to come in one frame.
         if (from === 'crumple') return 0.125
+        // A second blow may send her head right around from where the first left it.
+        if (from === 'hurt') return 0.056
         return turned ? 0.19 : interrupted || from === 'burst' ? (raised ? 0.135 : 0.104) : 0.049
       case 'crumple':
       case 'stagger':

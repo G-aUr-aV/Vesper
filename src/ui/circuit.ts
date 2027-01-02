@@ -56,7 +56,7 @@ export function circuitScreen(p: Progress, hero: Identity, tapes = 0) {
     'The circuit',
     `<div class="routes">
   <button data-do="arcade"> ${banner(arcade, 'Arcade', saved ? 'Resume · ' + stops(saved) : crowned(c) ? 'Six stages' : 'Five stages')}<span>${saved ? `Continue with ${roster[hero].name} at ${arenas[arcade].name}.` : `Follow ${roster[hero].name} from the coast to the rooftop${crowned(c) ? ', and past it' : ''}. One round decides the first two stops, then it’s best of three.`}</span></button>
-  <button data-do="survival">${banner(survival, 'Survival', streak ? 'Resume · Bout ' + (streak.stage + 1) : 'Best streak · ' + c.survival)}<span>${streak ? `Continue with ${roster[hero].name} at ${streak.hp} HP and ${streak.meter}% meter.` : `Keep your meter. Win back ${MEND} HP after each bout. One loss ends the run.`}</span></button>
+  <button data-do="survival">${banner(survival, 'Survival', streak ? 'Resume · Bout ' + (streak.stage + 1) : 'Best streak · ' + c.survival)}<span>${streak ? `Continue with ${roster[hero].name} at ${streak.hp} HP and ${streak.meter}% meter.` : `Your health and meter carry over, and a win gives back ${MEND} HP. One loss ends the run.`}</span></button>
   </div><div class="menuList">
   ${item('records', 'Medals', `<b>${c.wins} ${victories} · ${c.xp} XP</b>${icon('right')}`)}
   ${item('replays', 'Replays', `<b>${tapes || ''}</b>${icon('film')}`)}
@@ -111,11 +111,11 @@ export function cardScreen(p: Progress) {
     .join('')}</div>`
   return panel(
     endless ? 'Survival' : 'Arcade',
-    `${endless ? '' : trail}${banner(stage.arena, arenas[stage.arena].name, last ? stage.title : (endless ? 'Bout ' : 'Stage ') + n + ' · ' + (endless ? arenas[stage.arena].place : stage.title))}
-    <p class="caption">${endless ? 'Carry your remaining health and meter into the next fight.' : stage.hint}</p>
-    ${pairing(r.hero, stage.options.rival, endless ? `<b>${Math.round((100 * r.hp) / HP)}%</b><small>health</small>` : '<b>VS</b>')}
+    `<div class="bill"><div>${endless ? '' : trail}${banner(stage.arena, arenas[stage.arena].name, last ? stage.title : (endless ? 'Bout ' : 'Stage ') + n + ' · ' + (endless ? arenas[stage.arena].place : stage.title))}
+    <p class="caption">${endless ? `Your health and meter carry over, and a win gives back ${MEND} HP.` : stage.hint}</p></div>
+    <div>${pairing(r.hero, stage.options.rival, endless ? `<b>${Math.round((100 * r.hp) / HP)}%</b><small>health</small>` : '<b>VS</b>')}
     <p class="scout"><b>${roster[stage.options.rival].name}</b> ${fighterFiles[stage.options.rival].habit}</p>
-    <div class="menuList">${item('enter-bout', endless ? 'Start bout' : 'Start stage', icon('play'))}${r.stage ? item('begin-again', endless ? 'Go to bout 1' : 'Go to stage 1', icon('reload')) : ''}</div>`,
+    <div class="menuList">${item('enter-bout', endless ? 'Start bout' : 'Start stage', icon('play'))}${r.stage ? item('begin-again', endless ? 'Go to bout 1' : 'Go to stage 1', icon('reload')) : ''}</div></div></div>`,
     'boutPanel',
   )
 }
