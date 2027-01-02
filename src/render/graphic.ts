@@ -341,18 +341,35 @@ function cry(word: Strip) {
   const ink = (x: number, y: number) => {
     const u = at.x.mul(1.06).sub(0.03).add(x),
       v = at.y.mul(1.16).sub(0.08).add(y)
-    return texture(word.map, vec2(u.clamp(0, 1).mul(word.used), v))
-      .level(float(0))
-      .r.mul(step(0, u))
+    // Drawn this large, one reading of the strip leaves steps along every slant.
+    // Five of them, just off its own grid, lay a clean edge through the middle.
+    const read = (i: number, j: number) =>
+      texture(
+        word.map,
+        vec2(
+          u
+            .clamp(0, 1)
+            .mul(word.used)
+            .add(i / wide),
+          v.add(j / tall),
+        ),
+      ).level(float(0)).r
+    const mean = read(0, 0)
+      .add(read(0.9, 0.35))
+      .add(read(-0.35, 0.9))
+      .add(read(-0.9, -0.35))
+      .add(read(0.35, -0.9))
+      .mul(0.2)
+    return smoothstep(0.34, 0.66, mean)
+      .mul(step(0, u))
       .mul(step(u, 1))
       .mul(step(0, v))
       .mul(step(v, 1)) as any
   }
   return Fn(() => {
-    const front = smoothstep(0.3, 0.6, ink(0, 0)).toVar()
-    const back = smoothstep(0.3, 0.6, ink(-0.011, 0.045)).toVar()
-    const stripe = step(0.5, fract(at.y.mul(13).sub(at.x.mul(4))))
-    const c = mix(cryTint.mul(mix(float(1), float(0.72), stripe)), vec3(1.0, 0.97, 0.9), front)
+    const front = ink(0, 0).toVar()
+    const back = ink(-0.011, 0.045).max(ink(-0.0055, 0.0225)).toVar()
+    const c = mix(cryTint.mul(0.84), vec3(1.0, 0.97, 0.9), front)
     return vec4(c, front.max(back).mul(cryInk))
   })()
 }

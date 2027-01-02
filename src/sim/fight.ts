@@ -322,6 +322,10 @@ export class Combatant {
   get beaten() {
     return this.action === 'hurt' || this.action === 'tumble' || this.action === 'crumple'
   }
+  /** On the floor, or on the way there with nothing left to say about it. */
+  get floored() {
+    return this.action === 'down' || this.action === 'fall'
+  }
   get build() {
     return roster[this.id].build
   }
@@ -503,7 +507,9 @@ export class Fight {
     return this.beat * STEP
   }
   get rate() {
-    if (this.phase === 'finish' && this.finishKO && this.elapsed < 9) return 0.3
+    // The blow hangs, and then the body leaves it and gathers speed.
+    if (this.phase === 'finish' && this.finishKO && this.elapsed < 8)
+      return this.freeze ? 0.3 : 0.44 + 0.07 * this.elapsed
     // Everybody gets to see whose ultimate this is going to be.
     if (this.sequence?.kind === 'ultimate' && this.sequence.stage < 0) return 0.5
     return 1
@@ -573,7 +579,7 @@ export class Fight {
       p.pressed = 'dash'
       p.pressedAt = p.samples
       p.dashBuffer = 8
-      p.rollInput = input.block || p.action === 'down'
+      p.rollInput = input.block || p.floored
       const mag = max(0.001, hypot(input.x, input.z))
       p.queuedX = mag < 0.21 ? (p.rollInput ? -1 : 1) : (p.facing * input.x) / mag
       p.queuedZ = mag < 0.21 ? 0 : input.z / mag
@@ -813,7 +819,7 @@ export class Fight {
   // The evening star fights the first half of a round with what she borrowed.
   // Then she breaks free of whatever is happening to her, and the sky goes out.
   private afterlight(p: Combatant, q: Combatant) {
-    if (!p.flow && p.health > 0 && p.health <= HP / 2 && p.action !== 'down') {
+    if (!p.flow && p.health > 0 && p.health <= HP / 2 && !p.floored) {
       p.flow = 1
       p.flowAt = this.beat
       const held = p.power
@@ -904,7 +910,7 @@ export class Fight {
   // The shock itself. It deals no damage and a rival who saw it coming can
   // guard it, which leaves the spender open for a full punish.
   blast(p: Combatant, q: Combatant) {
-    if (q.action === 'burst' || q.action === 'down' || length(p, q) > 1.75) return
+    if (q.action === 'burst' || q.floored || length(p, q) > 1.75) return
     const dir = aim(p, q)
     if (q.guarding || q.action === 'roll') {
       if (q.guarding) {
@@ -970,6 +976,14 @@ export class Fight {
     p.wake = max(0, p.wake - 1)
     if (this.beat - p.lastBlock > 40) p.strain = max(0, p.strain - (p.guarding ? 0.75 : 1.5))
     if (was === 'block' && input.block) p.guardLow = input.z < -0.29
+    if (was === 'fall' && p.tick >= SLAM.fall) {
+      // The end of an ultimate. She has met the floor, and lies where she fell.
+      p.enter('down')
+      p.felled = true
+      p.tick = SLAM.down
+      if (p.reaction === 'body') p.reaction = 'head'
+      this.cue('fall', p.side)
+    }
     if (was === 'down') {
       // Every landing has a safe recovery. Guard rises early, Dash rolls out.
       if (p.felled && p.tick === SLAM.down) this.cue('fall', p.side)
@@ -1183,8 +1197,10 @@ export class Fight {
       this.freeze = max(this.freeze, 7)
       this.cue('rim', p.side)
     }
-    p.pushX *= 0.807
-    p.pushZ *= 0.807
+    // Nothing slows a falling body down until it meets the floor.
+    const drag = p.action === 'fall' && p.tick < SLAM.fall ? 0.9 : 0.807
+    p.pushX *= drag
+    p.pushZ *= drag
     p.constrain()
   }
   separate() {
@@ -1208,7 +1224,7 @@ export class Fight {
     }
   }
   detect(p: Combatant, q: Combatant): Impact | undefined {
-    if (!p.active || !isAttack(p.action) || q.action === 'down' || q.wake > 0) return
+    if (!p.active || !isAttack(p.action) || q.floored || q.wake > 0) return
     if (
       p.action === 'clinch' &&
       (q.airborne ||
@@ -1643,12 +1659,15 @@ export class Fight {
     q.power = min(100, q.power + Math.ceil(0.075 * damage))
     if (!side) this.best = max(this.best, p.hits)
     p.connected = true
-    // Every blow of an ultimate stops the picture for a beat, and the last for two.
-    this.freeze = throwHit ? 7 : final ? 9 : 6
-    q.enter(final ? 'down' : 'hurt')
-    q.felled = final
+    // Every blow of an ultimate stops the picture for a beat. The last one holds
+    // until the drawing is over, so that everybody sees her fly.
+    this.freeze = throwHit ? 7 : final ? 21 : 6
+    q.enter(!final ? 'hurt' : throwHit ? 'down' : 'fall')
     // A throw has already turned her over. Only the last of the drop is left.
-    if (final && throwHit) q.tick = SLAM.down - 4
+    if (throwHit) {
+      q.felled = true
+      q.tick = SLAM.down - 4
+    }
     q.damage = 23
     q.reaction = reaction(key)
     q.variation = fromLead(key) ? 0 : 1
@@ -1676,8 +1695,17 @@ export class Fight {
         const thrown = p.felled && p.tick > 0
         p.enter('fall')
         if (thrown) p.tick = SLAM.fall - 6
+        else {
+          // However light the last touch was, it carries her off her feet.
+          const push = hypot(p.pushX, p.pushZ)
+          const force = max(push * 0.8, 0.11)
+          const [x, z] = push > 0.001 ? [p.pushX / push, p.pushZ / push] : [-sin(p.yaw), -cos(p.yaw)]
+          p.pushX = x * force
+          p.pushZ = z * force
+        }
       } else if (!this.finishKO && !p.airborne) p.enter('ready')
     }
+    if (this.finishKO) this.freeze = 10
     this.cue(this.result === null ? 'tied' : this.finishKO ? 'ko' : 'end', this.result ?? 0)
   }
   closing() {

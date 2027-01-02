@@ -21,7 +21,17 @@ import type { Shot } from '../orbit'
 import { breeze } from './weather'
 import type { Cue, Combatant } from '../sim/fight'
 import { Fight, HP, delta } from '../sim/fight'
-import { star, counterpart, finales, identities, isAttack, moves, reaction, roster } from '../sim/moves'
+import {
+  SLAM,
+  star,
+  counterpart,
+  finales,
+  identities,
+  isAttack,
+  moves,
+  reaction,
+  roster,
+} from '../sim/moves'
 import type { Identity } from '../sim/moves'
 
 const { sin, cos, PI, max, min, exp } = Math
@@ -167,6 +177,10 @@ export class Stage {
   // How hard the glass is still shaking from the last blow.
   private shock = 0
   drop = 0
+  // Whose name is still to go up, if anybody's.
+  private owed = -1
+  // Whose fall it is watching.
+  private fallen: 0 | 1 = 0
   /** Which set-up of the film the camera is on. A new one is a hard cut. */
   private take = ''
   // Seconds her close-up has been held, the stop of the blow included.
@@ -319,6 +333,7 @@ export class Stage {
     for (const obj of this.active) obj.anim.reset()
     this.fx.reset()
     this.outro = this.entrance = this.gloom = this.drop = this.shock = this.adrift = 0
+    this.owed = -1
     this.into = [0, 0]
     this.round = 0
     this.blow = -1
@@ -903,7 +918,8 @@ export class Stage {
       dz = her.z - by.z
     const gap = Math.hypot(dx, dz) || 1
     const struck = this.blow < 0 || this.blow > INK
-    this.adrift = struck ? min(max(0, 1.28 - gap), this.adrift + dt * 2.6) : 0
+    if (!struck) this.adrift = 0
+    else if (g.freeze) this.adrift = min(max(0, 1.28 - gap), this.adrift + dt * 2.6)
     her.x += (dx / gap) * this.adrift
     her.z += (dz / gap) * this.adrift
   }
@@ -942,6 +958,11 @@ export class Stage {
     this.lean = clamp(this.lean + p.facing * push, -1.3, 1.3)
     this.zoom = max(this.zoom, close)
   }
+  // The name of whoever won, across the sky.
+  private sign(game: Fight, side: number) {
+    const { id } = game.players[side]
+    this.env.drawing.cry(roster[id].name.toUpperCase(), fighterFiles[id].color, true)
+  }
   // Send a ring out through the painting behind a blow.
   private stir(side: number, power: number, low = false) {
     if (this.reduced || power <= 0.12) return
@@ -964,7 +985,7 @@ export class Stage {
       // Her own finale brings the night instead.
       if (seq?.kind === 'ultimate')
         low = max(low, (game.players[seq.side].id === star ? 0.22 : 0.4) * ease(0, 7, seq.tick))
-      if (game.phase === 'finish' && game.finishKO) low = max(low, 0.7 * (1 - ease(3, 24, game.elapsed)))
+      if (game.phase === 'finish' && game.finishKO) low = max(low, 0.6 * (1 - ease(2, 20, game.elapsed)))
     }
     // Once the evening star puts the sky out, it stays out until the round ends.
     const dark =
@@ -1094,29 +1115,48 @@ export class Stage {
       elevation,
       bearing,
     }
-    // The knockout. Sink to the boards beside the body and go down with it.
-    const finale =
-      game.phase === 'finish' && game.finishKO && game.result !== null && !this.reduced
-        ? // Upright, there isn't the width to lay her out flat. Stay on the
-          // slant until the round is over, unless the winner is owed a shot.
-          portrait
-          ? game.matchOver
-            ? 1 - ease(66, 116, game.elapsed)
-            : 1
-          : 1 - ease(37, 62, game.elapsed)
-        : 0
+    // The knockout. Sink to the boards beside the body and go down with it. The
+    // end of an ultimate she gets up from is seen from there too, and then the
+    // camera is back on its feet before she is.
+    const flung =
+      game.phase === 'fight' ? game.players.findIndex((p) => p.action === 'fall' || p.felled) : -1
+    if (game.phase === 'finish' && game.finishKO && game.result !== null)
+      this.fallen = (1 - game.result) as 0 | 1
+    else if (flung >= 0 && game.players[flung].action === 'fall') this.fallen = flung as 0 | 1
+    const finale = this.reduced
+      ? 0
+      : flung >= 0
+        ? game.players[flung].action === 'fall'
+          ? 1
+          : this.drop > 0.001
+            ? 1 - ease(SLAM.down + 2, SLAM.down + 17, game.players[flung].tick + s)
+            : 0
+        : game.phase === 'finish' && game.finishKO && game.result !== null
+          ? // Upright, there isn't the width to lay her out flat. Stay on the
+            // slant until the round is over, unless the winner is owed a shot.
+            portrait
+            ? game.matchOver
+              ? 1 - ease(66, 116, game.elapsed)
+              : 1
+            : 1 - ease(37, 62, game.elapsed)
+          : 0
     this.drop = lerp(this.drop, finale, blend(dt, finale > this.drop ? 6.5 : 30))
-    if (this.drop > 0.001 && game.result !== null) {
+    if (this.drop > 0.001) {
       const k = this.drop
-      const bones = this.pair[1 - game.result].bones
+      const bones = this.pair[this.fallen].bones
+      const by = this.fallen ? a : b
+      const since = game.phase === 'fight' ? 0 : game.elapsed
       const body = bones.Hips.matrixWorld.elements
       const near = portrait ? 0.56 : 0.58
       // The last of Moonfall leaves her back to the lens already.
-      const turn = bearing + v * (portrait ? 0.92 : winning === 'elara' ? 0.16 : 0.5) * k
-      const stood = portrait ? ease(40, 96, game.elapsed) : 0
+      const turn =
+        bearing +
+        (this.fallen ? 1 : -1) *
+          (portrait ? 0.92 : game.players[1 - this.fallen].id === 'elara' ? 0.16 : 0.5) *
+          k
+      const stood = portrait ? ease(40, 96, since) : 0
       // Back off until the winner and the body both fit, however far she flew.
-      const across = (m: ArrayLike<number>) =>
-        (m[12] - winner.x) * cos(turn) + (m[14] - winner.z) * sin(turn)
+      const across = (m: ArrayLike<number>) => (m[12] - by.x) * cos(turn) + (m[14] - by.z) * sin(turn)
       const span = Math.abs(across(body))
       // An upright screen has no width to spare. Measure her from crown to
       // heel, and stand between the two of them.
@@ -1129,22 +1169,26 @@ export class Stage {
       )
       const low = portrait ? 3.3 : thumbRoom ? 2.42 : 2.28
       // Some of them finish a blow on tiptoe. Her crown stays clear of the bars.
-      const crown = this.pair[game.result].bones.Head.matrixWorld.elements[13] + 0.26
+      const crown = this.pair[1 - this.fallen].bones.Head.matrixWorld.elements[13] + 0.26
       const tall = clamp(
         portrait ? (reach + 1.06) / ratio : max((2 * near * span + 1.78) / ratio, (crown + 0.1) / 0.82),
         low,
         portrait ? 6.4 : 3.3,
       )
-      // Where the middle of the picture falls, out from the winner. If there
+      // Where the middle of the picture falls, out from whoever is standing. If there
       // isn't room for both of them, it's the loser's boots that go.
       const out = min(portrait ? (reach - 0.16) * 0.5 : near * span, (tall * ratio) / 2 - 0.62)
-      target.x = lerp(target.x, winner.x + side * out * cos(turn), k)
-      target.z = lerp(target.z, winner.z + side * out * sin(turn), k)
+      target.x = lerp(target.x, by.x + side * out * cos(turn), k)
+      target.z = lerp(target.z, by.z + side * out * sin(turn), k)
       target.height = lerp(target.height, tall, k)
       // A blow can find her in the air. Keep her head in the picture.
-      const aloft = max(0, body[13] - 0.95) * (1 - ease(12, 26, game.elapsed))
+      const aloft =
+        max(0, body[13] - 0.95) *
+        (1 - ease(12, 26, game.phase === 'fight' ? game.players[this.fallen].tick : since))
       const level =
-        (portrait ? 0.93 : thumbRoom ? 0.9 : 0.85) + (tall - low) * (portrait ? 0.1 : 0.42) + aloft
+        (portrait ? (this.touch ? 0.68 : 0.93) : thumbRoom ? 0.9 : 0.85) +
+        (tall - low) * (portrait ? 0.1 : 0.42) +
+        aloft
       target.center = lerp(target.center, portrait ? level : max(level, crown - 0.32 * tall), k)
       target.elevation = lerp(target.elevation, -0.42 + 0.95 * stood, k)
       target.bearing = turn
@@ -1438,7 +1482,7 @@ export class Stage {
       this.blow += dt
       const t = this.blow
       const ko = game.phase === 'finish'
-      const long = ko ? 0.62 : 0.4
+      const long = ko ? 0.56 : 0.4
       if (t >= long) {
         drawing.show(null)
         this.blow = -1
@@ -1565,13 +1609,18 @@ export class Stage {
       const hers = game.phase === 'finish' && game.matchOver && this.aspect < 0.93 && game.elapsed > 108
       if ((game.phase === 'result' || hers) && game.result != null && !this.reduced && !this.rig)
         this.pair[1 - game.result].figure.visible = false
+      if (this.owed >= 0 && (hers || game.phase !== 'finish')) {
+        if (game.phase !== 'fight') this.sign(game, this.owed)
+        this.owed = -1
+      }
       for (const c of cues) {
         const p = game.players[c.side],
           q = game.players[1 - c.side]
         const said = this.reduced ? '' : shouted(c, game)
         if (c.event === 'salute' && game.matchOver && !this.reduced && !this.rig) {
-          const { id } = game.players[c.side]
-          this.env.drawing.cry(roster[id].name.toUpperCase(), fighterFiles[id].color, true)
+          // Upright she is still a long way off. Her name waits for the camera.
+          if (this.aspect < 0.93) this.owed = c.side
+          else this.sign(game, c.side)
         }
         // The one who was thrown into the ropes didn't land anything.
         if (said) {

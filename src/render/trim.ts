@@ -113,6 +113,8 @@ export function trim() {
   // What each part of the ring is doing: swing, push, flash, and its own gust.
   const states = Array.from({ length: sectors }, () => new T.Vector4())
   const speeds = states.map(() => new T.Vector2())
+  // How bright each part's lamps have been asked to burn. They swell up to it.
+  const stoked = states.map(() => 0)
   const state = uniformArray<'vec4'>(states)
   const give = uniform(new T.Vector3()),
     roam = uniform(new T.Vector3()),
@@ -212,7 +214,7 @@ export function trim() {
     burn.assign(
       mod(mood.w, 2)
         .mul(fire)
-        .mul(now.z.mul(soft.mul(1.4).add(0.45)).add(1)),
+        .mul(now.z.mul(soft.mul(0.7).add(0.3)).add(1)),
     )
     return cameraProjectionMatrix.mul(view)
   })()
@@ -256,6 +258,7 @@ export function trim() {
     for (let i = 0; i < sectors; i++) {
       states[i].set(0, 0, 0, 0)
       speeds[i].set(0, 0)
+      stoked[i] = 0
     }
     blows = []
   }
@@ -314,7 +317,7 @@ export function trim() {
           const kick = blow.power * near * beat * 2 * Math.PI
           speeds[i].x += kick * (0.34 * side + 0.26 * (i % 2 ? 1 : -1))
           speeds[i].y += kick * 0.62
-          states[i].z = Math.max(states[i].z, Math.min(1.4, blow.power * near))
+          stoked[i] = Math.max(stoked[i], Math.min(1.4, blow.power * near))
           states[i].w = Math.max(states[i].w, Math.min(1.6, blow.power * near * 1.2))
         }
       }
@@ -333,7 +336,8 @@ export function trim() {
         }
         now.x = Math.max(-1.1, Math.min(1.1, now.x))
         now.y = Math.max(-1, Math.min(1, now.y))
-        now.z *= Math.exp(-4.2 * dt)
+        now.z += (stoked[i] - now.z) * (1 - Math.exp(-(stoked[i] > now.z ? 15 : 8) * dt))
+        stoked[i] *= Math.exp(-3.4 * dt)
         now.w *= Math.exp(-1.5 * dt)
       }
     },

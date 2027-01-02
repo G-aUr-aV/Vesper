@@ -593,6 +593,7 @@ export class Corner {
       }
       return io
     }
+    if (self.action === 'fall') return io
     if (self.action === 'down') {
       this.string = ''
       const wait = self.felled ? 22 : 0
@@ -919,7 +920,7 @@ export class Corner {
         return r() < combo ? send(pick(best)) : send('B', 1)
       }
     }
-    if (chasing && !danger && !this.leapAt && opponent.action !== 'down') {
+    if (chasing && !danger && !this.leapAt && !opponent.floored) {
       // Run at where she is going, not at where she was.
       const ahead = 9 + 10 * d
       let x = opponent.x + this.driftX * ahead,
@@ -995,7 +996,7 @@ export class Corner {
         return send('B', 0, true)
       }
     }
-    if (t >= this.until && letting && opponent.action !== 'down') {
+    if (t >= this.until && letting && !opponent.floored) {
       set(d < 1.5 && rim < 3 ? 'out' : pick(['hold', 'wait', 'left', 'right'] as const), 12 + r() * 10)
     } else if (t >= this.until && !game.lab && game.elapsed < MEASURE) {
       // Size each other up first.
@@ -1024,7 +1025,7 @@ export class Corner {
       const walled = rookie ? 0 : Math.max(Math.max(0, 0.72 - this.bold) * 1.9 * savvy, stubborn)
       // Giving ground only draws out somebody who means to swing.
       const lure = opponent.action === 'guard' ? 0.3 : 1 - Math.min(0.7, walled)
-      if (opponent.action === 'down') {
+      if (opponent.floored) {
         set(d < 1.02 ? 'out' : 'in', 6)
       } else if (cornered && r() < 0.34 + p.nerve * 0.4) {
         // Slide along the light instead of backing into it.

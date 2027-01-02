@@ -171,7 +171,9 @@ function feel(id: Identity, s: Feeling): Look {
     case 'roll':
       return ['fierce', 'own']
     case 'win':
-      return tick < 16 ? ['own', 'breath'] : tick < 120 ? way.win : way.after
+      // Whoever closes her eyes on it has them open again to say her line. The
+      // clock of a match stops at 99, so that is the look she is left with.
+      return tick < 16 ? ['own', 'breath'] : tick < (way.win[0] === 'shut' ? 60 : 92) ? way.win : way.after
     case 'intro':
       return tick > 18 && tick < 64 ? way.enter : ['own', 'own']
     case 'show': {
