@@ -73,6 +73,46 @@ export function rehearsed(hero, string, count = 4, difficulty = 'rival') {
     }
   return { hero, string, difficulty, matches, wins }
 }
+// The same few blows in the same order, one at a time, with a breath between
+// them. “>” in front of a key means it is thrown walking in.
+export function turns(hero, blows, count = 2, difficulty = 'ace') {
+  let wins = 0,
+    matches = 0
+  for (const rival of identities)
+    for (let seed = 1; seed <= count; seed++) {
+      const game = new Fight({ hero, rival, mode: 'versus', difficulty, seed: seed * 977 })
+      let next = 0,
+        rest = 20
+      for (let frame = 0; game.phase !== 'result' && frame < 40000; frame++) {
+        if (game.phase === 'intro') game.skipIntro()
+        const p = game.players[0]
+        const io = idle()
+        if (!p.ready) rest = 14
+        else if (rest) rest--
+        else if (game.distance > 1.12) io.x = 1
+        else {
+          const blow = blows[next++ % blows.length]
+          io.buttons.push(blow.at(-1))
+          io.x = blow.length > 1 ? 1 : 0
+        }
+        game.step(io)
+        game.cues.length = 0
+      }
+      assert.equal(game.phase, 'result')
+      matches++
+      wins += Number(game.result === 0)
+    }
+  return { hero, blows: blows.join(' '), difficulty, matches, wins }
+}
+/** Low and then the mid that reaches furthest, for each of them. */
+export const lowAndMid = {
+  kaia: ['C', '>D'],
+  elara: ['C', 'D'],
+  rumi: ['C', 'D'],
+  zuri: ['C', 'B'],
+  veyra: ['C', 'B'],
+  tara: ['C', 'B'],
+}
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const count = Number(process.env.N ?? 200)
   const results = []
@@ -99,6 +139,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ),
   )
   console.table(strings)
+  const pairs = ['rival', 'veteran', 'ace'].flatMap((level) =>
+    identities.map((hero) => turns(hero, lowAndMid[hero], Math.ceil(count / 25), level)),
+  )
+  console.table(pairs)
+  for (const row of pairs) assert.ok(row.wins <= row.matches * 0.34, JSON.stringify(row))
   for (const row of strings)
     if (row.matches >= 24) assert.ok(row.wins < row.matches * 0.5, JSON.stringify(row))
 }

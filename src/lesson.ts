@@ -1,13 +1,13 @@
 import { HALF, idle } from './sim/fight.ts'
 import type { Cue, Fight, Input } from './sim/fight.ts'
-import { moves, roster, yields } from './sim/moves.ts'
+import { moves, roster, yields, answer } from './sim/moves.ts'
 import type { Button, Identity } from './sim/moves.ts'
 
 // A playable first fight. Nine short steps with a partner who sets up each
 // situation with ordinary controls, so whatever works here works in a match.
 // Words in square brackets are commands. The screen swaps in the real key.
-export type Skill = 'guard' | 'low' | 'answer' | 'throw' | 'surge' | 'break' | 'art' | 'ultimate'
-export type StepId = 'walk' | 'string' | Exclude<Skill, 'ultimate'>
+export type Skill = 'guard' | 'low' | 'answer' | 'throw' | 'surge' | 'break' | 'art' | 'ultimate' | 'vary'
+export type StepId = 'walk' | 'string' | Exclude<Skill, 'ultimate' | 'vary'>
 export type Step = {
   id: StepId
   title: string
@@ -411,6 +411,7 @@ const advice: Record<Skill, string> = {
   low: 'To stop a low kick, hold [v] and [G].',
   answer: '“Your turn”? Let go of [G] and tap [A] at once.',
   throw: 'To throw a blocker, step in, hold [G] and tap [A].',
+  vary: 'She has learned that string. Try another one.',
   surge: 'Tap [!] as a heavy blow lands, then keep hitting.',
   break: 'Caught in a combo? Hold [G] and tap [!].',
   ultimate: 'Full bar. Up close, hold [G] and press [X].',
@@ -430,6 +431,8 @@ export class Coach {
   private quiet = 0
   private full = 0
   private openedAt = -1000
+  /** The blow or string she guards, and how many times running she has. */
+  private stale = { chain: '', times: 0 }
   current: Skill | null = null
   until = 0
   constructor() {
@@ -453,6 +456,7 @@ export class Coach {
     this.said = zero()
     this.quiet = this.full = this.until = 0
     this.openedAt = -1000
+    this.stale = { chain: '', times: 0 }
     this.current = null
   }
   get text() {
@@ -478,11 +482,23 @@ export class Coach {
         else if (c.event === 'strike' && c.move && moves[c.move].special && !g.sequence && !p.armed)
           this.did('art')
         else if (c.event === 'wrongGuard' && c.move && moves[c.move].level === 'low') this.need.low++
-        else if (c.event === 'clash') this.need.throw++
-        else if (c.event === 'opening') this.openedAt = g.beat
+        else if (c.event === 'clash') {
+          this.need.throw++
+          // A string guarded to its end counts once, at its second blow.
+          if (c.chain?.length === 2) {
+            const same = c.chain === this.stale.chain
+            this.stale = { chain: c.chain, times: same ? this.stale.times + 1 : 1 }
+            this.need.vary = this.stale.times
+          }
+        } else if (c.event === 'opening') this.openedAt = g.beat
         else if (c.event === 'hit') {
           this.need.throw = 0
           if (g.beat - this.openedAt < 40) this.did('answer')
+          if (this.stale.times > 2 && c.chain?.length === 2) {
+            // Something new has got through, or the old one has again.
+            if (c.chain !== this.stale.chain) this.did('vary')
+            this.stale.times = this.need.vary = 0
+          }
           if (
             c.move &&
             moves[c.move].power >= 96 &&
@@ -497,7 +513,7 @@ export class Coach {
         if (moves[c.move].level === 'low') this.did('low')
         if (yields(c.move)) {
           this.openedAt = g.beat
-          this.need.answer++
+          if (answer(c.move) === 'A') this.need.answer++
         }
       } else if (c.event === 'hit') {
         this.need.guard++
@@ -518,7 +534,17 @@ export class Coach {
       this.quiet = g.beat + 420
     }
     if (this.current || g.beat < this.quiet || g.beat < 150) return
-    const enough: Tally = { guard: 7, low: 2, answer: 3, throw: 5, surge: 3, break: 1, art: 1, ultimate: 1 }
+    const enough: Tally = {
+      guard: 7,
+      low: 2,
+      answer: 3,
+      throw: 5,
+      vary: 3,
+      surge: 3,
+      break: 1,
+      art: 1,
+      ultimate: 1,
+    }
     const pick = skills.find(
       (s) =>
         this.need[s] >= enough[s] &&

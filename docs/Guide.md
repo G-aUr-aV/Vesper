@@ -6,7 +6,7 @@ Everything about fighting well in Vesper. For the controls and the modes, start 
 
 Hold **Guard** for high and mid attacks, including Zuri’s Cabeçada. Hold **Down + Guard** for a low. If a hit slips through, **Block low** or **Stand guard** tells you which defense would have worked. Pressing Guard clears older queued attacks. A move you already started still has to finish.
 
-**Your turn** shows when a heavy blow has met your guard. Release Guard and tap your first strike (**J** on a keyboard) at once: up close it lands before your opponent can guard or swing again. You have about a sixth of a second, so learn which blows are heavy and answer them by habit. Light strikes give nothing away, and the training lab lists what each one leaves on guard: −9 or worse is your turn.
+**Your turn** shows when a heavy blow has met your guard. Release Guard and tap your first strike (**J** on a keyboard) at once: up close it lands before your opponent can guard or swing again. You have about a sixth of a second, so learn which blows are heavy and answer them by habit. A signature pushes you out of reach of a Jab, so the sign names your fourth strike instead, as in **Your turn: Kick** (**I** on a keyboard). Light strikes give nothing away, and the training lab lists what each one leaves on guard: −9 or worse is your turn.
 
 **Opening** is longer and rarer. It shows when your opponent repeats the same opener at once, or throws the same string for the third time running, and the blow bounces off your guard. Mixing buttons, taking a hit or pausing for more than a second resets the pattern.
 

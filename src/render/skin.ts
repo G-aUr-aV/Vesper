@@ -6,6 +6,7 @@ import {
   cameraViewMatrix,
   float,
   materialColor,
+  materialReference,
   mix,
   modelWorldMatrix,
   positionGeometry,
@@ -53,8 +54,10 @@ export function mask(id: Identity, sheet: T.Texture) {
         .and(from.x.lessThan(onAtlas(home.w)))
         .and(from.y.lessThan(onAtlas(home.h)))
       If(inside.and(pick.z.greaterThan(0)), () => {
+        // The sheet under it has been lit by whatever makes her glow. So is this.
         const other = texture(sheet, at.add(pick.xy)).grad(across, down)
-        ;(color as any).assign(mix(color, other.rgb, other.a))
+        const lit = other.rgb.mul(materialReference('color', 'color') as any)
+        ;(color as any).assign(mix(color, lit, other.a))
       })
     }
   }

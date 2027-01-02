@@ -139,6 +139,24 @@ test('the coach names what a fight is missing and stops once it has been learned
   assert.notEqual(coach.current, 'guard')
   assert.equal(new Coach().known.guard, learned)
 })
+test('the coach says so when the same string keeps being guarded', () => {
+  memory()
+  const g = new Fight({ hero: 'kaia', rival: 'rumi', difficulty: 'rival', mode: 'versus', seed: 3 })
+  g.skipIntro()
+  g.beat = 1000
+  const coach = new Coach()
+  coach.start()
+  coach.known.throw = learned
+  const into = (chain, event) => ({ event, side: 0, move: 'cross', chain })
+  for (const chain of ['AB', 'AB', 'CD', 'AB', 'AB']) coach.watch(g, [into(chain, 'clash')])
+  assert.equal(coach.current, null)
+  coach.watch(g, [into('AB', 'clash')])
+  assert.equal(coach.current, 'vary')
+  coach.watch(g, [into('CD', 'hit')])
+  assert.equal(coach.known.vary, 1)
+  coach.watch(g, [])
+  assert.equal(coach.current, null)
+})
 test('a hint that is ignored gives up, and broken storage starts a fresh coach', () => {
   const box = memory()
   let shown = 0

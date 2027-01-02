@@ -249,7 +249,7 @@ export class Corner {
     this.reaction = 'wait'
     // Keep observations between rounds of the same match.
   }
-  observe(move: Strike) {
+  observe(move: Strike, sure = true) {
     this.history.push(move)
     if (this.history.length > 7) this.history.shift()
     const repeats = this.history.filter((s) => s === move).length
@@ -257,7 +257,10 @@ export class Corner {
     if (this.level === 'rookie') return
     const streak = this.history.length >= 3 && this.history.slice(-3).every((s) => s === move)
     const familiar = repeats >= (this.level === 'ace' ? 3 : 4)
-    this.expect = streak || familiar ? move : null
+    // Two blows that take turns are as easy to read as one that keeps coming.
+    const after = this.history.filter((_, i) => this.history[i - 1] === move).slice(-2)
+    const next = after.length > 1 && after[0] === after[1] ? after[0] : null
+    this.expect = !sure ? null : (next ?? (streak || familiar ? move : null))
   }
   // Two of the last three strings alike, and the next one is expected.
   get habit() {
@@ -453,7 +456,7 @@ export class Corner {
       // A single button can produce two different moves (e.g. Elara's DD).
       // Learn that as one opener. Mixed strings still change the prediction.
       if (opponent.chain.length !== 2 || opponent.chain[1] !== opponent.chain[0])
-        this.observe(opponent.action)
+        this.observe(opponent.action, r() < (this.level === 'rival' ? 0.6 : p.memory))
       else if (move.level === 'high' && opponent.opener) {
         this.highFollow = opponent.opener
         if (this.history.at(-2) === opponent.opener) this.expect = opponent.opener

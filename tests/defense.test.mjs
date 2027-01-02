@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Fight, HP, LIMIT, idle } from '../src/sim/fight.ts'
 import { identities, isAttack, moves, roster } from '../src/sim/moves.ts'
-import { rehearsed } from '../tools/pressure.mjs'
+import { lowAndMid, rehearsed, turns } from '../tools/pressure.mjs'
 
 const guard = { ...idle(), block: true }
 const tap = (...buttons) => ({ ...idle(), buttons })
@@ -135,6 +135,13 @@ test('one string over and over stops working, with or without the signature at i
         matches += row.matches
       }
     assert.ok(wins < matches / 3, `${level} ${wins}/${matches}`)
+  }
+})
+test('a low and a mid that take turns are read like one blow over and over', () => {
+  for (const level of ['rival', 'veteran', 'ace']) {
+    let wins = 0
+    for (const hero of identities) wins += turns(hero, lowAndMid[hero], 1, level).wins
+    assert.ok(wins <= 9, `${level} ${wins}/36`)
   }
 })
 test('a signature takes half the bar, in the open and at the end of a string', () => {

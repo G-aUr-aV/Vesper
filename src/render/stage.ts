@@ -10,7 +10,7 @@ import { Flares, isTurn } from './flares'
 import { light } from './light'
 import { lensing } from './finish'
 import { evening } from './evening'
-import { expression, speaking } from './face'
+import { expression, speaking, vow } from './face'
 import type { Drama } from '../drama'
 import type { Gesture } from '../story'
 import { fighterFiles } from '../ui/fighters'
@@ -155,6 +155,7 @@ export class Stage {
   sunk = 0
   // How far each of them stands out past her own ground, on an upright screen.
   reach: [number, number] = [0, 0]
+  guard = { more: 0, along: 0, grip: 0 }
   // How far the lights are down, and how close the camera is on a knockout.
   gloom = 0
   // How hard the glass is still shaking from the last blow.
@@ -162,6 +163,8 @@ export class Stage {
   drop = 0
   /** Which set-up of the film the camera is on. A new one is a hard cut. */
   private take = ''
+  // Seconds her close-up has been held, the stop of the blow included.
+  private held = 0
   /** Seconds since the blow that ended it, and who landed it. */
   private blow = -1
   private posed = ['', '']
@@ -814,19 +817,21 @@ export class Stage {
     )
     const over = g.phase === 'finish' || g.phase === 'result'
     actor.wear(
-      expression(actor.id, {
-        action: call === 'call' ? 'burst' : call ? 'guard' : p.action,
-        tick,
-        clock,
-        reaction: p.reaction,
-        impact: p.impact,
-        damage: p.damage,
-        felled: p.felled,
-        health: p.health / HP,
-        since: g.elapsed,
-        outcome: !over ? undefined : g.result === null ? 'drawn' : g.result === p.side ? 'won' : 'lost',
-        voice: this.voice(p.side),
-      }),
+      call === 'eyes'
+        ? vow(actor.id, this.held)
+        : expression(actor.id, {
+            action: call ? 'burst' : p.action,
+            tick,
+            clock,
+            reaction: p.reaction,
+            impact: p.impact,
+            damage: p.damage,
+            felled: p.felled,
+            health: p.health / HP,
+            since: g.elapsed,
+            outcome: !over ? undefined : g.result === null ? 'drawn' : g.result === p.side ? 'won' : 'lost',
+            voice: this.voice(p.side),
+          }),
     )
   }
   // The blow that ends it stops the clock while they still touch, and two bodies
@@ -853,7 +858,7 @@ export class Stage {
   private clearance(i: 0 | 1, p: Combatant, bearing: number) {
     // An upright screen has no room for a shove to outrun the camera. Open up
     // for where the slide will end, as soon as it starts.
-    if (p.action === 'hurt' && this.aspect < 0.93) return 4.6 * Math.hypot(p.pushX, p.pushZ)
+    if (p.action === 'hurt' && this.aspect < 0.93) return 2.4 * Math.hypot(p.pushX, p.pushZ)
     if (p.action !== 'down' && p.action !== 'tumble' && p.action !== 'fall' && p.action !== 'stagger')
       return 0
     const actor = this.pair[i]
@@ -875,7 +880,7 @@ export class Stage {
     }
     const past = max(0, max(out('Head') + 0.19, out('LFoot') + 0.08, out('RFoot') + 0.08) - 0.56)
     const was = this.reach[i]
-    return (this.reach[i] = snap ? 0 : lerp(was, past, blend(dt, past > was ? 24 : 2.1)))
+    return (this.reach[i] = snap ? 0 : lerp(was, past, blend(dt, past > was ? 15 : 2.1)))
   }
   // Lean the camera with a blow, and step in for the ones that matter.
   private press(p: Combatant, push: number, close: number) {
@@ -1138,7 +1143,7 @@ export class Stage {
       focus.height = lerp(
         focus.height,
         target.height,
-        blend(dt, this.blow >= 0 ? 44 : seq ? 23 : target.height > focus.height ? (portrait ? 26 : 16) : 9),
+        blend(dt, this.blow >= 0 ? 44 : seq ? 23 : target.height > focus.height ? 16 : 9),
       )
       focus.center = lerp(focus.center, target.center, k)
       focus.elevation = lerp(focus.elevation, target.elevation, k)
@@ -1160,6 +1165,7 @@ export class Stage {
     frame.elevation -= 0.2 * this.sunk
     frame.center -= 0.03 * this.sunk
     frame.height *= 1 - (portrait ? 0.03 : 0.075) * this.sunk
+    this.rail(game, frame, dt, snap)
     const held = this.rig?.(frame, snap)
     // Whoever has taken the camera gets to see the place, and both of them.
     if (held) {
@@ -1168,6 +1174,41 @@ export class Stage {
       this.pair.forEach((actor) => (actor.figure.visible = true))
     }
     this.lens(held ?? frame, held || this.reduced ? 0 : this.fx.intensity)
+  }
+  // The camera eases after them, and a shove or a dash can beat it to the edge
+  // of an upright screen. This is the rail it runs into: crowns and heels stay
+  // in the picture on the very frame they would leave it, and then it lets go.
+  private rail(game: Fight, frame: Shot, dt: number, snap: boolean) {
+    const guard = this.guard
+    const k = snap ? 0 : Math.exp(-5 * dt)
+    guard.more *= k
+    guard.along *= k
+    const on = this.aspect < 0.93 && game.phase === 'fight' && !game.sequence
+    // After a throw it takes hold gently, or the picture would jump to it.
+    guard.grip = on ? (snap ? 1 : min(1, guard.grip + dt * 3.5)) : 0
+    if (on) {
+      const c = cos(frame.bearing),
+        n = sin(frame.bearing)
+      let left = Infinity,
+        right = -Infinity
+      for (const { bones } of this.pair)
+        for (const part of ['Head', 'LFoot', 'RFoot'] as const) {
+          const e = bones[part].matrixWorld.elements
+          const across = e[12] * c + e[14] * n
+          left = min(left, across - 0.17)
+          right = max(right, across + 0.17)
+        }
+      const more = max(guard.more, (right - left) / this.aspect - frame.height)
+      guard.more = lerp(guard.more, more, guard.grip)
+      const half = ((frame.height + guard.more) * this.aspect) / 2
+      const at = frame.x * c + frame.z * n
+      const room = max(0, half - (right - left) / 2)
+      const middle = (left + right) / 2 - at
+      guard.along = lerp(guard.along, clamp(guard.along, middle - room, middle + room), guard.grip)
+    }
+    frame.height += guard.more
+    frame.x += guard.along * cos(frame.bearing)
+    frame.z += guard.along * sin(frame.bearing)
   }
   // Keeps both of them between the sides of the picture, `margin` meters from them.
   private fit(target: Shot, margin: number) {
@@ -1219,6 +1260,7 @@ export class Stage {
       if (seq.stage < 0) {
         const at = she.bones.Head.matrixWorld.elements
         const eyes = t < 9.5
+        this.held = this.take === 'eyes' ? this.held + dt : 0
         take = eyes ? 'eyes' : 'call'
         this.alone = true
         this.pair[1 - side].figure.visible = false
@@ -1227,10 +1269,13 @@ export class Stage {
           target.x = at[12] + at[4] * 0.06
           target.z = at[14] + at[6] * 0.06
           target.center = at[13] + at[5] * 0.075
-          target.height = (portrait ? 0.56 : 0.34) * (1 - 0.1 * k)
+          // Closer in one step as her eyes open.
+          const open = ease(0.3, 0.42, this.held)
+          target.height =
+            (portrait ? 0.56 : 0.34) * (1.18 - 0.16 * open - 0.05 * ease(0.42, 1, this.held) - 0.07 * k)
           target.elevation = -0.02
           target.bearing = base - dir * (1.22 - 0.08 * k)
-          target.roll = dir * 0.1
+          target.roll = dir * (0.02 + 0.09 * open)
         } else {
           const { position } = she.figure
           target.x = position.x

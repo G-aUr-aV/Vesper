@@ -164,7 +164,7 @@ export const moves: Record<Strike, Move> = {
   // Zuri · ginga, rising spins, and inverted kicks.
   galopante: attack('Galopante', 7, 4, 20, 1.058, 57, 0.32, 'high', 0.33, 16),
   rasteira: attack('Rasteira', 11, 4, 29, 1.23, 74, 0.223, 'low', 0.51, 19),
-  armada: attack('Armada', 14, 4, 34, 1.24, 92, 0.308, 'high', 0.54, 22),
+  armada: attack('Armada', 14, 4, 34, 1.24, 100, 0.308, 'high', 0.54, 22),
   parafuso: attack('Parafuso', 14, 4, 34, 1.225, 94, 0.274, 'mid', 0.35, 23),
   sunwheel: attack('Sunwheel', 21, 6, 49, 1.395, 152, 0.57, 'mid', 0.52, 31, true),
   au: attack('Air compass', 10, 9, 27, 1.28, 81, 0, 'mid', 0.49, 23),
@@ -182,9 +182,9 @@ export const moves: Record<Strike, Move> = {
   iris: attack('Iris split', 13, 4, 32, 1.29, 116, 0.279, 'high', 0.4, 22),
   // Tara · a crouched animal guard that uncoils into elbows and heel strikes.
   knuckle: attack('Tiger paw', 7, 3, 20, 1.06, 57, 0.155, 'high', 0.29, 16),
-  elbow: attack('Horn elbow', 11, 4, 30, 1.0, 98, 0.42, 'mid', 0.41, 19),
+  elbow: attack('Horn elbow', 11, 4, 30, 1.0, 92, 0.42, 'mid', 0.41, 19),
   sunder: attack('Citadel', 22, 5, 52, 1.097, 155, 0.734, 'mid', 0.26, 33, true),
-  maul: attack('Bear maul', 14, 4, 37, 1.11, 132, 0.43, 'mid', 0.32, 24),
+  maul: attack('Bear maul', 14, 4, 37, 1.11, 130, 0.43, 'mid', 0.32, 24),
   talon: attack('Talon rake', 11, 4, 28, 1.107, 98, 0.239, 'high', 0.45, 19),
   anklet: attack('Ankle cut', 11, 5, 30, 1.217, 78, 0.175, 'low', 0.38, 18),
   tusk: attack('White tusk', 14, 4, 35, 1.207, 93, 0.23, 'mid', 0.36, 24),
@@ -192,7 +192,7 @@ export const moves: Record<Strike, Move> = {
   stomp: attack('Earth step', 14, 5, 36, 1.16, 116, 0.25, 'low', 0.3, 23),
   pounce: attack('Panther fall', 9, 9, 26, 1.251, 113, 0, 'mid', 0.36, 24),
   heartbeat: attack('Heartbreaker', 16, 4, 43, 1.095, 180, 0.68, 'mid', 0.31, 30, true),
-  cabecada: attack('Cabeçada', 10, 4, 26, 1.06, 80, 0.352, 'mid', 0.29, 19),
+  cabecada: attack('Cabeçada', 10, 4, 26, 1.06, 86, 0.352, 'mid', 0.29, 19),
   ponteira: attack('Ponteira', 12, 4, 32, 1.302, 117, 0.218, 'mid', 0.23, 21),
   // Rush strikes · each school's answer to open space. Dash forward, then D.
   ember: attack('Flashpoint', 14, 4, 35, 1.19, 128, 0.62, 'mid', 0.27, 24),
@@ -301,6 +301,8 @@ export const guardStun = (s: Strike) => Math.max(6, Math.round(0.36 * moves[s].s
 // Every heavy blow that meets a guard hands the turn over: any first strike let
 // go right then gets there before she can guard or swing again.
 export const yields = (s: Strike) => !inFlight(s) && guardStun(s) - (moves[s].end - moves[s].start) <= -9
+// A signature also shoves her back, out of reach of all but a Kick.
+export const answer = (s: Strike) => (moves[s].special ? 'D' : 'A')
 // Tara walks through one blow while these wind up. See Fight.absorbs.
 export const armored = (s: State) =>
   s === 'elbow' || s === 'maul' || s === 'tusk' || s === 'ram' || s === 'sunder'
