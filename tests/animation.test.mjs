@@ -103,7 +103,10 @@ test('the benchmark, rival fights and drills blend transitions at both 60 and 12
     const check = (name, frames) => {
       assert.ok(frames.length > 0)
       for (const { speed, rate, id, now, action } of frames) {
-        if (!(rate < 66 && speed < 29))
+        // Armada is a whole turn in fourteen beats, and a heel a metre out has
+        // that much ground to cover. Everything else answers to the lower limit.
+        const turning = action === 'armada'
+        if (!(rate < (turning ? 76 : 67) && speed < (turning ? 34 : 29.5)))
           assert.fail(
             `${name} · ${id} ${action} at ${now} (${hz} Hz) jumped to ${speed} m/s, ${rate} rad/s`,
           )

@@ -70,6 +70,7 @@ export const sampleMotion = (hz = 60, showcase = false, favorite = 'kaia', route
             stopped: g.freeze > 0 && p.tick === 0,
             walled: p.walled,
             felled: p.felled,
+            juggle: p.juggle,
             defended: g.players[1 - j].guarding,
             gap: apart(g, frame / steps),
           },

@@ -90,6 +90,8 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
     flutter = uniform(0),
     // Where a blow was struck, how far its ring has run, and what is left of it.
     ring = uniform(new T.Vector4(0, 0, 0, 0)),
+    // The same spot, and how far the brightest paint behind it has stood down.
+    spark = uniform(new T.Vector3()),
     // How much harder than usual the air is moving, and how well the signs burn.
     gust = uniform(0),
     hush = uniform(0),
@@ -243,6 +245,17 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
       paint.mulAssign(calm(paint, near))
     })
     // The sun and the lamps are as bright as paint can be. Let them be more.
+    const glare = paint.dot(vec3(0.34, 0.5, 0.16)).toVar()
+    // Light lands on light and disappears. A full moon right behind a blow goes
+    // down for as long as the sparks are in the air.
+    If(spark.z.greaterThan(0.01), () => {
+      const far = at.sub(spark.xy).mul(vec2(wide, 1)).length()
+      // It reddens as it goes, or it would only sink into the sky around it.
+      const low = smoothstep(0.34, 0.06, far)
+        .mul(spark.z)
+        .mul(smoothstep(0.66, 0.92, glare))
+      paint.mulAssign(vec3(0.5, 0.95, 0.72).mul(low.mul(near.oneMinus())).oneMinus())
+    })
     const hot = smoothstep(0.66, 0.97, paint.dot(vec3(0.34, 0.5, 0.16))).mul(light.heat)
     return paint.mul(shine).mul(hot.mul(0.42).add(1))
   })
@@ -266,6 +279,7 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
     },
     /** The blow landed at this spot of the painting. */
     stir(x: number, y: number, power: number) {
+      spark.value.set(x, y, Math.min(0.6, 0.3 + 0.4 * power))
       if (power < force * Math.exp(-2.6 * age)) return
       ring.value.set(x, y, 0, 0)
       age = 0
@@ -286,12 +300,14 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
       sway.value.set(...nature.sway)
       flutter.value = nature.flutter
       hush.value = venue === 'neon' ? 1 : 0
+      spark.value.z = 0
       age = 9
       force = wind = 0
     },
     update(dt: number, awake: boolean) {
       on.value = awake ? 1 : 0
       age += dt
+      spark.value.z *= Math.exp(-4.5 * dt)
       wind *= Math.exp(-1.25 * dt)
       gust.value = wind
       ring.value.z = 0.06 + 1.25 * age - 0.2 * Math.min(1, age) ** 2
