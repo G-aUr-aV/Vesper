@@ -139,16 +139,16 @@ export const moves: Record<Strike, Move> = {
   cross: attack('Cross', 10, 4, 25, 1.085, 88, 0.23, 'high', 0.25),
   hook: attack('Check hook', 11, 4, 27, 1.16, 89, 0.24, 'high', 0.48, 20),
   upper: attack('Rising fist', 13, 4, 33, 1.09, 122, 0.265, 'mid', 0.25, 25),
-  body: attack('Liver shot', 9, 4, 23, 1.02, 86, 0.23),
+  body: attack('Liver shot', 9, 4, 23, 1.08, 86, 0.23),
   smash: attack('Redline', 18, 5, 44, 1.13, 184, 0.67, 'mid', 0.31, 31, true),
   low: attack('Low kick', 11, 4, 27, 1.22, 71, 0.15, 'low', 0.45),
   push: attack('Teep', 12, 4, 32, 1.287, 70, 0.2, 'mid', 0.28, 21),
-  round: attack('Roundhouse', 14, 4, 35, 1.29, 116, 0.3, 'high', 0.4, 22),
+  round: attack('Roundhouse', 13, 4, 33, 1.29, 116, 0.3, 'high', 0.4, 22),
   axe: attack('Axe kick', 15, 4, 35, 1.17, 92, 0.38, 'mid', 0.32, 22),
   wheel: attack('Moonfall', 21, 5, 49, 1.36, 254, 0.56, 'high', 0.57, 31, true),
   side: attack('Side kick', 12, 4, 31, 1.257, 90, 0.22, 'mid', 0.24, 22),
   sweep: attack('Reap', 15, 5, 39, 1.29, 111, 0.24, 'low', 0.53, 23),
-  knee: attack('Knee', 11, 5, 29, 0.97, 126, 0.32, 'mid', 0.29, 24),
+  knee: attack('Knee', 11, 5, 29, 0.97, 126, 0.41, 'mid', 0.29, 24),
   lift: attack('Sky arc', 14, 4, 35, 1.24, 84, 0.214, 'mid', 0.31, 23),
   hammer: attack('Hammer fist', 7, 7, 23, 1.113, 78, 0.0, 'mid', 0.33, 20),
   meteor: attack('Tiger knee', 8, 9, 25, 1.057, 119, 0.0, 'mid', 0.38, 23),
@@ -156,9 +156,9 @@ export const moves: Record<Strike, Move> = {
   // Rumi · tight inside punching. Even C and D stay on the gloves.
   flick: attack('Flicker', 7, 3, 19, 1.07, 51, 0.2, 'high', 0.22, 14),
   straight: attack('Piston', 10, 3, 25, 1.17, 76, 0.28, 'high', 0.25, 17),
-  shovel: attack('Rib dig', 14, 4, 28, 1.1, 74, 0.26, 'low', 0.33, 17),
-  overhand: attack('Overhand', 13, 4, 36, 1.17, 118, 0.46, 'mid', 0.28, 24),
-  gazelle: attack('Gazelle hook', 12, 4, 29, 1.09, 80, 0.354, 'high', 0.49, 19),
+  shovel: attack('Rib dig', 13, 4, 27, 1.2, 78, 0.26, 'low', 0.33, 17),
+  overhand: attack('Overhand', 13, 4, 35, 1.185, 118, 0.46, 'mid', 0.28, 24),
+  gazelle: attack('Gazelle hook', 12, 4, 29, 1.17, 80, 0.354, 'high', 0.49, 19),
   corkscrew: attack('Corkscrew', 12, 4, 33, 1.052, 80, 0.3, 'mid', 0.28, 24),
   dive: attack('Comet fist', 8, 9, 25, 1.112, 129, 0, 'mid', 0.39, 24),
   // Zuri · ginga, rising spins, and inverted kicks.
@@ -170,14 +170,14 @@ export const moves: Record<Strike, Move> = {
   au: attack('Air compass', 10, 9, 27, 1.28, 81, 0, 'mid', 0.49, 23),
   crescent: attack('Queixada', 11, 4, 31, 1.256, 94, 0.321, 'high', 0.45, 21),
   // Veyra · open-palm traps and circular steps.
-  chop: attack('Silk cut', 7, 3, 20, 1.064, 53, 0.17, 'high', 0.32, 15),
+  chop: attack('Silk cut', 7, 3, 19, 1.08, 57, 0.17, 'high', 0.32, 15),
   palm: attack('Orchid palm', 10, 4, 25, 1.131, 86, 0.23, 'mid', 0.29, 18),
   silk: attack('Thread needle', 11, 4, 31, 1.098, 99, 0.283, 'high', 0.24, 19),
   fan: attack('Fan rise', 13, 4, 34, 1.131, 104, 0.242, 'mid', 0.36, 24),
   mirror: attack('Glass reversal', 19, 4, 46, 1.161, 164, 0.52, 'mid', 0.33, 31, true),
   thorn: attack('Falling thorn', 9, 8, 25, 1.157, 108, 0, 'mid', 0.4, 24),
   lotus: attack('Lotus rake', 11, 5, 28, 1.199, 82, 0.196, 'low', 0.47, 17),
-  willow: attack('Willow heel', 12, 5, 32, 1.267, 114, 0.308, 'mid', 0.44, 23),
+  willow: attack('Willow heel', 12, 5, 32, 1.24, 108, 0.308, 'mid', 0.44, 23),
   reel: attack('Silk reel', 15, 4, 38, 1.243, 119, 0.24, 'low', 0.52, 22),
   iris: attack('Iris split', 13, 4, 32, 1.29, 116, 0.279, 'high', 0.4, 22),
   // Tara · a crouched animal guard that uncoils into elbows and heel strikes.
@@ -294,6 +294,13 @@ const crushers = new Set<Strike>([
 export const crushes = (s: State) => crushers.has(s as Strike)
 // A clean one of these puts her on the floor.
 export const fells = (s: Strike) => moves[s].special || s === 'sweep' || s === 'reel'
+// How long a break that met a guard leaves its spender standing there.
+export const EMPTY = 38
+/** How long a guarded blow holds the guard that met it. */
+export const guardStun = (s: Strike) => Math.max(6, Math.round(0.36 * moves[s].stun))
+// Every heavy blow that meets a guard hands the turn over: any first strike let
+// go right then gets there before she can guard or swing again.
+export const yields = (s: Strike) => !inFlight(s) && guardStun(s) - (moves[s].end - moves[s].start) <= -9
 // Tara walks through one blow while these wind up. See Fight.absorbs.
 export const armored = (s: State) =>
   s === 'elbow' || s === 'maul' || s === 'tusk' || s === 'ram' || s === 'sunder'
@@ -342,6 +349,8 @@ export const roster = {
       BA: 'hook',
       BC: 'push',
       CB: 'upper',
+      CD: 'round',
+      DA: 'hook',
       AAB: 'upper',
       ABC: 'sweep',
       ABD: 'round',
@@ -544,10 +553,12 @@ export const roster = {
       AA: 'silk',
       AB: 'palm',
       AC: 'lotus',
+      AD: 'iris',
       BC: 'lotus',
       BD: 'iris',
       CA: 'chop',
       CB: 'palm',
+      CD: 'willow',
       DA: 'silk',
       DC: 'lotus',
       AAB: 'fan',
@@ -586,7 +597,7 @@ export const roster = {
     rush: 'ram',
     trait: {
       name: 'Bastion',
-      line: 'Heavy strikes walk through one blow. Lows, throws and signatures go straight through.',
+      line: 'Once her heavy strikes are moving, they walk through one blow. Lows, throws and signatures go straight through.',
     },
     build: { forward: 2.44, back: 1.98, side: 2.1, dash: 1, retreat: 0.94, slip: 0.96, jump: 0.085 },
     grab: 142,

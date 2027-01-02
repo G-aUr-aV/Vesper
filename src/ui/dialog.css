@@ -974,3 +974,43 @@
     white-space: nowrap;
   }
 }
+/* A phone held sideways: the card in two columns, so Start is always in reach. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .boutPanel {
+    width: min(100%, max(620px, 84vw));
+    max-width: 62em;
+  }
+  .bill {
+    display: flex;
+    gap: 1.7em;
+  }
+  .bill > div {
+    width: 50%;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .bill .landscape {
+    height: clamp(96px, 34vh, 190px);
+  }
+  .bill .caption {
+    margin: 0.8em 0 0;
+  }
+  .bill .pairing {
+    margin: 0;
+    gap: 0.6em;
+  }
+  .bill .scout {
+    margin: 0.7em 0 0;
+  }
+  .bill .menuList {
+    margin-top: 0.8em;
+  }
+  /* The place was named as the fighters walked in. Here it would hide a face. */
+  #match:not(.online) #sessionInfo {
+    display: none;
+  }
+  #match.online #sessionInfo {
+    top: auto;
+    bottom: calc(0.6em + var(--bottom));
+  }
+}

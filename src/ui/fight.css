@@ -14,7 +14,16 @@
   left: 0;
   right: 0;
   height: 23%;
-  background: linear-gradient(#060713db, #06071663 44%, transparent);
+  /* Eased in small steps, or its edge would show as a line across a bright sky. */
+  background: linear-gradient(
+    #060713db,
+    #060714b8 18%,
+    #06071585 38%,
+    #0607164f 58%,
+    #06071624 77%,
+    #0607160a 91%,
+    #06071600
+  );
   pointer-events: none;
 }
 #match:before {
@@ -1183,7 +1192,14 @@ kbd.done {
 @media (max-aspect-ratio: 1/1) and (max-width: 550px) {
   [data-touch='on'] #match:after {
     height: 33%;
-    background: linear-gradient(#060513eb, #08071e87 54%, transparent);
+    background: linear-gradient(
+      #060513eb,
+      #070618c4 24%,
+      #08071e87 50%,
+      #08071e4a 70%,
+      #08071e1a 87%,
+      #08071e00
+    );
   }
   [data-touch='on'] #trainer .lesson,
   [data-touch='on'] #trainer .dummy {
@@ -1327,6 +1343,10 @@ kbd.done {
   }
 }
 /* For half a second there's nothing in the picture but the two of them. */
+#match.burst:before,
+#match.burst:after {
+  opacity: 0;
+}
 #match.burst :is(.hud, .actions, #sessionInfo, .combo, #touch, #hints, #trainer, #labLink, #history, #tip) {
   opacity: 0;
   transition: none;

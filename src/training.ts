@@ -1,6 +1,6 @@
 import { idle } from './sim/fight.ts'
 import type { Fight, Input } from './sim/fight.ts'
-import { fells, inFlight, intercept, launches, moves, roster } from './sim/moves.ts'
+import { fells, guardStun, inFlight, intercept, launches, moves, roster } from './sim/moves.ts'
 import type { Button, Identity, Playable, Strike } from './sim/moves.ts'
 export type Drill = [string, string]
 export function drills(id: Identity): Drill[] {
@@ -93,7 +93,7 @@ export function outcome(s: Strike) {
   const m = moves[s]
   const rest = m.end - m.start
   return {
-    guarded: Math.max(6, Math.round(0.36 * m.stun)) - rest,
+    guarded: s === 'sunder' ? 'Breaks' : guardStun(s) - rest,
     clean: launches(s) ? 'Launch' : fells(s) ? 'Down' : m.stun - rest,
   }
 }

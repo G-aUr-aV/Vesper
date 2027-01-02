@@ -373,7 +373,7 @@ function boxer(p: Shape, s: StagePose) {
       add(p.hip, coil, 0, -0.164, 0.035)
       add(p.legL, coil, 0, 0.048, -0.149)
       move(p.poleL, load, 1, 0.176, -0.56)
-      move(p.hip, hit, 0, 0.884, 0.238 - 0.3 * space)
+      move(p.hip, hit, 0, 0.872, 0.318 - 0.34 * space)
       add(p.armL, pass, -0.129, 0.07, 0.038)
       break
     case 'corkscrew':

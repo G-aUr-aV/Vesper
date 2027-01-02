@@ -1,6 +1,6 @@
 import { el, botNames, hints, identity, routeKeys } from './screen'
 import { fighterFiles } from './fighters'
-import { SLAM, roster, moves, launches, inFlight } from '../sim/moves'
+import { SLAM, roster, moves, launches, inFlight, yields } from '../sim/moves'
 import { HP, HALF } from '../sim/fight'
 import type { Fight, Cue, Combatant } from '../sim/fight'
 import { drills, lessons } from '../training'
@@ -63,6 +63,8 @@ export class HUD {
   refill = false
   arenaName = 'Midnight District'
   seat = 0
+  /** The other fighter is played from somewhere else, so advice is only for this side. */
+  remote = false
   hintsKey = ''
   tally = new Tally()
   finisher = ''
@@ -210,6 +212,10 @@ export class HUD {
     this.noteUntil = g.beat + ticks
     set('notify', msg)
   }
+  /** Whether somebody at this screen plays the fighter on that side. */
+  private advises(g: Fight, side: number) {
+    return side === this.seat || (g.options.mode === 'duel' && !this.remote)
+  }
   // A word the picture has already put up, as tall as they are, needs no label.
   private turned(g: Fight, cue: Cue, word: string, side: number) {
     if (this.film.reduced || !shouted(cue, g)) this.note(g, word, 36, side)
@@ -306,7 +312,7 @@ export class HUD {
         break
       }
       case 'wrongGuard':
-        if (cue.move && (g.options.mode === 'duel' || !i))
+        if (cue.move && this.advises(g, i))
           this.note(g, moves[cue.move].level === 'low' ? 'Block low' : 'Stand guard', 36, i)
         break
       case 'opening':
@@ -390,7 +396,12 @@ export class HUD {
         )
         break
       case 'clash':
-        if (p.blocked) this.note(g, g.players[1 - i].guardAtRisk ? 'Guard at risk' : 'Guard', 18, 1 - i)
+        if (p.blocked) {
+          // Somebody at the controls hears that it is her turn now.
+          const turn = this.advises(g, 1 - i) && cue.move && yields(cue.move)
+          const risk = g.players[1 - i].guardAtRisk
+          this.note(g, turn ? 'Your turn' : risk ? 'Guard at risk' : 'Guard', turn ? 26 : 18, 1 - i)
+        }
         break
     }
   }

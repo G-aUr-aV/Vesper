@@ -230,7 +230,7 @@ test('a heavy blow at the rim pins the rival to the light once per combo', () =>
   // A jab never rattles the ring.
   assert.equal(named(at(LIMIT - 0.12, { 0: tap('A') })[1], 'rim').length, 0)
   // A full string lands off the shock, and its kick cannot pin her there again.
-  const [h, again] = at(LIMIT - 0.12, { 0: tap('D'), 40: tap('A'), 52: tap('B'), 66: tap('D') }, 150)
+  const [h, again] = at(LIMIT - 0.12, { 0: tap('D'), 58: tap('A'), 70: tap('B'), 84: tap('D') }, 160)
   assert.deepEqual(
     h.log.map((hit) => hit.move),
     ['round', 'jab', 'cross', 'round'],
@@ -334,7 +334,7 @@ test('Bastion carries Tara through one high or mid blow, never a low, and then h
   assert.ok(g.log.some((h) => h.side === 0 && !h.blocked))
   assert.equal(named(trade('C')[1], 'armor').length, 0)
   assert.equal(named(trade('A', false)[1], 'armor').length, 0)
-  play(g, 280)
+  play(g, 390)
   assert.equal(g.players[0].flow, 1)
 })
 

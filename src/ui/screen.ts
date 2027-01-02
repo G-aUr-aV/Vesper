@@ -465,10 +465,10 @@ export function guideScreen(
    .join('')}
  <div class="guideRow"><span>Surge · half a bar</span><div>Dash in as your strike lands</div></div>
  <div class="guideRow"><span>Break · half a bar</span><div>${directions[4]} + <kbd>${directions[2]}</kbd> while you are being hit</div></div>
- <p class="detail">Surge cancels the strike you just landed and carries you back in for another string. It works on a blocked strike too. Break blasts your rival away to end a combo, but a rival who guards it gets a free hit.</p>
+ <p class="detail">Surge cancels the strike you just landed and carries you back in for another string. It works on a blocked strike too. Break blasts your rival away to end a combo, but one who sees it coming, stops and guards gets a free hit. Only one Surge fits in a combo, and its hits don’t fill your bar.</p>
  <p class="detail">Catch a rival mid-attack with ${folding} and they crumple to their knees, open to anything. A heavy blow near the edge throws them into the light fence and leaves them stunned for a follow-up.</p>
  ${device === 'touch' ? `<p class="detail">Slide from Guard and release on ${labels.A} to throw or ${labels.B} to parry.</p>` : ''}
- <p class="detail">Stand guard against highs and mids. Down + Guard blocks lows and ducks highs and throws. When you see “Opening” up close, release Guard and tap ${labels.A} to hit back. The same string three times running gives you one. Guard a jump kick and you get to move first.</p>
+ <p class="detail">Stand guard against highs and mids. Down + Guard blocks lows and ducks highs and throws. Guard a heavy blow and “Your turn” shows: release Guard and tap ${labels.A} at once to hit back. A rival who throws the same string three times running leaves a longer “Opening”. Guard a jump kick and you get to move first.</p>
  <p class="detail">Hold Guard and press the second input. Press ${labels.A} the moment you are grabbed to escape a throw. Parry just before impact and hold down for lows.</p>
  <p class="detail">Ordinary strikes can’t break guard. When the line below your health turns red, a signature can. Tara’s Citadel can always break a held guard. A perfect guard or parry stops both the break and chip damage. The line drains between attacks, faster with Guard released.</p>
  <p class="detail">Dash back to bait a miss. After a knockdown, hold Guard to stand early or tap Dash to roll. Low kicks catch rolls.</p>

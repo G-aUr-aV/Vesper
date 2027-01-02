@@ -6,7 +6,9 @@ Everything about fighting well in Vesper. For the controls and the modes, start 
 
 Hold **Guard** for high and mid attacks, including Zuri’s Cabeçada. Hold **Down + Guard** for a low. If a hit slips through, **Block low** or **Stand guard** tells you which defense would have worked. Pressing Guard clears older queued attacks. A move you already started still has to finish.
 
-If your opponent quickly repeats a grounded opener, block it at the right height. **Opening** means their string stopped. Release Guard and press your first strike (**J** on keyboard) to hit back up close. At long range, use the time to reposition. Mixing buttons, taking a hit or pausing for more than a second resets the pattern.
+**Your turn** shows when a heavy blow has met your guard. Release Guard and tap your first strike (**J** on a keyboard) at once: up close it lands before your opponent can guard or swing again. You have about a sixth of a second, so learn which blows are heavy and answer them by habit. Light strikes give nothing away, and the training lab lists what each one leaves on guard: −9 or worse is your turn.
+
+**Opening** is longer and rarer. It shows when your opponent repeats the same opener at once, or throws the same string for the third time running, and the blow bounces off your guard. Mixing buttons, taking a hit or pausing for more than a second resets the pattern.
 
 **Opening up a guard.** Ordinary strikes cannot break a correct guard. Use a low or a throw against somebody standing, then a mid once they crouch. Tara’s **Citadel** breaks any guard it meets. Other signatures do it only when the line under your health has turned red from a long run of blocks. A perfect guard or a parry stops both the break and the 25 points a blocked signature chips away.
 
@@ -25,8 +27,8 @@ The meter under your name has a mark at the halfway point. What you do with it i
 
 So a full bar is one ultimate, or a signature with a Surge or a Break still in your pocket. The ultimate takes close to a third of a health bar from a single blow, but that blow has to land clean. A lone signature that meets a guard hands your rival the next turn, and five of the six pay for it with a heavy strike.
 
-- **Surge:** dash in as your strike lands. It cancels the strike, carries you back into range and gives you time for a second string. It also works when the strike is blocked, which keeps the pressure on without opening the guard.
-- **Break:** press Guard + Dash while you are being hit. The shock ends the combo and pushes your rival away. It deals no damage, and a rival who waits and guards it gets a free hit.
+- **Surge:** dash in as your strike lands. It cancels the strike, carries you back into range and gives you time for a second string. It also works when the strike is blocked, which keeps the pressure on without opening the guard. Each combo has room for one, and the hits after it don’t fill your bar.
+- **Break:** press Guard + Dash while you are being hit. The shock ends the combo and pushes your rival away. It deals no damage, and a rival who sees it coming, stops and guards it gets a free hit.
 
 A few situations also pay off without any meter.
 
@@ -39,32 +41,32 @@ The hit counter shows only hits that your rival could not have escaped. Longer c
 
 ## Six ways to win
 
-| Fighter   | Rush strike  | Trait                                                                                                                                         |
-| --------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Kaia**  | Flashpoint   | **Redshift.** Each clean hit stokes an ember, up to three. Embers add power and pace. Getting hit puts them out.                              |
-| **Elara** | Icebreaker   | **Afterglow.** A kick that lands at the very end of its reach hits much harder. Keep her opponents at a distance.                             |
-| **Rumi**  | Dempsey roll | **Sugar step.** Her dash slips high attacks, and the punch that follows hits harder.                                                          |
-| **Zuri**  | Meia lua     | **Ginga.** Make a rival miss and her next strike lands as a counter-hit.                                                                      |
-| **Veyra** | Ink spiral   | **Petals.** Perfect guards and parries store up to three petals. The next clean hit spends them for damage and drains the rival’s meter.      |
-| **Tara**  | Gate ram     | **Bastion.** Her heavy strikes walk through one high or mid blow, then need time to recover. Lows, throws and signatures go straight through. |
+| Fighter   | Rush strike  | Trait                                                                                                                                                                                |
+| --------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Kaia**  | Flashpoint   | **Redshift.** Each clean hit stokes an ember, up to three. Embers add power and pace. Getting hit puts them out.                                                                     |
+| **Elara** | Icebreaker   | **Afterglow.** A kick that lands at the very end of its reach hits much harder. Keep her opponents at a distance.                                                                    |
+| **Rumi**  | Dempsey roll | **Sugar step.** Her dash slips high attacks, and the punch that follows hits harder.                                                                                                 |
+| **Zuri**  | Meia lua     | **Ginga.** Make a rival miss and her next strike lands as a counter-hit.                                                                                                             |
+| **Veyra** | Ink spiral   | **Petals.** Perfect guards and parries store up to three petals. The next clean hit spends them for damage and drains the rival’s meter.                                             |
+| **Tara**  | Gate ram     | **Bastion.** Once her heavy strikes are moving, they walk through one high or mid blow. Bastion then needs a few seconds to return. Lows, throws and signatures go straight through. |
 
 ## Advanced techniques
 
-| Try               | Input                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------ |
-| Rush strike       | Dash toward the opponent and tap Kick                                                                        |
-| Surge             | At half a meter, dash in as your strike lands                                                                |
-| Break             | At half a meter, Guard + Dash while you are being hit                                                        |
-| Retreating attack | Hold away and tap Jab, Low or Kick                                                                           |
-| Launcher          | Hold toward the opponent and tap Cross                                                                       |
-| Advancing strike  | Hold toward the opponent and tap Kick                                                                        |
-| Throw             | Guard + Jab at close range. Tap Jab as soon as you are grabbed to escape.                                    |
-| Parry             | Guard + Cross just before impact. Hold down against a low.                                                   |
-| Evasive roll      | Guard + Dash. After a knockdown, tap Dash to roll or hold Guard to stand earlier.                            |
-| Perfect guard     | Start guarding within four ticks of contact. A perfect guard relieves pressure and stops chip damage.        |
-| Ultimate          | At full meter, land a grounded Guard + Arts attack. Arts alone throws your signature and keeps half the bar. |
+| Try               | Input                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Rush strike       | Dash toward the opponent and tap Kick                                                                                      |
+| Surge             | At half a meter, dash in as your strike lands                                                                              |
+| Break             | At half a meter, Guard + Dash while you are being hit                                                                      |
+| Retreating attack | Hold away and tap Jab, Low or Kick                                                                                         |
+| Launcher          | Hold toward the opponent and tap Cross                                                                                     |
+| Advancing strike  | Hold toward the opponent and tap Kick                                                                                      |
+| Throw             | Guard + Jab at close range. Tap Jab as soon as you are grabbed to escape.                                                  |
+| Parry             | Guard + Cross just before impact. Hold down against a low.                                                                 |
+| Evasive roll      | Guard + Dash. After a knockdown, tap Dash to roll or hold Guard to stand earlier.                                          |
+| Perfect guard     | Start guarding within four frames of contact, or five with Veyra. A perfect guard relieves pressure and stops chip damage. |
+| Ultimate          | At full meter, land a grounded Guard + Arts attack. Arts alone throws your signature and keeps half the bar.               |
 
-Two-button moves don’t need perfect timing. Press either button first, and the second can follow a moment later. On a phone, you can also slide a single thumb from Guard and release on Jab or Cross. Try a backdash to draw out a slow kick, then close the gap before your opponent recovers. Every rival from Rival up learns the string you lean on, and Ace remembers it between rounds.
+Two-button moves don’t need perfect timing. Press either button first, and the second can follow a moment later. On a phone, you can also slide a single thumb from Guard and release on Jab or Cross. Try a backdash to draw out a slow kick, then close the gap before your opponent recovers. Every rival from Rival up learns the string you lean on, and remembers it between rounds.
 
 ## Watch it again
 
