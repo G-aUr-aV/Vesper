@@ -263,9 +263,12 @@ export function skin(
       .mul(cast)
       .mul(mix(float(1), smoothstep(-0.5, 0.75, edge.y).mul(0.3).add(0.74), white))
       .toVar()
+    const base = (veiled ? weave(paint, veil, side, glow) : paint.mul(side)).toVar()
     return vec4(
-      (veiled ? weave(paint, veil, side, glow) : paint.mul(side))
-        .add(rim.mul(paint.mul(0.3).add(0.4).add(dark.mul(0.4))))
+      base
+        // A bare shoulder in full sun is bright already. Its edge takes what
+        // room is left, or the arm turns into a white shape.
+        .add(rim.mul(paint.mul(0.3).add(0.4).add(dark.mul(0.4))).mul(base.clamp(0, 1).mul(-0.62).add(1)))
         .add(light.shade.mul(dark.mul(0.085)))
         .add(blow),
       1,

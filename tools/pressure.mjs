@@ -45,20 +45,24 @@ export function pressure(
   }
   return { hero, rival, button, neutral, interval, difficulty, count, wins, rounds, roundsWon, perfects }
 }
-// One favorite string and nothing else, thrown again the moment it ends. With a
-// full bar the last key is a signature.
-export function rehearsed(hero, string, count = 4, difficulty = 'rival') {
+// One favorite string and nothing else, thrown again the moment it ends, or a few
+// of them in turn. With a full bar the last key is a signature.
+export function rehearsed(hero, strings, count = 4, difficulty = 'rival') {
+  const list = [strings].flat()
   let wins = 0,
     matches = 0
   for (const rival of identities)
     for (let seed = 1; seed <= count; seed++) {
       const game = new Fight({ hero, rival, mode: 'versus', difficulty, seed: seed * 131 })
       let at = 0
+      let turn = 0
       for (let frame = 0; game.phase !== 'result' && frame < 40000; frame++) {
         if (game.phase === 'intro') game.skipIntro()
         const p = game.players[0]
         const io = idle()
+        const string = list[turn % list.length]
         if (p.ready) {
+          if (at) turn++
           at = 0
           if (game.distance > 1.15) io.x = 1
           else if (!p.buffer.length) io.buttons.push(string[at++])
@@ -71,7 +75,7 @@ export function rehearsed(hero, string, count = 4, difficulty = 'rival') {
       matches++
       wins += Number(game.result === 0)
     }
-  return { hero, string, difficulty, matches, wins }
+  return { hero, string: list.join(' '), difficulty, matches, wins }
 }
 // The same few blows in the same order, one at a time, with a breath between
 // them. “>” in front of a key means it is thrown walking in.
@@ -113,6 +117,15 @@ export const lowAndMid = {
   veyra: ['C', 'B'],
   tara: ['C', 'B'],
 }
+/** The three strings that serve each of them best, for somebody who never repeats one. */
+export const rotation = {
+  kaia: ['AAB', 'ABC', 'ABDX'],
+  elara: ['ACD', 'CDDX', 'ADABD'],
+  rumi: ['AAC', 'BAD', 'CBADB'],
+  zuri: ['DCD', 'CDACD', 'CDACDX'],
+  veyra: ['AAB', 'BDA', 'DABCBX'],
+  tara: ['AAD', 'DBCX', 'BCBADX'],
+}
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const count = Number(process.env.N ?? 200)
   const results = []
@@ -139,6 +152,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ),
   )
   console.table(strings)
+  // Going round three strings without ever defending is a start against a rival. It
+  // doesn't get anywhere against a veteran.
+  const rounds = ['rival', 'veteran', 'ace'].flatMap((level) =>
+    identities.map((hero) => rehearsed(hero, rotation[hero], Math.ceil(count / 50), level)),
+  )
+  console.table(rounds)
+  for (const row of rounds)
+    if (row.matches >= 24 && row.difficulty !== 'rival')
+      assert.ok(row.wins < row.matches * (row.difficulty === 'ace' ? 0.2 : 0.34), JSON.stringify(row))
   const pairs = ['rival', 'veteran', 'ace'].flatMap((level) =>
     identities.map((hero) => turns(hero, lowAndMid[hero], Math.ceil(count / 25), level)),
   )

@@ -373,6 +373,7 @@ export function settingScreen(s: Settings, status: string, inMatch: boolean, fee
     'Settings',
     `<div class="menuList">
  ${row('quality', 'Graphics', qualityLabels[s.quality])}
+ <p class="detail">${{ auto: 'Adjusts the picture as you play, to keep the fight smooth.', speed: 'Lightest load for older devices.', balanced: 'A crisp picture that stays the same all match.', ultra: 'Sharpest image. Uses more GPU power.' }[s.quality]}</p>
  ${row('audio', 'Sound', s.audio)}
  ${row('music', 'Music', s.music)}
  ${row('voices', 'Voices', s.voices)}
@@ -383,8 +384,7 @@ export function settingScreen(s: Settings, status: string, inMatch: boolean, fee
  ${row('metrics', 'Show FPS', s.metrics)}
  ${inMatch ? '' : item('test', 'Performance test', '<b>25 sec</b>' + icon('play'))}
  </div>
- <p class="stat" id="device">Vesper ${version.replace(/\.0$/, '')}<span ${s.metrics ? '' : 'hidden'}> · ${status}</span></p>
- <p class="detail">${{ auto: 'Adjusts the picture as you play, to keep the fight smooth.', speed: 'Lightest load for older devices.', balanced: 'A crisp picture that stays the same all match.', ultra: 'Sharpest image. Uses more GPU power.' }[s.quality]}</p>`,
+ <p class="stat" id="device">Vesper ${version.replace(/\.0$/, '')}<span ${s.metrics ? '' : 'hidden'}> · ${status}</span></p>`,
     'settings',
   )
 }
@@ -505,7 +505,7 @@ export function profileScreen(hero: Identity) {
       <p class="technique trait"><b>${f.trait.name}</b> ${f.trait.line}</p>
       <div class="bioActions">
         <button data-do="preview">${icon('play')}${f.special}</button>
-        <button data-do="lab" title="Train ${f.special}">${icon('practice')}Train art</button>
+        <button data-do="lab" title="Practice ${f.special}">${icon('practice')}Practice this move</button>
       </div>
       <div class="profileTools"><button data-do="wardrobe" class="swap">${icon('wardrobe')} Outfits</button><button data-do="swap" class="swap">${icon('switch')} View ${other.name}</button></div>
     </div>

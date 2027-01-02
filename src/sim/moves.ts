@@ -138,7 +138,7 @@ export const moves: Record<Strike, Move> = {
   jab: attack('Jab', 7, 3, 18, 1.05, 46, 0.24, 'high', 0.24, 15),
   cross: attack('Cross', 10, 4, 25, 1.085, 88, 0.23, 'high', 0.25),
   hook: attack('Check hook', 11, 4, 27, 1.16, 89, 0.24, 'high', 0.48, 20),
-  upper: attack('Rising fist', 13, 4, 33, 1.09, 122, 0.265, 'mid', 0.25, 25),
+  upper: attack('Rising fist', 13, 4, 33, 1.09, 112, 0.265, 'mid', 0.25, 25),
   body: attack('Liver shot', 9, 4, 23, 1.08, 86, 0.23),
   smash: attack('Redline', 18, 5, 44, 1.13, 184, 0.67, 'mid', 0.31, 31, true),
   low: attack('Low kick', 11, 4, 27, 1.22, 71, 0.15, 'low', 0.45),
@@ -154,7 +154,7 @@ export const moves: Record<Strike, Move> = {
   meteor: attack('Tiger knee', 8, 9, 25, 1.057, 119, 0.0, 'mid', 0.38, 23),
   scissor: attack('Starfall', 10, 8, 26, 1.34, 150, 0.0, 'mid', 0.49, 23),
   // Rumi · tight inside punching. Even C and D stay on the gloves.
-  flick: attack('Flicker', 7, 3, 19, 1.07, 51, 0.2, 'high', 0.22, 14),
+  flick: attack('Flicker', 7, 3, 19, 1.08, 54, 0.24, 'high', 0.22, 14),
   straight: attack('Piston', 10, 3, 25, 1.17, 76, 0.28, 'high', 0.25, 17),
   shovel: attack('Rib dig', 13, 4, 27, 1.2, 78, 0.26, 'low', 0.33, 17),
   overhand: attack('Overhand', 13, 4, 35, 1.185, 118, 0.46, 'mid', 0.28, 24),
@@ -170,7 +170,7 @@ export const moves: Record<Strike, Move> = {
   au: attack('Air compass', 10, 9, 27, 1.28, 81, 0, 'mid', 0.49, 23),
   crescent: attack('Queixada', 11, 4, 31, 1.256, 94, 0.321, 'high', 0.45, 21),
   // Veyra · open-palm traps and circular steps.
-  chop: attack('Silk cut', 7, 3, 19, 1.08, 57, 0.17, 'high', 0.32, 15),
+  chop: attack('Silk cut', 7, 3, 19, 1.08, 57, 0.24, 'high', 0.32, 15),
   palm: attack('Orchid palm', 10, 4, 25, 1.131, 86, 0.23, 'mid', 0.29, 18),
   silk: attack('Thread needle', 11, 4, 31, 1.098, 99, 0.283, 'high', 0.24, 19),
   fan: attack('Fan rise', 13, 4, 34, 1.131, 104, 0.242, 'mid', 0.36, 24),
@@ -181,7 +181,7 @@ export const moves: Record<Strike, Move> = {
   reel: attack('Silk reel', 15, 4, 38, 1.243, 119, 0.24, 'low', 0.52, 22),
   iris: attack('Iris split', 13, 4, 32, 1.29, 116, 0.279, 'high', 0.4, 22),
   // Tara · a crouched animal guard that uncoils into elbows and heel strikes.
-  knuckle: attack('Tiger paw', 7, 3, 20, 1.06, 57, 0.155, 'high', 0.29, 16),
+  knuckle: attack('Tiger paw', 7, 3, 20, 1.08, 57, 0.24, 'high', 0.29, 16),
   elbow: attack('Horn elbow', 11, 4, 30, 1.0, 92, 0.42, 'mid', 0.41, 19),
   sunder: attack('Citadel', 22, 5, 52, 1.097, 155, 0.734, 'mid', 0.26, 33, true),
   maul: attack('Bear maul', 14, 4, 37, 1.11, 130, 0.43, 'mid', 0.32, 24),

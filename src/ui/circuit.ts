@@ -53,7 +53,7 @@ export function circuitScreen(p: Progress, hero: Identity, tapes = 0) {
   const arcade = saved ? circuit[saved.stage].arena : 'tide'
   const survival = streak ? bout(streak).arena : 'neon'
   return panel(
-    'The circuit',
+    'Arcade',
     `<div class="routes">
   <button data-do="arcade"> ${banner(arcade, 'Arcade', saved ? 'Resume · ' + stops(saved) : crowned(c) ? 'Six stages' : 'Five stages')}<span>${saved ? `Continue with ${roster[hero].name} at ${arenas[arcade].name}.` : `Follow ${roster[hero].name} from the coast to the rooftop${crowned(c) ? ', and past it' : ''}. One round decides the first two stops, then it’s best of three.`}</span></button>
   <button data-do="survival">${banner(survival, 'Survival', streak ? 'Resume · Bout ' + (streak.stage + 1) : 'Best streak · ' + c.survival)}<span>${streak ? `Continue with ${roster[hero].name} at ${streak.hp} HP and ${streak.meter}% meter.` : `Your health and meter carry over, and a win gives back ${MEND} HP. One loss ends the run.`}</span></button>

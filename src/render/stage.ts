@@ -919,7 +919,7 @@ export class Stage {
     const gap = Math.hypot(dx, dz) || 1
     const struck = this.blow < 0 || this.blow > INK
     if (!struck) this.adrift = 0
-    else if (g.freeze) this.adrift = min(max(0, 1.28 - gap), this.adrift + dt * 2.6)
+    else if (g.freeze) this.adrift = min(max(0, 1.12 - gap), this.adrift + dt * 2.6)
     her.x += (dx / gap) * this.adrift
     her.z += (dz / gap) * this.adrift
   }
@@ -941,14 +941,16 @@ export class Stage {
   // out past her own ground, a crown in a handstand or a heel in a stagger,
   // opens the picture at once, and the picture takes its time closing again.
   private spread(i: 0 | 1, bearing: number, dt: number, snap: boolean) {
-    const { figure, bones } = this.pair[i]
+    const { figure, bones, id } = this.pair[i]
     const root = figure.position
     const turn = i ? 1 : -1
+    // The evening star wears a crown a head wide, and a mantle behind it.
+    const crown = id === star ? 0.42 : 0.19
     const out = (bone: 'Head' | 'LFoot' | 'RFoot') => {
       const m = bones[bone].matrixWorld.elements
       return turn * ((m[12] - root.x) * cos(bearing) + (m[14] - root.z) * sin(bearing))
     }
-    const past = max(0, max(out('Head') + 0.19, out('LFoot') + 0.08, out('RFoot') + 0.08) - 0.56)
+    const past = max(0, max(out('Head') + crown, out('LFoot') + 0.08, out('RFoot') + 0.08) - 0.56)
     const was = this.reach[i]
     return (this.reach[i] = snap ? 0 : lerp(was, past, blend(dt, past > was ? 15 : 2.1)))
   }

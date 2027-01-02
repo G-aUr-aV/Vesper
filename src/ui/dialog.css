@@ -115,6 +115,14 @@
   line-height: 1.44;
   margin-top: 0.66em;
 }
+.settings .menuList .detail {
+  margin: 0;
+  padding: 0.4em 1.1em 0.7em;
+  border-bottom: 1px solid #fff2;
+}
+.settings .menuList .menu-item:first-child {
+  border-bottom: 0;
+}
 .guide {
   width: min(100%, max(796px, calc(111 * var(--unit))));
 }
