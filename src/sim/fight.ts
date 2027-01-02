@@ -19,6 +19,7 @@ import {
   reaction,
   SLAM,
   fromLead,
+  yields,
 } from './moves.ts'
 import type { Button, State, Strike, Identity, Reaction } from './moves.ts'
 import { Corner } from './opponent.ts'
@@ -355,6 +356,18 @@ export class Combatant {
       this.connected &&
       !inFlight(this.action) &&
       this.tick >= moves[this.action].start + (this.blocked ? 6 : 3)
+    )
+  }
+  // A heavy blow that met a guard takes longer to follow up, so that whoever
+  // guarded it gets her turn. Meter still buys it back.
+  get canLink() {
+    return (
+      this.canChain &&
+      !(
+        this.blocked &&
+        yields(this.action as Strike) &&
+        this.tick < moves[this.action as Strike].start + 10
+      )
     )
   }
   route(input: Button) {
@@ -1041,13 +1054,13 @@ export class Fight {
       p.guardLow = pending.low
       p.dashBuffer = p.jumpBuffer = 0
     } else if (p.jumpBuffer && (control || follow)) this.jump(p, q)
-    else if (pending && (control || rush || (p.canChain && route) || follow)) {
+    else if (pending && (control || rush || (p.canLink && route) || follow)) {
       p.buffer.shift()
       this.startAttack(
         p,
         q,
         pending.button,
-        p.canChain ? route : undefined,
+        p.canLink ? route : undefined,
         rush ? roster[p.id].rush : !follow ? pending.opener : undefined,
         pending.guard && pending.button === 'X' && !follow,
       )
