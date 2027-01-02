@@ -246,15 +246,18 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
     })
     // The sun and the lamps are as bright as paint can be. Let them be more.
     const glare = paint.dot(vec3(0.34, 0.5, 0.16)).toVar()
-    // Light lands on light and disappears. A full moon right behind a blow goes
-    // down for as long as the sparks are in the air.
+    // Light lands on light and disappears, so the whole sky around a blow steps
+    // back for as long as the sparks are in the air. What burns in it goes a
+    // little further, and is still the brightest thing there.
     If(spark.z.greaterThan(0.01), () => {
       const far = at.sub(spark.xy).mul(vec2(wide, 1)).length()
-      // It reddens as it goes, or it would only sink into the sky around it.
-      const low = smoothstep(0.34, 0.06, far)
-        .mul(spark.z)
-        .mul(smoothstep(0.66, 0.92, glare))
-      paint.mulAssign(vec3(0.5, 0.95, 0.72).mul(low.mul(near.oneMinus())).oneMinus())
+      const low = smoothstep(0.62, 0.04, far).mul(spark.z).toVar()
+      const lamp = smoothstep(0.66, 0.92, glare).mul(near.oneMinus())
+      paint.mulAssign(
+        mix(vec3(0.46, 0.44, 0.38), vec3(0.3, 0.52, 0.5), lamp)
+          .mul(low)
+          .oneMinus(),
+      )
     })
     const hot = smoothstep(0.66, 0.97, paint.dot(vec3(0.34, 0.5, 0.16))).mul(light.heat)
     return paint.mul(shine).mul(hot.mul(0.42).add(1))
@@ -262,6 +265,7 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
 
   let age = 9,
     force = 0,
+    hit = 0,
     wind = 0
   return {
     color: color as () => T.Node<'vec3'>,
@@ -279,7 +283,9 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
     },
     /** The blow landed at this spot of the painting. */
     stir(x: number, y: number, power: number) {
-      spark.value.set(x, y, Math.min(0.6, 0.3 + 0.4 * power))
+      spark.value.x = x
+      spark.value.y = y
+      hit = Math.min(0.6, 0.3 + 0.4 * power)
       if (power < force * Math.exp(-2.6 * age)) return
       ring.value.set(x, y, 0, 0)
       age = 0
@@ -300,14 +306,16 @@ export function living(painting: T.Texture<HTMLImageElement>, map: T.Texture) {
       sway.value.set(...nature.sway)
       flutter.value = nature.flutter
       hush.value = venue === 'neon' ? 1 : 0
-      spark.value.z = 0
+      spark.value.z = hit = 0
       age = 9
       force = wind = 0
     },
     update(dt: number, awake: boolean) {
       on.value = awake ? 1 : 0
       age += dt
-      spark.value.z *= Math.exp(-4.5 * dt)
+      // Down in three pictures and back over a quarter of a second, never a blink.
+      spark.value.z += (hit - spark.value.z) * (1 - Math.exp(-(hit > spark.value.z ? 26 : 9) * dt))
+      hit *= Math.exp(-4.2 * dt)
       wind *= Math.exp(-1.25 * dt)
       gust.value = wind
       ring.value.z = 0.06 + 1.25 * age - 0.2 * Math.min(1, age) ** 2

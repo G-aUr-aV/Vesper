@@ -1019,16 +1019,16 @@ function plummet(p: Shape, s: StagePose, slam: number) {
     move(p.armL, limbs, 0.5, 0.78, -0.39)
     move(p.armR, limbs, -0.46, 0.69, -0.47)
   } else if (how === 'body') {
-    // Bent double around the blow: the hips are the highest thing on her, and the
-    // legs trail out straight behind the fist that left.
-    move(p.hip, rise, 0, long ? 1.17 : 0.94, long ? -0.52 : -0.42)
-    move(p.pel, rise, long ? 42 : -34, -8, 4 * d)
-    move(p.chest, rise, long ? 94 : 44, -10 * d, 7 * d)
+    // Bent double around the blow. Her back leads the way, and hands and feet
+    // are still reaching for the fist that left.
+    move(p.hip, rise, 0, long ? 1.1 : 0.94, long ? -0.5 : -0.42)
+    move(p.pel, rise, long ? 12 : -34, -8 * d, 4 * d)
+    move(p.chest, rise, long ? 86 : 44, -13 * d, 7 * d)
     move(p.head, rise, long ? 112 : 60, 7 * d, 8 * d)
-    move(p.legL, rise, 0.17, long ? 0.5 : 0.78, long ? 0.1 : 0.42)
-    move(p.legR, rise, -0.16, long ? 0.37 : 0.6, long ? -0.12 : 0.47)
-    move(p.armL, limbs, 0.3, long ? 0.62 : 1.02, long ? 0.34 : 0.5)
-    move(p.armR, limbs, -0.27, long ? 0.5 : 0.83, long ? 0.2 : 0.56)
+    move(p.legL, rise, 0.17, long ? 0.88 : 0.78, long ? 0.48 : 0.42)
+    move(p.legR, rise, -0.16, long ? 0.66 : 0.6, long ? 0.42 : 0.47)
+    move(p.armL, limbs, 0.27, long ? 1.08 : 1.02, long ? 0.56 : 0.5)
+    move(p.armR, limbs, -0.24, long ? 0.9 : 0.83, long ? 0.5 : 0.56)
   } else if (long) {
     // Thrown open like a bow: the head leads, the hips are the top of the arc,
     // and hands and feet are still where the blow found them.
@@ -1055,7 +1055,19 @@ function plummet(p: Shape, s: StagePose, slam: number) {
   move(p.ankleL, rise, -24, 7, 6)
   move(p.ankleR, rise, -8, -12, -6)
   // Down. A chin shot comes in on the shoulders with the heels still overhead.
-  const drop = ramp(0.45, 1, x) ** 1.4
+  // On the way she goes on turning over, or she would only be hung up there.
+  if (long && !swept) {
+    const turn = ramp(0.2, 0.64, x),
+      bent = how === 'body'
+    add(p.pel, turn, bent ? -62 : -17, 0, 3 * d)
+    add(p.chest, turn, bent ? -118 : -12, -6 * d, 4 * d)
+    add(p.head, turn, bent ? -142 : -9, 9 * d, 0)
+    add(p.legL, turn, 0.03, bent ? 0.46 : 0.17, 0.02)
+    add(p.legR, turn, -0.05, bent ? 0.34 : 0.1, 0.05)
+    add(p.armL, turn, 0.12, bent ? 0.34 : 0.12, bent ? -0.5 : -0.16)
+    add(p.armR, turn, -0.16, bent ? 0.5 : 0.16, bent ? -0.42 : -0.1)
+  }
+  const drop = ramp(long ? 0.4 : 0.45, 1, x) ** 1.4
   move(p.hip, drop, 0, chin ? 0.34 : 0.15, chin ? -0.36 : -0.3)
   move(p.pel, drop, chin ? -113 : -86, -5, 2 * d)
   move(p.chest, drop, chin ? -112 : -95, 3 * d, 2 * d)
@@ -1068,6 +1080,8 @@ function plummet(p: Shape, s: StagePose, slam: number) {
   move(p.armR, drop, -0.53, 0.38, -0.36)
   move(p.poleL, drop, 1, 0.12, -0.3)
   move(p.poleR, drop, -1, 0.12, -0.3)
+  // The last blow of a round puts daylight under her.
+  if (long) add(p.hip, bell(0.1, 0.95, x), 0, 0.2, 0)
   // Flat out, and limp. Nothing lands square: one leg lies long with its foot
   // fallen open, the other knee stays up for a moment and then gives way.
   const flat = ramp(0, chin ? 9 : 5, after),
@@ -1179,7 +1193,7 @@ function fold(p: Shape, t: number, slam: number, d: number) {
 const corkscrew = (s: StagePose, slam: number) =>
   s.reaction === 'spin' ? 2 * PI * ramp(0, 0.95, s.tick / slam) * (s.variation ? -1 : 1) : 0
 // The same turn in the middle of a juggle, which has no floor to be in time for.
-const JUGGLED = 21
+const JUGGLED = 24
 // A hard landing costs more time than a trip. Lie there, roll to one hip,
 // post a hand, and find the feet again.
 function floored(p: Shape, s: StagePose) {
@@ -1569,6 +1583,8 @@ export class Animator {
   // The same for a body wrung round in the air.
   wrung = 0
   coil = 0
+  // Caught again so near the boards that there is no room left to turn in.
+  private skims = false
   falling = false
   talking = false
   facing = new Q()
@@ -1901,8 +1917,9 @@ export class Animator {
     }
     // About the spine and through the hips, so the head stays on its arc. A turn
     // that the next blow or the floor cuts short still has to come round.
+    if (cut || instant) this.skims = (state.juggle ?? 1) > 1 && (state.height ?? 1) < 0.34
     const wrung =
-      slam || (action === 'tumble' && flight(state.reaction) === 'screw')
+      slam || (action === 'tumble' && flight(state.reaction) === 'screw' && !this.skims)
         ? corkscrew(state, slam || JUGGLED)
         : 0
     if (instant || this.first) this.coil = 0
