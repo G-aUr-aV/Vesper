@@ -78,7 +78,8 @@ for (let a = 0; a < 360; a += 15) {
     <path d="M-55 -754L0 -732L55 -754L0 -714Z" fill="#c6aec4" opacity=".77"/>
     <path d="M-11 -789V-763L0 -758L11 -763V-789" fill="#edd4d3"/>`
   if (a % 45 === 0) {
-    section += `<text y="-856" font-size="31" font-family="DejaVu Sans" font-weight="bold" font-style="italic" text-anchor="middle" fill="#d0bdd9" letter-spacing="6">DISTRICT</text>
+    // The crowd sits outside the ring, and so does the camera.
+    section += `<text transform="translate(0 -867) rotate(180)" y="11" font-size="31" font-family="DejaVu Sans" font-weight="bold" font-style="italic" text-anchor="middle" fill="#d0bdd9" letter-spacing="6">DISTRICT</text>
       <path d="M-78 -469H78M-32 -455H32" stroke="#9186a6" stroke-width="3"/>`
   } else
     for (let j = -5; j <= 5; j++)
