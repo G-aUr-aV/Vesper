@@ -484,9 +484,11 @@ export function graphic() {
         const upright = camera.aspect < 0.93
         // The name of whoever won stays up, and leaves the other side to the result.
         const beside = held && !upright
+        // A phone on its side gives the result nearly half of the glass.
+        const slim = camera.aspect > 1.9
         const size = Math.min(
           side ? (upright ? 0.075 : 0.15) : upright ? 0.2 : beside ? 0.5 : 0.36,
-          (camera.aspect * (side ? 0.4 : beside ? 0.48 : 0.92)) / shout.length.value,
+          (camera.aspect * (side ? 0.4 : beside ? (slim ? 0.425 : 0.48) : 0.92)) / shout.length.value,
         )
         // Half of how long the word is on screen, so that it never runs off it.
         const half = size * shout.length.value * 0.56
@@ -494,7 +496,7 @@ export function graphic() {
           side
             ? side * Math.min(0.25 * camera.aspect, 0.48 * camera.aspect - half)
             : beside
-              ? Math.max(half - 0.48 * camera.aspect, -0.235 * camera.aspect)
+              ? Math.max(half - 0.48 * camera.aspect, (slim ? -0.265 : -0.235) * camera.aspect)
               : 0,
           side
             ? upright

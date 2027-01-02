@@ -10,6 +10,16 @@ import type { Style } from './sim/opponent.ts'
 import type { Grade } from './tally.ts'
 export const dyes = ['Original', 'Jade', 'Orchid', 'Solar'] as const
 export const colors = ['#ff5133', '#2de7b7', '#da91ff', '#ffcb62']
+// Orchid is what Veyra wears already, and Solar is Tara's own saffron. Both are
+// given something they haven't got, for the same unlock.
+const own: Partial<Record<Identity, [number, string, string]>> = {
+  veyra: [2, 'Scarlet', '#ff4257'],
+  tara: [3, 'Glacier', '#79c3ff'],
+}
+export function dyeFor(hero: Identity, dye: number): [name: string, color: string] {
+  const [at, name, color] = own[hero] ?? [-1, '', '']
+  return at === dye ? [name, color] : [dyes[dye], colors[dye]]
+}
 export type Look = { coat: boolean; charm: boolean; dye: number }
 export const baseLook = (): Look => ({ coat: false, charm: false, dye: 0 })
 // Contrast takes precedence in a mirror. Leave both saved looks alone,
