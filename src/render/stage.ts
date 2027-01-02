@@ -8,6 +8,7 @@ import { Scaler } from './quality'
 import type { Quality } from './quality'
 import { Flares, isTurn } from './flares'
 import { light } from './light'
+import { short } from './contact'
 import { lensing } from './finish'
 import { evening } from './evening'
 import { expression, speaking, vow } from './face'
@@ -127,6 +128,11 @@ export class Stage {
   entrance = 0
   // How far the last blow has carried her off while time still stands.
   adrift = 0
+  // How far each of them leans after the blow she has landed, in metres.
+  into: [number, number] = [0, 0]
+  landed: [boolean, boolean] = [false, false]
+  // How far the winner has looked round after the last blow.
+  round = 0
   aimX = 0
   aimY = 0
   mood = 0
@@ -313,6 +319,8 @@ export class Stage {
     for (const obj of this.active) obj.anim.reset()
     this.fx.reset()
     this.outro = this.entrance = this.gloom = this.drop = this.shock = this.adrift = 0
+    this.into = [0, 0]
+    this.round = 0
     this.blow = -1
     this.take = ''
     this.spelled = false
@@ -811,6 +819,8 @@ export class Stage {
         turn: win ? -20 * ease(40, 100, g.elapsed) : 0,
         sight: this.sight(p.side),
         brow: this.brow(1 - p.side),
+        into: this.follow(g, p.side, dt),
+        glance: this.glance(g, p.side, dt),
       },
       dt,
       turned,
@@ -833,6 +843,35 @@ export class Stage {
             voice: this.voice(p.side),
           }),
     )
+  }
+  // A head that has been hit is gone before the fist has finished. She leans into
+  // the blow after it, so that while the ring is stopped the two of them touch.
+  private follow(g: Fight, side: 0 | 1, dt: number) {
+    const p = g.players[side],
+      q = g.players[1 - side]
+    const landed =
+      isAttack(p.action) &&
+      p.tick >= moves[p.action].start &&
+      !p.airborne &&
+      (q.beaten || q.action === 'fall') &&
+      (q.tick === 0 || q.action === 'fall') &&
+      (g.freeze > 0 || (this.blow >= 0 && this.blow < 2 * INK))
+    const was = this.into[side]
+    // The picture it lands in is drawn to touch already.
+    const stay = this.landed[side]
+    this.landed[side] = landed
+    if (!landed || !isAttack(p.action)) return (this.into[side] = lerp(was, 0, blend(dt, 9)))
+    if (!stay) return was
+    const gap = short(this.pair[side], this.pair[1 - side], p.action, q.reaction)
+    const most = q.action === 'fall' || this.blow >= 0 ? 0.3 : 0.05 + 0.12 * q.impact
+    return (this.into[side] = lerp(was, clamp(was + gap, 0, most), blend(dt, 42)))
+  }
+  // The blow that won it often leaves her face turned away. Once it has landed she
+  // looks round, far enough to be seen winning.
+  private glance(g: Fight, side: 0 | 1, dt: number) {
+    if (g.result !== side) return 0
+    const won = g.phase === 'finish' && g.finishKO && (this.blow < 0 || this.blow > INK)
+    return (this.round = won ? lerp(this.round, 1, blend(dt, 11)) : 0)
   }
   // The blow that ends it stops the clock while they still touch, and two bodies
   // print as one. She leaves it a little before the match does, and the match
@@ -1057,7 +1096,8 @@ export class Stage {
       const bones = this.pair[1 - game.result].bones
       const body = bones.Hips.matrixWorld.elements
       const near = portrait ? 0.56 : 0.58
-      const turn = bearing + v * (portrait ? 0.92 : 0.5) * k
+      // The last of Moonfall leaves her back to the lens already.
+      const turn = bearing + v * (portrait ? 0.92 : winning === 'elara' ? 0.16 : 0.5) * k
       const stood = portrait ? ease(40, 96, game.elapsed) : 0
       // Back off until the winner and the body both fit, however far she flew.
       const across = (m: ArrayLike<number>) =>
@@ -1073,8 +1113,10 @@ export class Stage {
         side * across(bones.RFoot.matrixWorld.elements),
       )
       const low = portrait ? 3.3 : thumbRoom ? 2.42 : 2.28
+      // Some of them finish a blow on tiptoe. Her crown stays clear of the bars.
+      const crown = this.pair[game.result].bones.Head.matrixWorld.elements[13] + 0.26
       const tall = clamp(
-        portrait ? (reach + 1.06) / ratio : (2 * near * span + 1.78) / ratio,
+        portrait ? (reach + 1.06) / ratio : max((2 * near * span + 1.78) / ratio, (crown + 0.1) / 0.82),
         low,
         portrait ? 6.4 : 3.3,
       )
@@ -1086,11 +1128,9 @@ export class Stage {
       target.height = lerp(target.height, tall, k)
       // A blow can find her in the air. Keep her head in the picture.
       const aloft = max(0, body[13] - 0.95) * (1 - ease(12, 26, game.elapsed))
-      target.center = lerp(
-        target.center,
-        (portrait ? 0.93 : thumbRoom ? 0.9 : 0.85) + (tall - low) * (portrait ? 0.1 : 0.42) + aloft,
-        k,
-      )
+      const level =
+        (portrait ? 0.93 : thumbRoom ? 0.9 : 0.85) + (tall - low) * (portrait ? 0.1 : 0.42) + aloft
+      target.center = lerp(target.center, portrait ? level : max(level, crown - 0.32 * tall), k)
       target.elevation = lerp(target.elevation, -0.42 + 0.95 * stood, k)
       target.bearing = turn
     }
@@ -1405,7 +1445,9 @@ export class Stage {
       target.z = lerp(target.z, from.z + (to.z - from.z) * mid, after)
       target.height = lerp(
         target.height,
-        clamp((far + 0.5) / this.aspect, target.height, portrait ? 6.6 : 3.2),
+        // Held sideways, the letters of K.O. stand on either side of the two of
+        // them, and need a column each.
+        clamp((far + (ko && !portrait ? 1.5 : 0.5)) / this.aspect, target.height, portrait ? 6.6 : 3.2),
         after,
       )
       this.fit(target, 0.8)
