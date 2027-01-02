@@ -37,25 +37,25 @@ const style = {
     breather: 88,
   },
   veteran: {
-    delay: 16,
-    think: 19,
-    aggression: 0.52,
-    defend: 0.46,
-    spacing: 0.94,
-    combo: 0.41,
-    nerve: 0.24,
-    wary: 0.53,
-    memory: 0.95,
-    lead: 340,
-    breather: 48,
+    delay: 17,
+    think: 20,
+    aggression: 0.49,
+    defend: 0.43,
+    spacing: 0.93,
+    combo: 0.37,
+    nerve: 0.2,
+    wary: 0.5,
+    memory: 0.92,
+    lead: 280,
+    breather: 56,
   },
   ace: {
     delay: 13,
-    think: 12,
-    aggression: 0.62,
-    defend: 0.63,
+    think: 13,
+    aggression: 0.58,
+    defend: 0.6,
     spacing: 1,
-    combo: 0.56,
+    combo: 0.49,
     nerve: 0.5,
     wary: 0.7,
     memory: 1,
@@ -146,6 +146,7 @@ export class Corner {
   shift = 0
   shiftLow = false
   openAt = -1
+  missed = false
   // What she had scored when she was last hit. One who is running away with it
   // lets go.
   mark = 0
@@ -567,9 +568,10 @@ export class Corner {
         if (
           ace &&
           opponent.action !== 'clinch' &&
-          remaining >= 2 &&
-          remaining <= 7 &&
-          r() < (read === opponent.action ? 0.52 : trap ? 0.35 : 0.19)
+          // A parry needs a moment to open. Any later and it's only a mistake.
+          remaining >= 5 &&
+          remaining <= 9 &&
+          r() < (read === opponent.action ? 0.4 : trap ? 0.24 : 0.12)
         ) {
           io.z = moves[opponent.action].level === 'low' ? -1 : 0
           return send('B', 0, true)
@@ -594,8 +596,13 @@ export class Corner {
     }
     const exposed = opponent.action === 'stagger' || opponent.action === 'crumple' || opponent.recovering
     if (!exposed) this.openAt = -1
-    else if (this.openAt < 0) this.openAt = t
-    const noticed = exposed && t - this.openAt >= p.delay * 0.55
+    else if (this.openAt < 0) {
+      this.openAt = t
+      // A rookie lets every other opening go by. One favorite button, pressed
+      // over and over, has to get somebody through her first fights.
+      this.missed = rookie && (opponent.action === 'stagger' || r() < 0.6)
+    }
+    const noticed = exposed && !this.missed && t - this.openAt >= p.delay * 0.55
     const nearing = opponent.airForward > 0.6 || d < 1.35
     // See a jump once, and have a guard up by the time it lands. Somebody who
     // comes that way all the time is expected.
@@ -646,6 +653,16 @@ export class Corner {
       const close = d < 1.11
       if (self.power === 100 && opponent.action === 'stagger' && opponent.damage - opponent.tick > 19)
         return send('X', 0, true)
+      // Too late to beat her guard. If it always comes down low, go over it,
+      // and if it never does, go under.
+      const left = isAttack(opponent.action)
+        ? moves[opponent.action].end - opponent.tick
+        : opponent.damage - opponent.tick
+      const habitual = Math.abs(this.tall - 0.5) > 0.22
+      if (!rookie && habitual && left < moves[school.moves.A].start && r() < p.wary) {
+        if (this.tall < 0.5) return send('B', 1)
+        if (reaches(school.moves.C)) return send(breach())
+      }
       if (close)
         return send(
           r() < combo
@@ -659,7 +676,7 @@ export class Corner {
     }
     if (bait) {
       set(moves[read].level !== 'mid' ? 'low' : 'hold', 9 + r() * 10)
-      if (ace && r() < 0.07 && read !== 'clinch') {
+      if (ace && r() < 0.015 && read !== 'clinch') {
         io.z = moves[read].level === 'low' ? -1 : 0
         return send('B', 0, true)
       }
@@ -682,7 +699,10 @@ export class Corner {
       const ready = t >= this.pressure
       // How much of a wall is in front of her: somebody who mostly guards, and
       // always at the same height. Swinging at that only hands over the turn.
-      const walled = rookie ? 0 : Math.max(0, 0.72 - this.bold) * 1.9 * p.wary
+      // Nor does a guard that never changes height earn much respect, however
+      // short it is held.
+      const stubborn = Math.max(0, Math.abs(this.tall - 0.5) - 0.22) * 2.6 * p.nerve
+      const walled = rookie ? 0 : Math.max(Math.max(0, 0.72 - this.bold) * 1.9 * p.wary, stubborn)
       if (opponent.action === 'down') {
         set(d < 1.02 ? 'out' : 'in', 6)
       } else if (cornered && r() < 0.34 + p.nerve * 0.4) {

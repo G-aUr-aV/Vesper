@@ -137,18 +137,18 @@ export const moves: Record<Strike, Move> = {
   clinch: attack('Throw', 10, 3, 36, 1.025, 131, 0.113, 'high', 0.23, 24),
   jab: attack('Jab', 7, 3, 18, 1.05, 46, 0.24, 'high', 0.24, 15),
   cross: attack('Cross', 10, 4, 25, 1.085, 88, 0.23, 'high', 0.25),
-  hook: attack('Check hook', 11, 4, 27, 0.96, 89, 0.1, 'high', 0.48, 20),
-  upper: attack('Rising fist', 13, 4, 34, 1.071, 115, 0.265, 'mid', 0.25, 25),
-  body: attack('Liver shot', 9, 4, 24, 0.992, 78, 0.23),
+  hook: attack('Check hook', 11, 4, 27, 1.16, 89, 0.24, 'high', 0.48, 20),
+  upper: attack('Rising fist', 13, 4, 33, 1.09, 122, 0.265, 'mid', 0.25, 25),
+  body: attack('Liver shot', 9, 4, 23, 1.02, 86, 0.23),
   smash: attack('Redline', 18, 5, 44, 1.13, 184, 0.67, 'mid', 0.31, 31, true),
   low: attack('Low kick', 11, 4, 27, 1.22, 71, 0.15, 'low', 0.45),
   push: attack('Teep', 12, 4, 32, 1.287, 70, 0.2, 'mid', 0.28, 21),
-  round: attack('Roundhouse', 14, 4, 35, 1.29, 121, 0.3, 'high', 0.4, 22),
-  axe: attack('Axe kick', 15, 4, 35, 1.17, 96, 0.38, 'mid', 0.32, 22),
+  round: attack('Roundhouse', 14, 4, 35, 1.29, 116, 0.3, 'high', 0.4, 22),
+  axe: attack('Axe kick', 15, 4, 35, 1.17, 92, 0.38, 'mid', 0.32, 22),
   wheel: attack('Moonfall', 21, 5, 49, 1.36, 254, 0.56, 'high', 0.57, 31, true),
-  side: attack('Side kick', 12, 4, 31, 1.257, 97, 0.22, 'mid', 0.24, 22),
+  side: attack('Side kick', 12, 4, 31, 1.257, 90, 0.22, 'mid', 0.24, 22),
   sweep: attack('Reap', 15, 5, 39, 1.29, 111, 0.24, 'low', 0.53, 23),
-  knee: attack('Knee', 11, 5, 30, 0.953, 120, 0.32, 'mid', 0.29, 24),
+  knee: attack('Knee', 11, 5, 29, 0.97, 126, 0.32, 'mid', 0.29, 24),
   lift: attack('Sky arc', 14, 4, 35, 1.24, 84, 0.214, 'mid', 0.31, 23),
   hammer: attack('Hammer fist', 7, 7, 23, 1.113, 78, 0.0, 'mid', 0.33, 20),
   meteor: attack('Tiger knee', 8, 9, 25, 1.057, 119, 0.0, 'mid', 0.38, 23),
@@ -156,13 +156,13 @@ export const moves: Record<Strike, Move> = {
   // Rumi · tight inside punching. Even C and D stay on the gloves.
   flick: attack('Flicker', 7, 3, 19, 1.07, 51, 0.2, 'high', 0.22, 14),
   straight: attack('Piston', 10, 3, 25, 1.14, 70, 0.28, 'high', 0.25, 17),
-  shovel: attack('Rib dig', 12, 4, 28, 1.1, 74, 0.26, 'low', 0.33, 17),
+  shovel: attack('Rib dig', 14, 4, 28, 1.1, 74, 0.26, 'low', 0.33, 17),
   overhand: attack('Overhand', 13, 4, 36, 1.17, 118, 0.46, 'mid', 0.28, 24),
   gazelle: attack('Gazelle hook', 12, 4, 29, 1.053, 74, 0.354, 'high', 0.49, 19),
   corkscrew: attack('Corkscrew', 12, 4, 33, 1.052, 80, 0.3, 'mid', 0.28, 24),
   dive: attack('Comet fist', 8, 9, 25, 1.112, 129, 0, 'mid', 0.39, 24),
   // Zuri · ginga, rising spins, and inverted kicks.
-  galopante: attack('Galopante', 8, 4, 21, 1.048, 54, 0.32, 'high', 0.33, 16),
+  galopante: attack('Galopante', 7, 4, 20, 1.058, 57, 0.32, 'high', 0.33, 16),
   rasteira: attack('Rasteira', 11, 4, 29, 1.23, 74, 0.223, 'low', 0.51, 19),
   armada: attack('Armada', 14, 4, 34, 1.24, 92, 0.308, 'high', 0.54, 22),
   parafuso: attack('Parafuso', 14, 4, 34, 1.225, 94, 0.274, 'mid', 0.35, 23),
@@ -171,13 +171,13 @@ export const moves: Record<Strike, Move> = {
   crescent: attack('Queixada', 11, 4, 31, 1.256, 94, 0.321, 'high', 0.45, 21),
   // Veyra · open-palm traps and circular steps.
   chop: attack('Silk cut', 7, 3, 20, 1.064, 53, 0.17, 'high', 0.32, 15),
-  palm: attack('Orchid palm', 10, 4, 26, 1.131, 88, 0.23, 'mid', 0.29, 18),
+  palm: attack('Orchid palm', 10, 4, 25, 1.131, 92, 0.23, 'mid', 0.29, 18),
   silk: attack('Thread needle', 11, 4, 31, 1.098, 99, 0.283, 'high', 0.24, 19),
   fan: attack('Fan rise', 13, 4, 34, 1.131, 104, 0.242, 'mid', 0.36, 24),
   mirror: attack('Glass reversal', 19, 4, 46, 1.161, 164, 0.52, 'mid', 0.33, 31, true),
   thorn: attack('Falling thorn', 9, 8, 25, 1.157, 108, 0, 'mid', 0.4, 24),
-  lotus: attack('Lotus rake', 11, 5, 29, 1.199, 84, 0.196, 'low', 0.47, 17),
-  willow: attack('Willow heel', 13, 5, 34, 1.267, 114, 0.308, 'mid', 0.44, 23),
+  lotus: attack('Lotus rake', 11, 5, 28, 1.199, 88, 0.196, 'low', 0.47, 17),
+  willow: attack('Willow heel', 12, 5, 32, 1.267, 114, 0.308, 'mid', 0.44, 23),
   reel: attack('Silk reel', 15, 4, 38, 1.243, 119, 0.24, 'low', 0.52, 22),
   iris: attack('Iris split', 13, 4, 32, 1.29, 116, 0.279, 'high', 0.4, 22),
   // Tara · a crouched animal guard that uncoils into elbows and heel strikes.
@@ -188,7 +188,7 @@ export const moves: Record<Strike, Move> = {
   talon: attack('Talon rake', 11, 4, 28, 1.107, 98, 0.239, 'high', 0.45, 19),
   anklet: attack('Ankle cut', 11, 5, 30, 1.217, 78, 0.175, 'low', 0.38, 18),
   tusk: attack('White tusk', 14, 4, 35, 1.207, 93, 0.23, 'mid', 0.36, 24),
-  sickle: attack('Sickle heel', 14, 5, 37, 1.31, 99, 0.33, 'high', 0.47, 24),
+  sickle: attack('Sickle heel', 14, 5, 35, 1.31, 103, 0.33, 'high', 0.47, 24),
   stomp: attack('Earth step', 14, 5, 36, 1.16, 116, 0.25, 'low', 0.3, 23),
   pounce: attack('Panther fall', 9, 9, 26, 1.251, 113, 0, 'mid', 0.36, 24),
   heartbeat: attack('Heartbreaker', 16, 4, 43, 1.095, 180, 0.68, 'mid', 0.31, 30, true),
@@ -250,7 +250,7 @@ const turning = new Set<Strike>([
 // Blows that come down on her from above.
 const falling = new Set<Strike>(['axe', 'hammer', 'nightfall'])
 // The tick on which a falling body meets the floor.
-export const SLAM = { fall: 31, down: 15 }
+export const SLAM = { fall: 25, down: 15 }
 export function reaction(move: Strike): Reaction {
   if (moves[move].level === 'low') return 'legs'
   if (launches(move) || move === 'heartbeat') return 'chin'
@@ -450,6 +450,7 @@ export const roster = {
       CBD: 'overhand',
       AAD: 'gazelle',
       AACB: 'corkscrew',
+      AACX: 'heartbeat',
       BADX: 'heartbeat',
       AADX: 'heartbeat',
       CBAD: 'straight',

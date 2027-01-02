@@ -16,14 +16,14 @@ If your opponent quickly repeats a grounded opener, block it at the right height
 
 The meter under your name has a mark at the halfway point. What you do with it is half the fight.
 
-| You have   | Press                                           | It costs   | You get                                                  |
-| ---------- | ----------------------------------------------- | ---------- | -------------------------------------------------------- |
-| Half a bar | Dash in as your strike lands                    | Half a bar | **Surge:** a second string, even off a blocked strike    |
-| Half a bar | Guard + Dash while you are being hit            | Half a bar | **Break:** the combo ends and your rival is pushed away  |
-| A full bar | Arts on its own, or as the last key of a string | Half of it | Your **signature**. At the end of a string it can’t miss |
-| A full bar | Guard + Arts, landed clean and on the ground    | All of it  | Your **ultimate**                                        |
+| You have   | Press                                           | It costs   | You get                                                                                 |
+| ---------- | ----------------------------------------------- | ---------- | --------------------------------------------------------------------------------------- |
+| Half a bar | Dash in as your strike lands                    | Half a bar | **Surge:** a second string, even off a blocked strike                                   |
+| Half a bar | Guard + Dash while you are being hit            | Half a bar | **Break:** the combo ends and your rival is pushed away                                 |
+| A full bar | Arts on its own, or as the last key of a string | Half of it | Your **signature**. Right after a string that leaves your rival standing, it can’t miss |
+| A full bar | Guard + Arts, landed clean and on the ground    | All of it  | Your **ultimate**                                                                       |
 
-So a full bar is one ultimate, or a signature with a Surge or a Break still in your pocket. The ultimate takes close to a third of a health bar from a single blow, but that blow has to land clean. A lone signature that meets a guard hands your rival the next turn, and Elara and Zuri pay for it with a heavy strike.
+So a full bar is one ultimate, or a signature with a Surge or a Break still in your pocket. The ultimate takes close to a third of a health bar from a single blow, but that blow has to land clean. A lone signature that meets a guard hands your rival the next turn, and five of the six pay for it with a heavy strike.
 
 - **Surge:** dash in as your strike lands. It cancels the strike, carries you back into range and gives you time for a second string. It also works when the strike is blocked, which keeps the pressure on without opening the guard.
 - **Break:** press Guard + Dash while you are being hit. The shock ends the combo and pushes your rival away. It deals no damage, and a rival who waits and guards it gets a free hit.
@@ -33,8 +33,7 @@ A few situations also pay off without any meter.
 - **Crumple:** catch a rival in the middle of an attack with one of the heavier strikes and they fold to their knees. Walk in and take a full combo.
 - **Ring light:** a heavy blow near the edge throws a rival into the light fence and leaves them stunned. Each combo can use the fence once.
 - **Rush strike:** dash toward your rival and press the heavy attack. Every school has its own way to cross open space.
-
-- **Hard fall:** a signature, an ultimate or a throw leaves a rival flat on the floor for a third of a second longer. Use it to choose where the next exchange starts.
+- **Hard fall:** a signature or an ultimate keeps a rival on the floor for a third of a second longer, and a throw for half of that. Use it to choose where the next exchange starts.
 
 The hit counter shows only hits that your rival could not have escaped. Longer combos pay less per hit, and a signature at the end keeps most of its damage.
 
@@ -120,7 +119,7 @@ Nothing in Vesper works forever. Every rival you meet has the same answers you d
 
 | Fighter and stance           | First string        | Full-meter signature                                                                             | Six-hit finish              |
 | ---------------------------- | ------------------- | ------------------------------------------------------------------------------------------------ | --------------------------- |
-| **Rumi** · Peek-a-boo boxing | Spring load · J U K | **Heartbreaker** slips a high punch or grab on the way in.                                       | Punch drunk · U K J I K L   |
+| **Rumi** · Peek-a-boo boxing | One two low · J J U | **Heartbreaker** slips a high punch or grab on the way in.                                       | Punch drunk · U K J I K L   |
 | **Zuri** · Capoeira          | Skyline · J U I     | **Sunwheel** vaults a low sweep and follows a sidestep.                                          | Heliotrope · U I J U I L    |
 | **Veyra** · Baguazhang       | Still water · K I J | **Glass reversal** catches high and mid strikes. Low attacks, throws and signatures get through. | Looking glass · I J K U K L |
 | **Tara** · Kalaripayattu     | Twin claws · J J I  | **Citadel** shatters a held guard. A well-timed perfect guard still works.                       | Monsoon · K U K J I L       |
