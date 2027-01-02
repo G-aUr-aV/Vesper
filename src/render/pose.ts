@@ -108,6 +108,10 @@ export type StagePose = {
   sight?: number
   // How high her head is, as the last picture left it.
   brow?: number
+  // How far she leans after a blow that has landed, in metres, to stay on it.
+  into?: number
+  // How far she has looked round to the lens, from a blow that won the round.
+  glance?: number
   // In a conversation: what her hands are doing, and how hard she is talking.
   gesture?: Gesture
   talk?: number
@@ -296,8 +300,10 @@ function impact(p: Shape, state: StagePose) {
   const sign = state.variation ? 1 : -1
   // The first frames of the stop belong to the contact: glove on jaw, and only
   // then does the head go.
+  // The blow that ends it prints both of them in ink first, and they still touch.
+  const last = state.action === 'fall'
   const shock =
-    (0.4 + 0.6 * max(ramp(0, 2.6, t), ramp(0.01, 0.068, state.held ?? 0))) *
+    (0.4 + 0.6 * max(ramp(0, 2.6, t), ramp(last ? 0.06 : 0.01, last ? 0.125 : 0.068, state.held ?? 0))) *
     (1 - 0.13 * ramp(3, 9, t)) *
     (1 - ramp(0.27 * span + 1, span, t))
   if (state.action === 'block') {
@@ -558,7 +564,7 @@ function punch(p: Shape, key: Strike, t: number, gap = 2, defended = false, timi
   const elbow = lead ? p.poleL : p.poleR
   const power = smash ? 1.48 : 1
   const crouch = body ? 0.185 : upper ? 0.175 : smash ? 0.122 : 0
-  const target = body ? 1.075 : upper ? 1.43 : smash ? 1.29 : 1.389
+  const target = body ? 1.075 : upper ? 1.43 : smash ? 1.19 : 1.389
   const twist = lead ? (hook ? -74 : -53) : smash ? 63 : 50
   const room = clamp((smash ? 1.1 : 1) - gap + (defended ? 0.116 : 0), 0, 0.29)
   const push = (smash ? 0.195 : jab ? 0.116 : hook ? 0.2 : 0.157) - room * 0.39
@@ -964,19 +970,24 @@ const soles = {
   prone: [foot(v(0.34, -0.2, -1), v(0.05, -1, 0.2)), foot(v(-0.56, -0.18, -0.8), v(-0.1, -1, 0.2))],
 }
 function plummet(p: Shape, s: StagePose, slam: number) {
-  const t = s.tick,
+  // The last blow of a round holds the whole ring, and a body hung up in the air
+  // for that long would only sit there. She is already leaving: off the mark at
+  // once, then slowly, and the rest of her fall makes up the difference.
+  const held = s.held ?? 0
+  const early = slam > 20 ? 4.5 * ramp(0.075, 0.2, held) + 4 * ramp(0.1, 0.85, held) : 0
+  const t = s.tick < slam ? early + (s.tick * (slam - early)) / slam : s.tick,
     x = t / slam,
     after = t - slam
   const how = s.reaction ?? 'head',
     d = s.variation ? 1 : -1
-  impact(p, { ...s, action: 'hurt', tick: min(t, 3), damage: 1000, impact: 1 })
+  impact(p, { ...s, tick: min(s.tick, 3), damage: 1000, impact: 1 })
   const long = slam > 20
   if (facesDown(how, long)) return fold(p, t, slam, d)
   const chin = how === 'chin',
     swept = how === 'legs'
   // Off the floor. Arms and head are late, because nothing is holding them.
-  const rise = ramp(0.02, long ? 0.42 : 0.5, x),
-    limbs = ramp(0, long ? 0.52 : 0.72, x)
+  const rise = ramp(long ? 0 : 0.02, long ? 0.34 : 0.5, x),
+    limbs = ramp(long ? 0.04 : 0, long ? 0.5 : 0.72, x)
   if (swept) {
     move(p.hip, rise, 0, 0.9, -0.12)
     move(p.pel, rise, -74, -8, 4 * d)
@@ -987,24 +998,36 @@ function plummet(p: Shape, s: StagePose, slam: number) {
     move(p.armL, limbs, 0.5, 0.78, -0.39)
     move(p.armR, limbs, -0.46, 0.69, -0.47)
   } else if (how === 'body') {
-    // Bent double around the blow, hips first, with everything else left behind.
-    move(p.hip, rise, 0, 0.94, -0.42)
-    move(p.pel, rise, -34, -8, 4 * d)
-    move(p.chest, rise, 44, -10 * d, 7 * d)
-    move(p.head, rise, 60, 7 * d, 8 * d)
-    move(p.legL, rise, 0.17, 0.78, 0.42)
-    move(p.legR, rise, -0.16, 0.6, 0.47)
-    move(p.armL, limbs, 0.3, 1.02, 0.5)
-    move(p.armR, limbs, -0.27, 0.83, 0.56)
+    // Bent double around the blow: the hips are the highest thing on her, and the
+    // legs trail out straight behind the fist that left.
+    move(p.hip, rise, 0, long ? 1.17 : 0.94, long ? -0.52 : -0.42)
+    move(p.pel, rise, long ? 42 : -34, -8, 4 * d)
+    move(p.chest, rise, long ? 94 : 44, -10 * d, 7 * d)
+    move(p.head, rise, long ? 112 : 60, 7 * d, 8 * d)
+    move(p.legL, rise, 0.17, long ? 0.5 : 0.78, long ? 0.1 : 0.42)
+    move(p.legR, rise, -0.16, long ? 0.37 : 0.6, long ? -0.12 : 0.47)
+    move(p.armL, limbs, 0.3, long ? 0.62 : 1.02, long ? 0.34 : 0.5)
+    move(p.armR, limbs, -0.27, long ? 0.5 : 0.83, long ? 0.2 : 0.56)
+  } else if (long) {
+    // Thrown open like a bow: the head leads, the hips are the top of the arc,
+    // and hands and feet are still where the blow found them.
+    move(p.hip, rise, 0, chin ? 1.2 : 1.08, -0.3)
+    move(p.pel, rise, chin ? -58 : -47, -12 * d, 7 * d)
+    move(p.chest, rise, chin ? -112 : -93, -17 * d, 9 * d)
+    move(p.head, limbs, chin ? -134 : -114, 12 * d - 12, 9 * d)
+    move(p.legL, rise, 0.15, chin ? 0.6 : 0.42, chin ? 0.3 : 0.25)
+    move(p.legR, rise, -0.2, chin ? 0.82 : 0.66, chin ? 0.24 : 0.27)
+    move(p.armL, limbs, 0.44, chin ? 1.5 : 1.42, -0.37)
+    move(p.armR, limbs, -0.55, chin ? 1.3 : 1.19, -0.33)
   } else {
     move(p.hip, rise, 0, chin ? 1.16 : 1.03, chin ? -0.28 : -0.24)
     move(p.pel, rise, chin ? -61 : -42, -6, 5 * d)
-    move(p.chest, rise, chin ? (long ? -86 : -70) : -58, 7 * d, 6 * d)
-    move(p.head, limbs, chin ? (long ? -82 : -66) : -35, 8 * d - 24, 7)
+    move(p.chest, rise, chin ? -70 : -58, 7 * d, 6 * d)
+    move(p.head, limbs, chin ? -66 : -35, 8 * d - 24, 7)
     move(p.legL, rise, 0.16, chin ? 0.57 : 0.39, chin ? 0.44 : 0.39)
     move(p.legR, rise, -0.17, chin ? 0.42 : 0.25, chin ? 0.33 : 0.27)
-    move(p.armL, limbs, 0.33, chin && long ? 1.53 : 1.39, chin ? 0.14 : 0.37)
-    move(p.armR, limbs, -0.43, chin && long ? 1.18 : 1.02, chin ? 0.49 : 0.52)
+    move(p.armL, limbs, 0.33, 1.39, chin ? 0.14 : 0.37)
+    move(p.armR, limbs, -0.43, 1.02, chin ? 0.49 : 0.52)
   }
   move(p.kneeL, rise, 0.24, 0.95, 0.3)
   move(p.kneeR, rise, -0.3, 0.92, 0.42)
@@ -1426,6 +1449,17 @@ function homeIn(p: Shape, move: Strike, t: number, brow: number) {
   q.y += lift
   p.hip.y += 0.24 * lift
 }
+// What she hits gives way, and she goes in after it: hips, shoulders, then limb.
+function goIn(p: Shape, move: Strike, by: number) {
+  const limb = hand[move]
+  const arm = /Hand|Arm/.test(limb),
+    whole = /Head|Upper|LowerLeg/.test(limb)
+  if (!whole) (arm ? (limb[0] === 'L' ? p.armL : p.armR) : limb[0] === 'L' ? p.legL : p.legR).z += by
+  else if (limb === 'RLowerLeg') p.legR.z += by
+  p.hip.z += by * (whole ? 1 : 0.55)
+  p.hip.y -= 0.12 * by
+  if (arm) p.chest.x += 38 * by
+}
 // Where a hand comes down to hold her up.
 const posted = new Set<string>(['sunwheel', 'rasteira', 'down'])
 const laidOut = [...tucked, ['Hips', 0.09], ['UpperChest', 0.1]] as const
@@ -1621,6 +1655,11 @@ export class Animator {
       // The eye stays on the target until the blow lands, and not after.
       if (tick < moves[action].start) this.target = state.brow
       if (this.target) homeIn(raw, action, tick, this.target)
+      if (state.into) goIn(raw, action, state.into)
+      if (state.glance) {
+        raw.head.y += state.glance * (max(min(raw.head.y, -44), raw.chest.y - 82) - raw.head.y)
+        raw.head.x -= 7 * state.glance
+      }
     } else if (action === 'show') {
       if (state.gesture) converse(raw, state, actor.id)
       else showcase(raw, state, k)
