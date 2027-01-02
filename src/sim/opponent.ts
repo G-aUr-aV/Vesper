@@ -127,6 +127,10 @@ export class Corner {
   wise = false
   // How often the other one goes low, learned over the match.
   lows = 0.2
+  // How often the other one stands when she guards, from 0 to 1. Somebody who
+  // never changes height gets low kicks and throws until she does.
+  tall = 0.5
+  judged = -1
   // How little she is given to breathe, and how seldom the other one guards,
   // from 0 to 1. A rival meets somebody who only ever attacks with a guard and
   // an answer instead of a trade.
@@ -276,6 +280,12 @@ export class Corner {
       set('wait', p.think)
       return io
     }
+    // The longest way on from a low kick that got under her guard.
+    const breach = () => {
+      const on = Object.keys(school.chain).filter((s) => s[0] === 'C' && !s.includes('X'))
+      const best = Math.max(...on.map((s) => s.length))
+      return pick(on.filter((s) => s.length >= Math.min(3, best)))
+    }
     if (game.sequence) {
       if (game.sequence.kind === 'throw' && self.action === 'caught' && !this.breakAt)
         // The grip gives for a quarter of a second. Everybody can learn to beat that.
@@ -408,6 +418,10 @@ export class Corner {
       return io
     }
     if (isAttack(self.action)) {
+      if (self.connected && this.judged !== self.count) {
+        this.judged = self.count
+        if (self.blocked) this.tall += ((opponent.guardLow ? 0 : 1) - this.tall) * 0.3
+      }
       // Leave a beat for the defender to retaliate after a blocked string.
       if (!this.string && self.tick === moves[self.action].start + moves[self.action].active) {
         const recovery = moves[self.action].end - self.tick
@@ -666,6 +680,9 @@ export class Corner {
       const inRange = d < reach.range + reach.travel * 0.68
       const atEdge = rim > 3.1
       const ready = t >= this.pressure
+      // How much of a wall is in front of her: somebody who mostly guards, and
+      // always at the same height. Swinging at that only hands over the turn.
+      const walled = rookie ? 0 : Math.max(0, 0.72 - this.bold) * 1.9 * p.wary
       if (opponent.action === 'down') {
         set(d < 1.02 ? 'out' : 'in', 6)
       } else if (cornered && r() < 0.34 + p.nerve * 0.4) {
@@ -679,14 +696,20 @@ export class Corner {
         io.dash = true
         io.x = -1
         const close = school.routes.map(([, s]) => s).filter((s) => s[0] === 'A' && s.length < 4)
-        this.follow = r() < 0.58 ? 'D' : pick(close.length ? close : ['AA'])
+        this.follow = r() < walled ? breach() : r() < 0.58 ? 'D' : pick(close.length ? close : ['AA'])
         this.pressure = t + 30
         set('in', 8)
         return io
       } else if (ready && d < habit.gap && !rookie && !pinned && r() < habit.bait) {
         set('out', delay * 0.9)
         io.dash = !atEdge && r() < 0.6
-      } else if (ready && d > 1.41 && d < 2.76 && r() < (tricky ? 0.29 : 0.14) && !opponent.airborne) {
+      } else if (
+        ready &&
+        d > 1.41 &&
+        d < 2.76 &&
+        r() < (tricky ? 0.29 : 0.14) * (1 - walled) &&
+        !opponent.airborne
+      ) {
         io.jump = true
         this.string = r() < 0.37 ? 'A' : 'D'
         this.pressure = t + 43
@@ -705,6 +728,12 @@ export class Corner {
         }
         // Only exploit a stance after seeing it held long enough to react.
         const guarding = opponent.action === 'guard' && opponent.tick >= p.delay
+        // How sure she is that the guard in front of her will stay as it is.
+        const sure = guarding
+          ? Math.max(0, (opponent.guardLow ? 1 - this.tall : this.tall) - 0.5) * 2 * p.wary
+          : 0
+        const wall = guarding || r() < walled
+        const down = guarding ? opponent.guardLow : this.tall < 0.5
         if (
           charge &&
           guarding &&
@@ -715,9 +744,9 @@ export class Corner {
           return send('X')
         if (
           d < 1.069 &&
-          !(guarding && opponent.guardLow) &&
+          !(wall && down) &&
           !opponent.airborne &&
-          r() < habit.grab + (guarding ? 0.3 : 0.02)
+          r() < habit.grab + (wall ? 0.3 + sure * 0.25 : 0.02)
         )
           return send('A', 0, true)
         if (charge && r() < 0.46 - p.nerve * 0.3 && !guarding) return send('X', 0, r() < 0.6)
@@ -740,12 +769,11 @@ export class Corner {
         const kind = rookie && guarding && !opponent.guardLow
         const fair = kind && r() < 0.8 ? able.filter((b) => moves[school.moves[b]].level !== 'low') : able
         const opener = fair.length ? pick(fair) : 'D'
-        const first =
-          guarding && r() < (rookie ? 0.1 : 0.3 + p.defend * 0.52)
-            ? opponent.guardLow
-              ? 'B'
-              : 'C'
-            : opener
+        const pry = wall && r() < (rookie ? 0.1 : 0.3 + p.defend * 0.52 + sure * 0.4)
+        // Having read the guard she means to go through with it.
+        if (pry && !rookie && !down && reaches(school.moves.C) && r() < Math.max(sure, walled))
+          return send(breach())
+        const first = pry ? (down ? 'B' : 'C') : opener
         if (first === 'B' && d < 1.278 && ((guarding && opponent.guardLow) || r() < 0.36))
           return send('BAD', 1)
         const strings = school.routes

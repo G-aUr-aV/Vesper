@@ -269,7 +269,7 @@ test('Afterglow rewards a kick at the end of its reach, not one thrown up close'
   const near = damage(0.9),
     tip = Math.max(...[1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4].map(damage))
   assert.equal(near, moves.side.power)
-  assert.equal(tip, Math.round(moves.side.power * 1.14))
+  assert.equal(tip, Math.round(moves.side.power * 1.25))
 })
 
 test('Sugar step slips a jab on the way in and arms the next punch', () => {

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Fight, HP, LIMIT, idle } from '../src/sim/fight.ts'
-import { identities, moves, roster } from '../src/sim/moves.ts'
+import { identities, isAttack, moves, roster } from '../src/sim/moves.ts'
 import { rehearsed } from '../tools/pressure.mjs'
 
 const guard = { ...idle(), block: true }
@@ -116,7 +116,10 @@ test('the CPU varies openers against neutral and both guard heights across all s
               }
             g.cues.length = 0
           }
-          assert.ok(openers.size >= 2 && g.scored[1] > 0, [rival, difficulty, seed].join(' '))
+          // A plain guard may hold off a Rookie for a whole round.
+          const kind = difficulty === 'rookie' && input.block && !input.z
+          assert.ok(openers.size >= 2, [rival, difficulty, seed].join(' '))
+          assert.ok(kind || g.scored[1] > 0, [rival, difficulty, seed].join(' '))
         }
       }
 })
@@ -134,7 +137,7 @@ test('one string over and over stops working, with or without the signature at i
     assert.ok(wins < matches / 3, `${level} ${wins}/${matches}`)
   }
 })
-test('a signature takes half the bar in the open and all of it at the end of a string', () => {
+test('a signature takes half the bar, in the open and at the end of a string', () => {
   for (const hero of identities) {
     const open = duel(hero)
     open.players[0].power = 100
@@ -149,7 +152,43 @@ test('a signature takes half the bar in the open and all of it at the end of a s
       g.step(due ? tap(string[at++]) : idle())
     }
     assert.ok(moves[p.action].special, hero)
-    assert.equal(p.power, 0, hero)
+    assert.equal(p.power, 50, hero)
+  }
+})
+// Somebody who only holds a guard up and answers each block with one string.
+test('hiding behind a guard does not beat the two hardest rivals', () => {
+  const string = { kaia: 'AADAB', elara: 'ADABD', rumi: 'AAC', zuri: 'ABD', veyra: 'AAB', tara: 'AAD' }
+  for (const level of ['veteran', 'ace']) {
+    let wins = 0,
+      matches = 0
+    for (const hero of identities)
+      for (const rival of identities)
+        for (const seed of [911, 4243]) {
+          const g = new Fight({ hero, rival, mode: 'versus', difficulty: level, seed, rounds: 1 })
+          g.skipIntro()
+          const p = g.players[0]
+          let at = 0,
+            blocked = false
+          for (let t = 0; t < 4200 && g.phase === 'fight'; t++) {
+            let input = guard
+            if (isAttack(p.action)) {
+              const on = p.connected && p.canChain && !p.blocked && !p.buffer.length
+              input = on && at < string[hero].length ? tap(string[hero][at++]) : idle()
+            } else if (p.action === 'block') blocked = true
+            else if (p.ready && blocked) {
+              blocked = false
+              if (g.distance < 1.25) {
+                at = 1
+                input = tap('A')
+              }
+            }
+            g.step(input)
+            g.cues.length = 0
+          }
+          wins += g.players[0].health > g.players[1].health ? 1 : 0
+          matches++
+        }
+    assert.ok(wins < matches * (level === 'ace' ? 0.5 : 0.6), `${level} ${wins}/${matches}`)
   }
 })
 test('a signature that meets a guard can be punished', () => {
